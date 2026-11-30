@@ -6,7 +6,7 @@ import WasteLog from '../models/WasteLog';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { sendError } from '../utils/sendError';
 import { salesMatch, netSales, istDay } from '../utils/financeDefinitions';
-import { NET_TOTAL } from '../utils/paidOrder';
+import { SALE_VALUE } from '../utils/paidOrder';
 
 const router = Router();
 router.use(authMiddleware);
@@ -321,7 +321,7 @@ router.get('/cogs-trend', async (req: AuthRequest, res: Response) => {
         { $match: matchOrders },
         { $group: {
           _id:     { $dateToString: { format: dateFmt, date: '$createdAt' } },
-          revenue: { $sum: NET_TOTAL },
+          revenue: { $sum: SALE_VALUE },
           orders:  { $sum: 1 },
         }},
         { $sort: { _id: 1 } },

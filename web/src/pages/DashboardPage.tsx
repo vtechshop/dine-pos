@@ -280,7 +280,7 @@ function HourlyRevenueCard({ symbol }: { symbol: string }) {
         const { orders } = await fetchOrdersForHourly(today);
         const map = new Map<number, HourlyBucket>();
         // Hourly SALES — paid orders (owner decision 27 Nov 2026) on the hour they were created,
-        // net of refunds (utils/salesDefinitions.ts).
+        // with their voucher / wallet part, net of refunds (utils/salesDefinitions.ts).
         for (const o of orders) {
           if (!isSale(o as any)) continue;
           const h = saleTime(o as any).getHours();

@@ -4,9 +4,11 @@
  *
  *  SALES        PAID orders — completed, or paid ahead — never cancelled, counted on the day
  *               they were created (owner decision 27 Nov 2026, the rule live on main; it
- *               replaced the Batch 2 fulfilment basis). Sale value = grandTotal less any
- *               refund (NET_TOTAL). Net sales also subtract settlement discounts (loyalty /
- *               complimentary given when a table is billed).
+ *               replaced the Batch 2 fulfilment basis). Sale value = grandTotal + the part
+ *               paid by gift voucher / wallet − any refund (SALE_VALUE; owner decision
+ *               28 Nov 2026: vouchers and wallet are tenders, so their part is a sale).
+ *               Net sales also subtract settlement discounts (loyalty / complimentary
+ *               given when a table is billed).
  *  COLLECTIONS  money actually received (cash, UPI, card, online gateway), each payment on
  *               its own time — from the PaymentEntry ledger. Orders paid before the ledger
  *               existed are read through a fallback from their stored payment fields.
@@ -23,7 +25,7 @@
 import mongoose from 'mongoose';
 import Order from '../models/Order';
 import PaymentEntry from '../models/PaymentEntry';
-import { PAID_ORDER, NET_TOTAL } from './paidOrder';
+import { PAID_ORDER, SALE_VALUE } from './paidOrder';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -64,8 +66,8 @@ export function salesMatch(hotelId: mongoose.Types.ObjectId, from: Date, to: Dat
 export function statutoryMatch(hotelId: mongoose.Types.ObjectId, from: Date, to: Date): Record<string, unknown> {
   return { hotelId, status: 'completed', createdAt: { $gte: from, $lte: to } };
 }
-/** Sale value of an order (aggregation expression): the bill less any refund (as NET_TOTAL). */
-export const saleValueExpr = NET_TOTAL;
+/** Sale value of an order (aggregation expression): bill + voucher / wallet part − refund (SALE_VALUE). */
+export const saleValueExpr = SALE_VALUE;
 /** Discounts inside an order (manual, coupon, loyalty at order time, discount at payment). */
 export const orderDiscountExpr = {
   $add: [
@@ -316,7 +318,8 @@ export async function salesReport(hotelId: mongoose.Types.ObjectId, from: Date, 
     parcelOrders: s?.parcelOrders ?? 0,
     parcelRevenue: r2(s?.parcelRevenue),
     cancelledOrders,
-    grossSales:     r2(s?.billGross),
+    // before refunds: the bills plus their voucher / wallet part (grossSales − totalRefunds = sale value)
+    grossSales:     r2(r2(s?.billGross) + r2(s?.voucherAtOrder) + r2(s?.walletAtOrder)),
     totalRefunds:   r2(s?.refundSum),
     refundedOrders: s?.refundedOrders ?? 0,
     // Collections by method (money received in the period). UPI sub-types are not tracked

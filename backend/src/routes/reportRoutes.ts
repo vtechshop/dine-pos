@@ -15,7 +15,7 @@ import mongoose from 'mongoose';
 import { sendError } from '../utils/sendError';
 import { isValidDateParam } from '../utils/dateParam';
 import { logger } from '../utils/logger';
-import { salesMatch, statutoryMatch } from '../utils/financeDefinitions';
+import { salesMatch, statutoryMatch, saleValueExpr } from '../utils/financeDefinitions';
 import { PAID_ORDER } from '../utils/paidOrder';
 
 const router = Router();
@@ -572,9 +572,9 @@ router.get('/org-summary', async (req: AuthRequest, res: Response) => {
         {
           $group: {
             _id: '$hotelId',
-            totalSales:  { $sum: '$grandTotal' },
+            totalSales:  { $sum: saleValueExpr }, // shared sale value (bill + voucher / wallet − refund)
             orderCount:  { $sum: 1 },
-            avgOrder:    { $avg: '$grandTotal' },
+            avgOrder:    { $avg: saleValueExpr },
             cashTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, '$grandTotal', 0] } },
             upiTotal:    { $sum: { $cond: [{ $in: ['$paymentMethod', ['upi', 'upi_intent', 'upi_qr', 'upi_collect']] }, '$grandTotal', 0] } },
             cardTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'card'] }, '$grandTotal', 0] } },

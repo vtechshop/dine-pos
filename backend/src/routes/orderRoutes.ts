@@ -43,7 +43,7 @@ import { isQuickServiceOrder } from '../utils/quickService';
 import { refuseWithoutShift, isCounterMethod, owesAtCounter } from '../utils/shiftGuard';
 import { payBeforeKitchenEnabled, isHeldForCounterPayment } from '../utils/payBeforeKitchen';
 import { pushDeliveryAvailability } from '../utils/deliveryAvailabilitySync';
-import { PAID_ORDER, NET_TOTAL } from '../utils/paidOrder';
+import { PAID_ORDER, SALE_VALUE } from '../utils/paidOrder';
 
 const router = Router();
 
@@ -647,7 +647,7 @@ router.get('/customers', requireAdmin, async (req: AuthRequest, res: Response) =
         _id: '$customerPhone',
         customerName:   { $first: '$customerName' },
         totalOrders:    { $sum: 1 },
-        totalSpent:     { $sum: NET_TOTAL },
+        totalSpent:     { $sum: SALE_VALUE },
         lastOrderDate:  { $max: '$createdAt' },
         firstOrderDate: { $min: '$createdAt' },
       }},
