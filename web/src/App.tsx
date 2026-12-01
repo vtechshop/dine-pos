@@ -1,8 +1,8 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { SettingsProvider } from './context/SettingsContext';
+import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { SocketProvider } from './context/SocketContext';
 import { KeyboardProvider } from './context/KeyboardContext';
 import { LiveOrdersProvider } from './context/LiveOrdersContext';
@@ -106,6 +106,43 @@ function AdminOnly({ children }: { children: React.ReactNode }) {
   const { role } = useAuth();
   if (role !== 'admin') return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
+}
+
+// AI pages call APIs behind requireFeature('ai'), which is off unless the plan
+// includes it. Without the feature, show an upgrade note instead of a page
+// whose every request fails with 403 ("Failed to load").
+function AiOnly({ children }: { children: React.ReactNode }) {
+  const { settings, loading, refresh } = useSettings();
+  // Until one settings fetch has finished, don't mount the page: it would fire
+  // AI requests that 403 before we know the plan.
+  const fetched = useRef(false);
+  if (loading) fetched.current = true;
+  useEffect(() => {
+    if (!settings && !loading && !fetched.current) {
+      fetched.current = true;
+      void refresh();
+    }
+  }, [settings, loading, refresh]);
+  if (!settings) {
+    // Settings failed to load: render the page and let it report its own errors.
+    return fetched.current && !loading ? <>{children}</> : <PageFallback />;
+  }
+  const aiOn = (settings.features as Record<string, unknown> | undefined)?.ai === true;
+  if (aiOn) return <>{children}</>;
+  return (
+    <div className="flex h-full items-center justify-center p-6">
+      <div className="max-w-md rounded-xl border border-gray-200 bg-white p-8 text-center shadow-sm">
+        <h2 className="text-lg font-semibold text-gray-900">AI features are not on your plan</h2>
+        <p className="mt-2 text-sm text-gray-600">
+          AI reports, alerts, forecasts, chat and menu import come with the AI Suite.
+          Contact DinePOS support to add it to your plan.
+        </p>
+        <a href="/subscription" className="mt-5 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+          View plan
+        </a>
+      </div>
+    </div>
+  );
 }
 
 // Redirect cashier away from admin/kitchen pages to their own POS interface,
@@ -223,15 +260,15 @@ export function App() {
                     <Route path="/gift-vouchers"   element={<AdminOnly><Suspense fallback={<PageFallback />}><GiftVouchersPage /></Suspense></AdminOnly>} />
                     <Route path="/audit-logs"      element={<AdminOnly><Suspense fallback={<PageFallback />}><AuditLogsPage /></Suspense></AdminOnly>} />
                     <Route path="/subscription"    element={<AdminOnly><Suspense fallback={<PageFallback />}><SubscriptionPage /></Suspense></AdminOnly>} />
-                    <Route path="/ai-menu-import"  element={<AdminOnly><Suspense fallback={<PageFallback />}><AIMenuImportPage /></Suspense></AdminOnly>} />
-                    <Route path="/ai"              element={<AdminOnly><Suspense fallback={<PageFallback />}><AIDashboardPage /></Suspense></AdminOnly>} />
-                    <Route path="/ai/brief"        element={<AdminOnly><Suspense fallback={<PageFallback />}><MorningBriefPage /></Suspense></AdminOnly>} />
-                    <Route path="/ai/reports"      element={<AdminOnly><Suspense fallback={<PageFallback />}><AIReportsPage /></Suspense></AdminOnly>} />
-                    <Route path="/ai/chat"         element={<AdminOnly><Suspense fallback={<PageFallback />}><AIChatPage /></Suspense></AdminOnly>} />
-                    <Route path="/ai/forecast"     element={<AdminOnly><Suspense fallback={<PageFallback />}><ForecastPage /></Suspense></AdminOnly>} />
-                    <Route path="/ai/alerts"       element={<AdminOnly><Suspense fallback={<PageFallback />}><AlertsPage /></Suspense></AdminOnly>} />
-                    <Route path="/ai/recommendations" element={<AdminOnly><Suspense fallback={<PageFallback />}><RecommendationsPage /></Suspense></AdminOnly>} />
-                    <Route path="/ai/purchase"     element={<AdminOnly><Suspense fallback={<PageFallback />}><PurchaseAssistantPage /></Suspense></AdminOnly>} />
+                    <Route path="/ai-menu-import"  element={<AdminOnly><AiOnly><Suspense fallback={<PageFallback />}><AIMenuImportPage /></Suspense></AiOnly></AdminOnly>} />
+                    <Route path="/ai"              element={<AdminOnly><AiOnly><Suspense fallback={<PageFallback />}><AIDashboardPage /></Suspense></AiOnly></AdminOnly>} />
+                    <Route path="/ai/brief"        element={<AdminOnly><AiOnly><Suspense fallback={<PageFallback />}><MorningBriefPage /></Suspense></AiOnly></AdminOnly>} />
+                    <Route path="/ai/reports"      element={<AdminOnly><AiOnly><Suspense fallback={<PageFallback />}><AIReportsPage /></Suspense></AiOnly></AdminOnly>} />
+                    <Route path="/ai/chat"         element={<AdminOnly><AiOnly><Suspense fallback={<PageFallback />}><AIChatPage /></Suspense></AiOnly></AdminOnly>} />
+                    <Route path="/ai/forecast"     element={<AdminOnly><AiOnly><Suspense fallback={<PageFallback />}><ForecastPage /></Suspense></AiOnly></AdminOnly>} />
+                    <Route path="/ai/alerts"       element={<AdminOnly><AiOnly><Suspense fallback={<PageFallback />}><AlertsPage /></Suspense></AiOnly></AdminOnly>} />
+                    <Route path="/ai/recommendations" element={<AdminOnly><AiOnly><Suspense fallback={<PageFallback />}><RecommendationsPage /></Suspense></AiOnly></AdminOnly>} />
+                    <Route path="/ai/purchase"     element={<AdminOnly><AiOnly><Suspense fallback={<PageFallback />}><PurchaseAssistantPage /></Suspense></AiOnly></AdminOnly>} />
 
                     <Route path="/branches"    element={<AdminOnly><Suspense fallback={<PageFallback />}><BranchAdminPage /></Suspense></AdminOnly>} />
                     <Route path="/waiter"   element={<Navigate to="/dashboard" replace />} />
