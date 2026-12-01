@@ -10,7 +10,9 @@ interface ProductCardProps {
 
 export function ProductCard({ product, onClick }: ProductCardProps) {
   const { addItem, removeItem, setQty, getQty, simpleLineId } = useCart();
-  const { hotel } = useMenu();
+  const { hotel, features } = useMenu();
+  // QR orders must be prepaid through a table session; without one the menu is view-only.
+  const canOrder = features?.tableSessions === true;
   const qty    = getQty(product._id);
   const symbol = hotel?.currencySymbol ?? '₹';
 
@@ -38,7 +40,7 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
   return (
     <div
       className="relative bg-white rounded-xl border border-[#E8D5C0] overflow-hidden active:scale-[0.98] transition-transform cursor-pointer"
-      onClick={() => !isSoldOut && onClick(product)}
+      onClick={() => !isSoldOut && canOrder && onClick(product)}
     >
       {product.image && (
         <img
@@ -78,7 +80,7 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
           </span>
           {isSoldOut ? (
             <span className="text-xs text-[#1C0800]/30 font-medium">Unavailable</span>
-          ) : qty === 0 ? (
+          ) : !canOrder ? null : qty === 0 ? (
             <button
               onClick={handleAdd}
               className="text-xs px-3 py-1 bg-[#E8380D] text-white rounded-full font-medium"
@@ -93,16 +95,19 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
               {qty}× <span className="text-[10px]">Edit</span>
             </button>
           ) : (
-            <QuantityStepper
-              quantity={qty}
-              min={0}
-              size="sm"
-              onIncrement={() => setQty(simpleLineId(product._id), qty + 1)}
-              onDecrement={() => {
-                if (qty <= 1) removeItem(simpleLineId(product._id));
-                else setQty(simpleLineId(product._id), qty - 1);
-              }}
-            />
+            // Stop the tap from reaching the card, which would open the detail sheet.
+            <div onClick={(e) => e.stopPropagation()}>
+              <QuantityStepper
+                quantity={qty}
+                min={0}
+                size="sm"
+                onIncrement={() => setQty(simpleLineId(product._id), qty + 1)}
+                onDecrement={() => {
+                  if (qty <= 1) removeItem(simpleLineId(product._id));
+                  else setQty(simpleLineId(product._id), qty - 1);
+                }}
+              />
+            </div>
           )}
         </div>
       </div>

@@ -296,6 +296,12 @@ export function MenuPage({ hotelId, tableNumber }: MenuPageProps) {
         )}
       </div>
 
+      {!tableSessions && (
+        <div className="mx-4 mt-3 rounded-xl border border-[#E8D5C0] bg-white px-4 py-3 text-sm text-[#1C0800]/70">
+          Ordering from the table is not available here. Please order with our staff or at the counter.
+        </div>
+      )}
+
       <CategoryTabs />
       <ProductGrid searchQuery={search} vegOnly={vegOnly} />
 

@@ -31,10 +31,31 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
   }
 }
 
-export default function App() {
-  const params      = new URLSearchParams(window.location.search);
+// Inner pages (/orders, /bill) have no query string, so a refresh there would lose the
+// hotel and table. Remember the scanned QR for this browser tab and fall back to it only
+// when the URL carries neither value.
+const QR_CONTEXT_KEY = 'qr_context';
+
+function readQrContext(): { hotelId: string; tableNumber: string } {
+  const params = new URLSearchParams(window.location.search);
   const hotelId     = params.get('hotel') ?? '';
   const tableNumber = params.get('table') ?? '';
+  try {
+    if (hotelId && tableNumber) {
+      sessionStorage.setItem(QR_CONTEXT_KEY, JSON.stringify({ hotelId, tableNumber }));
+    } else if (!hotelId && !tableNumber) {
+      const saved = JSON.parse(sessionStorage.getItem(QR_CONTEXT_KEY) ?? 'null') as
+        { hotelId?: unknown; tableNumber?: unknown } | null;
+      if (typeof saved?.hotelId === 'string' && typeof saved?.tableNumber === 'string') {
+        return { hotelId: saved.hotelId, tableNumber: saved.tableNumber };
+      }
+    }
+  } catch { /* storage blocked: behave as before */ }
+  return { hotelId, tableNumber };
+}
+
+export default function App() {
+  const { hotelId, tableNumber } = readQrContext();
 
   if (!hotelId || !tableNumber) {
     return (
