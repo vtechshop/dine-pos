@@ -30,6 +30,13 @@ export const TENDERS_AT_ORDER = {
  */
 export const SALE_VALUE = { $subtract: [{ $add: ['$grandTotal', TENDERS_AT_ORDER] }, REFUND_AMOUNT] };
 
+/**
+ * The full BILL VALUE of an order before any refund: the bill plus the part paid by gift voucher
+ * or wallet. Use for "gross" figures (e.g. the base a discount rate is measured against) and for
+ * the value of cancelled orders. Sales use SALE_VALUE.
+ */
+export const BILL_VALUE = { $add: ['$grandTotal', TENDERS_AT_ORDER] };
+
 const SPLIT_SUM = {
   $add: [
     { $ifNull: ['$splitDetails.cash', 0] },

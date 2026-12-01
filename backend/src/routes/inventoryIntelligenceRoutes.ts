@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import mongoose from 'mongoose';
 import Order from '../models/Order';
+import { SALE_VALUE } from '../utils/paidOrder';
 import Ingredient from '../models/Ingredient';
 import Product from '../models/Product';
 import GRN from '../models/GRN';
@@ -99,7 +100,7 @@ router.get('/waste-analysis', async (req: AuthRequest, res: Response) => {
       ]).option({ maxTimeMS: 30_000 }),
       Order.aggregate([
         { $match: { hotelId, status: { $ne: 'cancelled' }, createdAt: { $gte: start, $lte: end } } },
-        { $group: { _id: null, revenue: { $sum: '$grandTotal' } } },
+        { $group: { _id: null, revenue: { $sum: SALE_VALUE } } }, // shared sale value, like the reports
       ]).option({ maxTimeMS: 30_000 }),
     ]);
 

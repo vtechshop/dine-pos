@@ -16,7 +16,7 @@ import { sendError } from '../utils/sendError';
 import { isValidDateParam } from '../utils/dateParam';
 import { logger } from '../utils/logger';
 import { salesMatch, statutoryMatch, saleValueExpr } from '../utils/financeDefinitions';
-import { PAID_ORDER } from '../utils/paidOrder';
+import { PAID_ORDER, NET_TOTAL } from '../utils/paidOrder';
 
 const router = Router();
 router.use(authMiddleware);
@@ -575,10 +575,11 @@ router.get('/org-summary', async (req: AuthRequest, res: Response) => {
             totalSales:  { $sum: saleValueExpr }, // shared sale value (bill + voucher / wallet − refund)
             orderCount:  { $sum: 1 },
             avgOrder:    { $avg: saleValueExpr },
-            cashTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, '$grandTotal', 0] } },
-            upiTotal:    { $sum: { $cond: [{ $in: ['$paymentMethod', ['upi', 'upi_intent', 'upi_qr', 'upi_collect']] }, '$grandTotal', 0] } },
-            cardTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'card'] }, '$grandTotal', 0] } },
-            razorTotal:  { $sum: { $cond: [{ $in: ['$paymentMethod', ['razorpay', 'online']] }, '$grandTotal', 0] } },
+            // money by method: bill less refund (the voucher / wallet part is not cash)
+            cashTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, NET_TOTAL, 0] } },
+            upiTotal:    { $sum: { $cond: [{ $in: ['$paymentMethod', ['upi', 'upi_intent', 'upi_qr', 'upi_collect']] }, NET_TOTAL, 0] } },
+            cardTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'card'] }, NET_TOTAL, 0] } },
+            razorTotal:  { $sum: { $cond: [{ $in: ['$paymentMethod', ['razorpay', 'online']] }, NET_TOTAL, 0] } },
           },
         },
       ]).option({ maxTimeMS: 15_000 }),

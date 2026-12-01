@@ -4,6 +4,8 @@
 
 import mongoose from 'mongoose';
 import Order from '../models/Order';
+// Revenue = the shared sale value (bill + voucher / wallet part − refund), like the reports.
+import { SALE_VALUE, BILL_VALUE } from '../utils/paidOrder';
 import { generateNarrative } from '../utils/geminiNarrative';
 import { logger } from '../utils/logger';
 
@@ -73,9 +75,9 @@ export async function buildStaffAnalytics(hotelId: string): Promise<StaffAnalyti
         totalOrders:     { $sum: 1 },
         cancelledOrders: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
         completedOrders: { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, 1, 0] } },
-        totalRevenue:    { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, '$grandTotal', 0] } },
+        totalRevenue:    { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, SALE_VALUE, 0] } },
         totalDiscount:   { $sum: '$discountAmount' },
-        totalGross:      { $sum: '$grandTotal' },
+        totalGross:      { $sum: BILL_VALUE },
       },
     },
   ];
