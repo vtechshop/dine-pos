@@ -58,6 +58,7 @@ const CustomerCartScreen: React.FC = () => {
   const [nameError, setNameError] = useState(false);
   const [phoneError, setPhoneError] = useState(false);
   const [activeGateway, setActiveGateway] = useState<PublicGatewayInfo | null>(null);
+  const rzpReady = !!(activeGateway?.active && activeGateway?.isIntegrated && activeGateway?.gatewayType === 'razorpay');
   const [razorpayBusy, setRazorpayBusy] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -750,7 +751,7 @@ const CustomerCartScreen: React.FC = () => {
                 <Text style={styles.grandVal}>{fmt(cart.grandTotal)}</Text>
               </View>
               <Text style={styles.payNote}>
-                {activeGateway?.active && activeGateway?.isIntegrated && activeGateway?.gatewayType === 'razorpay'
+                {rzpReady
                   ? '💳 Pay online via UPI / Card / Razorpay'
                   : '💵 Pay at counter after receiving order'}
               </Text>
@@ -759,10 +760,9 @@ const CustomerCartScreen: React.FC = () => {
 
           {/* Payment buttons */}
           <View style={[styles.bottomBar, { paddingBottom: Spacing.md + bottom }]}>
-            {(isKioskDevice || isLoggedIn) ? (
-              /* ── Kiosk / staff login: Pay via UPI (if Razorpay configured) + Pay at Counter (always) ── */
-              <>
-                {activeGateway?.active && activeGateway?.isIntegrated && activeGateway?.gatewayType === 'razorpay' && (
+            {/* ── Pay at Counter always; Pay via UPI only when Razorpay is connected ── */}
+            <>
+                {rzpReady && (
                   <TouchableOpacity
                     style={[styles.placeBtn, styles.rzpBtn, (razorpayBusy || placing) && { opacity: 0.7 }]}
                     onPress={handleRazorpayPayment}
@@ -785,7 +785,7 @@ const CustomerCartScreen: React.FC = () => {
                 <TouchableOpacity
                   style={[
                     styles.placeBtn,
-                    activeGateway?.active && activeGateway?.isIntegrated && styles.placeBtnSecondary,
+                    rzpReady && styles.placeBtnSecondary,
                     placing && { opacity: 0.7 },
                   ]}
                   onPress={handlePlaceOrder}
@@ -797,39 +797,18 @@ const CustomerCartScreen: React.FC = () => {
                   ) : (
                     <>
                       <View>
-                        <Text style={[styles.placeBtnText, activeGateway?.active && activeGateway?.isIntegrated && styles.placeBtnTextDark]}>
+                        <Text style={[styles.placeBtnText, rzpReady && styles.placeBtnTextDark]}>
                           Pay at Counter
                         </Text>
-                        <Text style={[styles.placeBtnSub, activeGateway?.active && activeGateway?.isIntegrated && styles.placeBtnTextDark]}>
+                        <Text style={[styles.placeBtnSub, rzpReady && styles.placeBtnTextDark]}>
                           Pay {fmt(cart.grandTotal)} to staff
                         </Text>
                       </View>
-                      <MaterialIcons name="payments" size={22} color={activeGateway?.active && activeGateway?.isIntegrated ? Colors.text : Colors.white} />
+                      <MaterialIcons name="payments" size={22} color={rzpReady ? Colors.text : Colors.white} />
                     </>
                   )}
                 </TouchableOpacity>
               </>
-            ) : (
-              /* ── QR scan: Razorpay only ── */
-              <TouchableOpacity
-                style={[styles.placeBtn, styles.rzpBtn, (razorpayBusy || placing) && { opacity: 0.7 }]}
-                onPress={handleRazorpayPayment}
-                disabled={razorpayBusy || placing}
-                activeOpacity={0.88}
-              >
-                {razorpayBusy || placing ? (
-                  <ActivityIndicator size="small" color={Colors.white} />
-                ) : (
-                  <>
-                    <View>
-                      <Text style={styles.placeBtnText}>Pay via UPI</Text>
-                      <Text style={styles.placeBtnSub}>Pay {fmt(cart.grandTotal)} securely</Text>
-                    </View>
-                    <MaterialIcons name="qr-code-2" size={22} color={Colors.white} />
-                  </>
-                )}
-              </TouchableOpacity>
-            )}
           </View>
         </>
       )}
