@@ -89,6 +89,8 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const elapsed = (createdAt: string) => {
     const secs = Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000);
     const m = Math.floor(secs / 60), s = secs % 60;
+    if (m >= 24 * 60) return `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`;
+    if (m >= 60) return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
@@ -622,121 +624,126 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
         ))}
       </View>
 
-      {tab === 'active' && readyOrders.length > 0 && (
-        <View style={styles.readySection}>
-          <View style={styles.readySectionHeader}>
-            <View style={styles.readyCountBadge}>
-              <Text style={styles.readyCountBadgeText}>{readyOrders.length}</Text>
-            </View>
-            <Text style={styles.readySectionTitle}>READY FOR COLLECTION</Text>
-          </View>
-          {readyOrders.map(order => {
-            const rtoken = order.orderNumber.split('-').pop() || '?';
-            return (
-              <TouchableOpacity
-                key={order._id}
-                style={styles.readyCard}
-                onPress={() => isPrepaid(order) ? closePaidOrder(order) : navigation.navigate('PaymentScreen', {
-                  mode: 'cashier',
-                  orderId: order._id,
-                  orderNumber: order.orderNumber,
-                  grandTotal: order.grandTotal,
-                })}
-                activeOpacity={0.85}
-              >
-                <View style={styles.readyCardRow}>
-                  <Text style={styles.readyToken}>#{rtoken}</Text>
-                  <View style={{ flex: 1, marginLeft: Spacing.md }}>
-                    {order.tableNumber ? <Text style={styles.readyTable} numberOfLines={1}>{tableLabel(order.tableNumber)}</Text> : null}
-                    {order.customerName ? <Text style={styles.readyCustomer} numberOfLines={1}>{order.customerName}</Text> : null}
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.readyTime}>{elapsed(order.createdAt)}</Text>
-                    <Text style={styles.readyAmount}>{sym}{order.grandTotal.toFixed(2)}</Text>
-                  </View>
-                </View>
-                <View style={styles.readyPayBtn}>
-                  <MaterialIcons name={isPrepaid(order) ? 'check-circle' : 'point-of-sale'} size={14} color={Colors.white} />
-                  <Text style={styles.readyPayBtnText}>{isPrepaid(order) ? 'Paid · Close Order' : 'Collect Payment'} · {sym}{order.grandTotal.toFixed(2)}</Text>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
-
-      <View style={styles.searchContainer}>
-        <MaterialIcons name="search" size={18} color={Colors.textMuted} />
-        <TextInput
-          style={styles.searchInput}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder="Order no, table, name…"
-          placeholderTextColor={Colors.textMuted}
-          returnKeyType="search"
-          autoCorrect={false}
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <MaterialIcons name="close" size={18} color={Colors.textMuted} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filterChipRow}
-        contentContainerStyle={styles.filterChipRowContent}
-      >
-        {tab === 'active'
-          ? (['all', 'pending', 'preparing', 'ready', 'served'] as const).map(s => {
-              const count = s === 'all'
-                ? activeOrders.length
-                : activeOrders.filter(o => o.status === s).length;
-              if (s !== 'all' && count === 0) return null;
-              const chipColor = s === 'ready' ? Colors.success : s === 'preparing' ? Colors.info : s === 'served' ? Colors.accent : Colors.warning;
-              return (
-                <TouchableOpacity
-                  key={s}
-                  style={[styles.filterChip, statusFilter === s && { backgroundColor: chipColor + '22', borderColor: chipColor }]}
-                  onPress={() => setStatusFilter(statusFilter === s && s !== 'all' ? 'all' : s)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.filterChipText, statusFilter === s && { color: s === 'all' ? Colors.info : chipColor }]}>
-                    {s === 'all' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1)} ({count})
-                  </Text>
-                </TouchableOpacity>
-              );
-            })
-          : (['all', 'cash', 'upi', 'card', 'split'] as const).map(m => {
-              const count = m === 'all'
-                ? completedOrders.length
-                : m === 'upi'
-                ? completedOrders.filter(o => UPI_VARIANTS.includes(o.paymentMethod || '')).length
-                : completedOrders.filter(o => o.paymentMethod === m).length;
-              if (m !== 'all' && count === 0) return null;
-              return (
-                <TouchableOpacity
-                  key={m}
-                  style={[styles.filterChip, payMethodFilter === m && styles.filterChipActive]}
-                  onPress={() => setPayMethodFilter(payMethodFilter === m && m !== 'all' ? 'all' : m)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.filterChipText, payMethodFilter === m && styles.filterChipTextActive]}>
-                    {m === 'all' ? 'All' : m.toUpperCase()} ({count})
-                  </Text>
-                </TouchableOpacity>
-              );
-            })
-        }
-      </ScrollView>
-
       <FlatList
         ref={listRef}
         data={filteredData}
         keyExtractor={item => item._id}
         renderItem={tab === 'active' ? renderActiveOrder : renderCompletedOrder}
+        // Ready orders, search and filters scroll with the list. As a fixed block above it,
+        // a few ready orders filled the screen and left no room to scroll the order list.
+        ListHeaderComponent={
+          <View style={{ marginHorizontal: -Spacing.lg, marginTop: -Spacing.lg, marginBottom: Spacing.sm }}>
+          {tab === 'active' && readyOrders.length > 0 && (
+            <View style={styles.readySection}>
+              <View style={styles.readySectionHeader}>
+                <View style={styles.readyCountBadge}>
+                  <Text style={styles.readyCountBadgeText}>{readyOrders.length}</Text>
+                </View>
+                <Text style={styles.readySectionTitle}>READY FOR COLLECTION</Text>
+              </View>
+              {readyOrders.map(order => {
+                const rtoken = order.orderNumber.split('-').pop() || '?';
+                return (
+                  <TouchableOpacity
+                    key={order._id}
+                    style={styles.readyCard}
+                    onPress={() => isPrepaid(order) ? closePaidOrder(order) : navigation.navigate('PaymentScreen', {
+                      mode: 'cashier',
+                      orderId: order._id,
+                      orderNumber: order.orderNumber,
+                      grandTotal: order.grandTotal,
+                    })}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.readyCardRow}>
+                      <Text style={styles.readyToken}>#{rtoken}</Text>
+                      <View style={{ flex: 1, marginLeft: Spacing.md }}>
+                        {order.tableNumber ? <Text style={styles.readyTable} numberOfLines={1}>{tableLabel(order.tableNumber)}</Text> : null}
+                        {order.customerName ? <Text style={styles.readyCustomer} numberOfLines={1}>{order.customerName}</Text> : null}
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={styles.readyTime}>{elapsed(order.createdAt)}</Text>
+                        <Text style={styles.readyAmount}>{sym}{order.grandTotal.toFixed(2)}</Text>
+                      </View>
+                    </View>
+                    <View style={styles.readyPayBtn}>
+                      <MaterialIcons name={isPrepaid(order) ? 'check-circle' : 'point-of-sale'} size={14} color={Colors.white} />
+                      <Text style={styles.readyPayBtnText}>{isPrepaid(order) ? 'Paid · Close Order' : 'Collect Payment'} · {sym}{order.grandTotal.toFixed(2)}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
+          <View style={styles.searchContainer}>
+            <MaterialIcons name="search" size={18} color={Colors.textMuted} />
+            <TextInput
+              style={styles.searchInput}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Order no, table, name…"
+              placeholderTextColor={Colors.textMuted}
+              returnKeyType="search"
+              autoCorrect={false}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <MaterialIcons name="close" size={18} color={Colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.filterChipRow}
+            contentContainerStyle={styles.filterChipRowContent}
+          >
+            {tab === 'active'
+              ? (['all', 'pending', 'preparing', 'ready', 'served'] as const).map(s => {
+                  const count = s === 'all'
+                    ? activeOrders.length
+                    : activeOrders.filter(o => o.status === s).length;
+                  if (s !== 'all' && count === 0) return null;
+                  const chipColor = s === 'ready' ? Colors.success : s === 'preparing' ? Colors.info : s === 'served' ? Colors.accent : Colors.warning;
+                  return (
+                    <TouchableOpacity
+                      key={s}
+                      style={[styles.filterChip, statusFilter === s && { backgroundColor: chipColor + '22', borderColor: chipColor }]}
+                      onPress={() => setStatusFilter(statusFilter === s && s !== 'all' ? 'all' : s)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.filterChipText, statusFilter === s && { color: s === 'all' ? Colors.info : chipColor }]}>
+                        {s === 'all' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1)} ({count})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
+              : (['all', 'cash', 'upi', 'card', 'split'] as const).map(m => {
+                  const count = m === 'all'
+                    ? completedOrders.length
+                    : m === 'upi'
+                    ? completedOrders.filter(o => UPI_VARIANTS.includes(o.paymentMethod || '')).length
+                    : completedOrders.filter(o => o.paymentMethod === m).length;
+                  if (m !== 'all' && count === 0) return null;
+                  return (
+                    <TouchableOpacity
+                      key={m}
+                      style={[styles.filterChip, payMethodFilter === m && styles.filterChipActive]}
+                      onPress={() => setPayMethodFilter(payMethodFilter === m && m !== 'all' ? 'all' : m)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.filterChipText, payMethodFilter === m && styles.filterChipTextActive]}>
+                        {m === 'all' ? 'All' : m.toUpperCase()} ({count})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
+            }
+          </ScrollView>
+          </View>
+        }
         contentContainerStyle={{ padding: Spacing.lg, paddingBottom: bottom + 32 }}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>

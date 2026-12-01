@@ -168,7 +168,14 @@ export default function WaiterHomeScreen({ navigation }: Props) {
   const handleManualTakeOrder = () => {
     const t = manualTable.trim();
     if (!t) { Alert.alert('Enter Table Number', 'Please type a table number first.'); return; }
-    navigation.navigate('WaiterTakeOrder', { tableNumber: t });
+    // Only tables that exist: an order on an unknown table never shows in the grid.
+    // Skip the check while the table list is empty (not loaded or offline).
+    const match = tables.find(tb => String(tb.number) === t || Number(t) === tb.number);
+    if (tables.length > 0 && !match) {
+      Alert.alert('Table Not Found', `Table ${t} is not set up. Ask admin to add it in Tables.`);
+      return;
+    }
+    navigation.navigate('WaiterTakeOrder', { tableNumber: match ? String(match.number) : t, tableName: match?.name || '' });
     setManualTable('');
   };
 
