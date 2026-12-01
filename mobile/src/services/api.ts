@@ -1200,7 +1200,9 @@ export const deleteWasteLog = (id: string): Promise<void> =>
 // ==================== INGREDIENTS (Raw Material Inventory) ====================
 
 export const getIngredients = (): Promise<Ingredient[]> =>
-  fetchAPI<Ingredient[]>('/ingredients');
+  // Backend returns { ingredients, total, limit, skip } since 2a9c3ff; older builds returned an array.
+  fetchAPI<{ ingredients?: Ingredient[] } | Ingredient[]>('/ingredients?limit=200').then((r) =>
+    Array.isArray(r) ? r : (r?.ingredients ?? []));
 
 export const getLowStockIngredients = (): Promise<{ ingredients: Ingredient[] }> =>
   fetchAPI('/ingredients/alerts/low-stock');
