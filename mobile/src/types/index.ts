@@ -269,6 +269,18 @@ export interface FeatureFlags {
   waste: boolean;
   aggregator: boolean;
   loyaltyProgram?: boolean;
+  tableSessions?: boolean;
+  customerDatabase?: boolean;
+  birthdayOffers?: boolean;
+  digitalReceipts?: boolean;
+  customerOrderHistory?: boolean;
+  marketingCampaigns?: boolean;
+  whatsappNotifications?: boolean;
+  smsNotifications?: boolean;
+  shift?: boolean;
+  kiosk?: boolean;
+  ai?: boolean;
+  customerIdentification?: 'disabled' | 'name_only' | 'name_mobile';
 }
 
 // Loyalty
