@@ -479,7 +479,9 @@ router.get('/kitchen', requireKitchenOrAdmin, async (req: AuthRequest, res: Resp
 router.get('/waiter/table-summary', requireWaiterOrAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const orders = await Order.find(
-      { hotelId: req.hotelId, status: { $in: ['pending', 'preparing', 'ready'] }, isParcel: false },
+      // 'served' stays busy: the guests are still at the table until the cashier collects payment
+      // (status 'completed') or the order is cancelled.
+      { hotelId: req.hotelId, status: { $in: ['pending', 'preparing', 'ready', 'served'] }, isParcel: false },
       { tableNumber: 1, status: 1 },
     ).lean();
     const grouped: Record<string, { tableNumber: string; orderCount: number; hasReady: boolean }> = {};
@@ -555,7 +557,7 @@ router.get('/cashier/pending-summary', requireCashierOrAdmin, async (req: AuthRe
 });
 
 // GET all orders
-router.get('/', requireAdmin, async (req: AuthRequest, res: Response) => {
+router.get('/', requireCashierOrAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const filter: any = { hotelId: req.hotelId };
 

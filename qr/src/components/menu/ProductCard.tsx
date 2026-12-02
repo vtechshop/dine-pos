@@ -13,6 +13,9 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
   const { addItem, removeItem, setQty, getQty, simpleLineId } = useCart();
   const { hotel, features } = useMenu();
   const orderingOff = features?.qrOrdering === false;
+  // Owner decision (2 Dec 2026): guests order through a table session, or (without table sessions)
+  // only when they can pay online. Otherwise the menu is view-only. QR ordering must be switched on.
+  const canOrder = !orderingOff && (features?.tableSessions === true || features?.onlinePayment === true);
   const price  = qrBasePrice(product);
   const qty    = getQty(product._id);
   const symbol = hotel?.currencySymbol ?? '₹';
@@ -41,7 +44,7 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
   return (
     <div
       className="relative bg-white rounded-xl border border-[#E8D5C0] overflow-hidden active:scale-[0.98] transition-transform cursor-pointer"
-      onClick={() => !isSoldOut && !orderingOff && onClick(product)}
+      onClick={() => !isSoldOut && canOrder && onClick(product)}
     >
       {product.image && (
         <img
@@ -81,7 +84,7 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
           </span>
           {orderingOff ? null : isSoldOut ? (
             <span className="text-xs text-[#1C0800]/30 font-medium">Unavailable</span>
-          ) : qty === 0 ? (
+          ) : !canOrder ? null : qty === 0 ? (
             <button
               onClick={handleAdd}
               className="text-xs px-3 py-1 bg-[#E8380D] text-white rounded-full font-medium"
@@ -96,7 +99,7 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
               {qty}× <span className="text-[10px]">Edit</span>
             </button>
           ) : (
-            // the stepper's taps only change the quantity; they must not reach the card (opens the sheet)
+            // Stop the tap from reaching the card, which would open the detail sheet.
             <div onClick={(e) => e.stopPropagation()}>
               <QuantityStepper
                 quantity={qty}

@@ -1200,7 +1200,9 @@ export const deleteWasteLog = (id: string): Promise<void> =>
 // ==================== INGREDIENTS (Raw Material Inventory) ====================
 
 export const getIngredients = (): Promise<Ingredient[]> =>
-  fetchAPI<Ingredient[]>('/ingredients');
+  // Backend returns { ingredients, total, limit, skip } since 2a9c3ff; older builds returned an array.
+  fetchAPI<{ ingredients?: Ingredient[] } | Ingredient[]>('/ingredients?limit=200').then((r) =>
+    Array.isArray(r) ? r : (r?.ingredients ?? []));
 
 export const getLowStockIngredients = (): Promise<{ ingredients: Ingredient[] }> =>
   fetchAPI('/ingredients/alerts/low-stock');
@@ -1859,7 +1861,7 @@ export const cancelOrderAdmin = (orderId: string): Promise<Order> =>
 // ==================== BILL HISTORY ====================
 
 // Search/filter orders — uses admin JWT; supports q, status, from, to, page, limit.
-export const searchOrders = (params: {
+export const searchOrders = async (params: {
   q?: string;
   status?: string;
   from?: string;
@@ -1874,7 +1876,16 @@ export const searchOrders = (params: {
   if (params.to)     p.to     = params.to;
   if (params.page)   p.page   = String(params.page);
   if (params.limit)  p.limit  = String(params.limit);
-  return getOrders(p);
+  // Bill History is opened from the cashier dashboard: use the cashier token when there is one.
+  const cashierToken = await getCashierToken();
+  if (!cashierToken) return getOrders(p);
+  const base = await getBaseUrl();
+  const res = await staffFetch(`${base}/orders?${new URLSearchParams(p).toString()}`, {
+    headers: { Authorization: `Bearer ${cashierToken}` },
+  });
+  if (res.status === 401) throw new Error('Cashier session expired. Please log in with your PIN again.');
+  if (!res.ok) throw new Error('Failed to load bill history');
+  return res.json();
 };
 
 // Cancel an order with a reason (admin only — backend enforces role).

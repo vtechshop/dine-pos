@@ -70,6 +70,9 @@ export function MenuPage({ hotelId, tableNumber }: MenuPageProps) {
 
   const tableSessions = features?.tableSessions ?? false;
   const orderingOff   = features?.qrOrdering === false;
+  // Owner decision (2 Dec 2026): without table sessions, guests may order only when they can pay
+  // online; otherwise the menu is view-only (same rule as ProductCard).
+  const canOrder      = !orderingOff && (tableSessions || features?.onlinePayment === true);
   // the legacy flow (no table sessions) always needs a name; with sessions, only when the hotel asks
   const nameRequired  = !tableSessions || (features?.customerIdentification ?? 'disabled') !== 'disabled';
   const businessType  = hotel?.businessType ?? 'both';
@@ -308,9 +311,13 @@ export function MenuPage({ hotelId, tableNumber }: MenuPageProps) {
         )}
       </div>
 
-      {orderingOff && (
+      {orderingOff ? (
         <div className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           Ordering from your phone is not available here. Please order with a staff member.
+        </div>
+      ) : !canOrder && (
+        <div className="mx-4 mt-3 rounded-xl border border-[#E8D5C0] bg-white px-4 py-3 text-sm text-[#1C0800]/70">
+          Ordering from the table is not available here. Please order with our staff or at the counter.
         </div>
       )}
 

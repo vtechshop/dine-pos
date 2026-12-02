@@ -71,14 +71,17 @@ router.get('/menu', publicReadLimiter, async (req: Request, res: Response) => {
     const prodFilter: any = { isAvailable: true, isDeleted: false, hotelId };
     const settingsFilter: any = { hotelId };
 
-    const [categories, products, settingsDoc] = await Promise.all([
+    const [categories, products, settingsDoc, gwConfig] = await Promise.all([
       Category.find(catFilter).sort({ sortOrder: 1 }),
       // Phase 5 · Batch 4: add-on groups are sent populated (the QR product sheet reads their options;
       // unpopulated ids made it fail for any dish with add-ons). Same match rule as productRoutes, active only.
       Product.find(prodFilter).select('-recipe').populate('category', 'name icon color')
         .populate({ path: 'modifierGroups', match: { isDeleted: false, isActive: true } }).sort({ name: 1 }),
       Settings.findOne(settingsFilter),
+      // Same check as POST /orders: an active gateway whose SDK is integrated.
+      PaymentGatewayConfig.findOne({ hotelId, isActive: true, isDeleted: false }, { gatewayType: 1 }).lean(),
     ]);
+    const onlinePayment = !!gwConfig && GatewayFactory.isRegistered((gwConfig as any).gatewayType);
 
     // Top-5 bestselling product IDs by total quantity ordered (non-critical)
     let bestsellerIds: string[] = [];
@@ -115,6 +118,9 @@ router.get('/menu', publicReadLimiter, async (req: Request, res: Response) => {
           tableSessions:          Boolean(hf.tableSessions),
           customerIdentification: hf.customerIdentification ?? 'disabled',
           qrOrdering:             hf.qrOrdering !== false,
+          // Owner decision (2 Dec 2026): without table sessions, QR guests may order only when they
+          // can pay online; otherwise the menu is view-only.
+          onlinePayment,
         },
       },
       categories,
