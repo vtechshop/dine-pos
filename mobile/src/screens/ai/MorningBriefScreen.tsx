@@ -12,12 +12,9 @@ import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../../utils/co
 import { getLatestMorningBrief, getMorningBriefByDate, getMorningBriefHistory } from '../../services/api';
 import { useSettings } from '../../context/SettingsContext';
 import { OfflineIndicator } from '../../components/OfflineIndicator';
+import { fmt, pct, marginText } from './morningBriefFormat';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MorningBrief'>;
-
-function fmt(n: number, cur: string) {
-  return `${cur}${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
-}
 
 function fmtHour(h: number) {
   if (h === 0) return '12 AM';
@@ -26,10 +23,6 @@ function fmtHour(h: number) {
   return `${h - 12} PM`;
 }
 
-function pct(n: number | null) {
-  if (n === null) return '';
-  return `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`;
-}
 
 interface Section { key: string; label: string; icon: keyof typeof MaterialIcons.glyphMap; color: string }
 const SECTIONS: Section[] = [
@@ -159,7 +152,7 @@ const MorningBriefScreen: React.FC<Props> = () => {
               <View style={[styles.kpi, { borderColor: Colors.border }]}>
                 <Text style={styles.kpiVal}>{fmt(b.revenue, cur)}</Text>
                 <Text style={styles.kpiLbl}>Revenue</Text>
-                {b.revenueVs7DayAvgPct !== null && (
+                {b.revenueVs7DayAvgPct != null && (
                   <Text style={[styles.kpiPct, { color: b.revenueVs7DayAvgPct >= 0 ? Colors.success : Colors.danger }]}>
                     {pct(b.revenueVs7DayAvgPct)} vs 7d avg
                   </Text>
@@ -168,7 +161,7 @@ const MorningBriefScreen: React.FC<Props> = () => {
               <View style={[styles.kpi, { borderColor: Colors.border }]}>
                 <Text style={styles.kpiVal}>{b.orders}</Text>
                 <Text style={styles.kpiLbl}>Orders</Text>
-                {b.ordersVs7DayAvgPct !== null && (
+                {b.ordersVs7DayAvgPct != null && (
                   <Text style={[styles.kpiPct, { color: b.ordersVs7DayAvgPct >= 0 ? Colors.success : Colors.danger }]}>
                     {pct(b.ordersVs7DayAvgPct)} vs 7d avg
                   </Text>
@@ -216,7 +209,7 @@ const MorningBriefScreen: React.FC<Props> = () => {
                       {[
                         ['Avg Bill', fmt(b.avgBill, cur)],
                         ['Profit', fmt(b.estimatedProfit, cur)],
-                        ['Margin', `${b.estimatedProfitMarginPct.toFixed(1)}%`],
+                        ['Margin', marginText(b.estimatedProfitMarginPct)],
                         ['Peak Hour', fmtHour(b.peakHour)],
                         ['Top Payment', b.topPaymentMethod],
                         ['Cancelled', `${b.cancelledOrders} (${b.cancelRate.toFixed(1)}%)`],
