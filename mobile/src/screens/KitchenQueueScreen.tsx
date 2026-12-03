@@ -95,7 +95,7 @@ const KitchenQueueScreen: React.FC<Props> = ({ navigation }) => {
 
   const elapsed = (createdAt: string) => {
     void tick; // subscribe to 1-second ticker
-    const secs = Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000);
+    const secs = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000)); // device clock may be behind the server
     const m = Math.floor(secs / 60);
     const s = secs % 60;
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;

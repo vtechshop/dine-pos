@@ -656,7 +656,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       (Object.keys(editHotelFeatures) as (keyof FeatureFlags)[]).forEach((k) => {
         if (editHotelFeatures[k] !== editFeaturesOriginal[k]) (changed as any)[k] = editHotelFeatures[k];
       });
-      if (Object.keys(changed).length === 0) { setShowEditFeaturesModal(false); return; }
+      if (Object.keys(changed).length === 0) { setShowEditFeaturesModal(false); showAlert('No changes', 'Nothing was changed, so nothing was saved.'); return; }
       await updateHotelFeatures(selectedHotel._id, changed);
       setShowEditFeaturesModal(false);
       loadData();
@@ -1030,7 +1030,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
         </View>
 
         {/* New Approve Modal — trial duration + feature flags */}
-        <Modal visible={showApproveModal} transparent animationType="fade">
+        <Modal visible={showApproveModal} transparent animationType="fade" onRequestClose={() => setShowApproveModal(false)}>
           <View style={styles.modalOverlay}>
             <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: Spacing.md }}>
               <View style={[styles.rejectModal, { maxHeight: undefined }]}>
@@ -1102,7 +1102,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
         </Modal>
 
         {/* Credential Reset Modal (for active hotels) */}
-        <Modal visible={showCredentialsModal} transparent animationType="fade">
+        <Modal visible={showCredentialsModal} transparent animationType="fade" onRequestClose={() => { setShowCredentialsModal(false); setNewAdminId(''); setNewPassword(''); }}>
           <View style={styles.modalOverlay}>
             <View style={styles.rejectModal}>
               <Text style={styles.rejectModalTitle}>Reset Login Credentials</Text>
@@ -1144,7 +1144,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         </Modal>
 
-        <Modal visible={showRejectModal} transparent animationType="fade">
+        <Modal visible={showRejectModal} transparent animationType="fade" onRequestClose={() => { setShowRejectModal(false); setRejectReason(''); }}>
           <View style={styles.modalOverlay}>
             <View style={styles.rejectModal}>
               <Text style={styles.rejectModalTitle}>Rejection Reason</Text>
@@ -1173,7 +1173,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       </Modal>
 
       {/* Extend Trial Modal */}
-      <Modal visible={showExtendModal} transparent animationType="fade">
+      <Modal visible={showExtendModal} transparent animationType="fade" onRequestClose={() => setShowExtendModal(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.rejectModal}>
             <Text style={styles.rejectModalTitle}>Extend Trial</Text>
@@ -1210,7 +1210,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       </Modal>
 
       {/* Convert to Paid Plan Modal */}
-      <Modal visible={showConvertModal} transparent animationType="fade">
+      <Modal visible={showConvertModal} transparent animationType="fade" onRequestClose={() => setShowConvertModal(false)}>
         <View style={styles.modalOverlay}>
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: Spacing.md }}>
             <View style={styles.rejectModal}>
@@ -1273,7 +1273,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       </Modal>
 
       {/* Edit Feature Flags Modal — for trial/active hotels */}
-      <Modal visible={showEditFeaturesModal} transparent animationType="fade">
+      <Modal visible={showEditFeaturesModal} transparent animationType="fade" onRequestClose={() => setShowEditFeaturesModal(false)}>
         <View style={styles.modalOverlay}>
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: Spacing.md }}>
             <View style={[styles.rejectModal, { maxHeight: undefined }]}>
@@ -1344,7 +1344,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       </Modal>
 
       {/* Generated Credentials Result Modal — shown after auto-approve */}
-      <Modal visible={showCredentialResult} transparent animationType="fade">
+      <Modal visible={showCredentialResult} transparent animationType="fade" onRequestClose={() => { setShowCredentialResult(false); setGeneratedCredentials(null); }}>
         <View style={styles.modalOverlay}>
           <View style={[styles.rejectModal, { borderTopWidth: 4, borderTopColor: Colors.success }]}>
             <View style={{ alignItems: 'center', marginBottom: Spacing.md }}>

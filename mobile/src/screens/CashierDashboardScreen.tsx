@@ -87,7 +87,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
   }, [newOrderCount]);
 
   const elapsed = (createdAt: string) => {
-    const secs = Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000);
+    const secs = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000)); // device clock may be behind the server
     const m = Math.floor(secs / 60), s = secs % 60;
     if (m >= 24 * 60) return `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`;
     if (m >= 60) return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;

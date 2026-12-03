@@ -47,6 +47,8 @@ const cartTotal = (items: CartItem[]) =>
 
 export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
   const { tableNumber, tableName } = route.params;
+  // The name only adds something when it is not just the number again (e.g. "Table 4" for table 4)
+  const showTableName = !!tableName && ![String(tableNumber), `Table ${tableNumber}`].map(x => x.toLowerCase()).includes(tableName.trim().toLowerCase());
   const { top, bottom } = useSafeAreaInsets();
 
   const [loading,       setLoading]       = useState(true);
@@ -289,7 +291,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
           <MaterialIcons name="arrow-back" size={22} color={Colors.text} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Table {tableNumber}{tableName ? ` — ${tableName}` : ''}</Text>
+          <Text style={styles.headerTitle}>Table {tableNumber}{showTableName ? ` — ${tableName}` : ''}</Text>
           <Text style={styles.headerSub}>Take order · Pay at counter</Text>
         </View>
         {totalQty > 0 && (
