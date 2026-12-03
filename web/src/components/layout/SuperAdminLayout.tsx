@@ -1,9 +1,9 @@
-import { Fragment, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Fragment, useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Activity, BarChart2, Building2, Heart, LayoutDashboard, LogOut, Megaphone, ShieldCheck, Tag,
   Truck, Hotel, Monitor, ShoppingBag, LineChart, Globe2, Settings2, ClipboardList, FileBarChart,
-  Users, PhoneCall, CalendarCheck, Kanban, CreditCard, LifeBuoy,
+  Users, PhoneCall, CalendarCheck, Kanban, CreditCard, LifeBuoy, Menu, X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { SANotificationsProvider } from '../../context/SANotificationsContext';
@@ -42,14 +42,23 @@ export function SuperAdminLayout() {
   const { logout } = useAuth();
   // Bumped by the Refresh button: re-mounts the page so it loads fresh data.
   const [refreshKey, setRefreshKey] = useState(0);
+  // Phones: the sidebar is a drawer (closed by default) so pages get the full width
+  const [navOpen, setNavOpen] = useState(false);
+  const { pathname } = useLocation();
+  useEffect(() => { setNavOpen(false); }, [pathname]);
 
   return (
     <LeadNotificationProvider>
     <SANotificationsProvider>
     <SATicketsProvider>
       <div className="flex h-screen bg-mist">
-        {/* Sidebar */}
-        <aside className="flex w-56 flex-shrink-0 flex-col border-r border-border bg-canvas">
+        {/* Backdrop behind the drawer (phones only) */}
+        {navOpen && (
+          <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={() => setNavOpen(false)} aria-hidden="true" />
+        )}
+
+        {/* Sidebar: fixed drawer on phones, normal column from md up */}
+        <aside className={`fixed inset-y-0 left-0 z-50 flex w-56 flex-shrink-0 flex-col border-r border-border bg-canvas transition-transform duration-200 ease-in-out md:static md:translate-x-0 ${navOpen ? 'translate-x-0' : '-translate-x-full'}`}>
           {/* Brand */}
           <div className="flex items-center gap-3 border-b border-border px-5 py-4">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-ink">
@@ -60,6 +69,13 @@ export function SuperAdminLayout() {
               <p className="text-[10px] text-ink/40 leading-none mt-0.5">Dine POS</p>
             </div>
             <RefreshPageButton onRefresh={() => setRefreshKey(k => k + 1)} className="ml-auto" />
+            <button
+              onClick={() => setNavOpen(false)}
+              aria-label="Close navigation"
+              className="rounded-lg p-1.5 text-ink/50 hover:bg-mist hover:text-ink md:hidden"
+            >
+              <X size={18} />
+            </button>
           </div>
 
           {/* Search any page or hotel */}
@@ -272,7 +288,19 @@ export function SuperAdminLayout() {
         </aside>
 
         {/* Main */}
-        <main className="flex-1 overflow-y-auto">
+        <main className="min-w-0 flex-1 overflow-y-auto">
+          {/* Phone top bar: opens the drawer */}
+          <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-canvas px-4 py-2.5 md:hidden">
+            <button
+              onClick={() => setNavOpen(true)}
+              aria-label="Open navigation"
+              className="rounded-lg p-1.5 text-ink/60 hover:bg-mist hover:text-ink"
+            >
+              <Menu size={18} />
+            </button>
+            <ShieldCheck className="h-4 w-4 text-ink" strokeWidth={1.5} />
+            <span className="text-sm font-bold text-ink">Super Admin</span>
+          </div>
           <Fragment key={refreshKey}><Outlet /></Fragment>
         </main>
       </div>
