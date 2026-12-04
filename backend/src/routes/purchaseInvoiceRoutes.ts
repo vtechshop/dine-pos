@@ -27,6 +27,7 @@ import DailyCounter from '../models/DailyCounter';
 import { logAudit } from '../utils/audit';
 import { createTallySyncJobForPurchaseInvoice } from '../services/tallySyncService';
 import { recordVendorPayment, VENDOR_PAYMENT_METHODS } from '../utils/vendorPaymentLedger';
+import { dayStartOf, dayEndOf } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -58,8 +59,8 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
     if (vendorId) filter.vendorId = new mongoose.Types.ObjectId(vendorId);
     if (from || to) {
       filter.invoiceDate = {};
-      if (from) { const d = new Date(from); d.setHours(0,0,0,0); filter.invoiceDate.$gte = d; }
-      if (to)   { const d = new Date(to);   d.setHours(23,59,59,999); filter.invoiceDate.$lte = d; }
+      if (from) filter.invoiceDate.$gte = dayStartOf(String(from));   // P4-RPT-11: hotel day (IST), not the server clock
+      if (to)   filter.invoiceDate.$lte = dayEndOf(String(to));
     }
 
     const [invoices, total] = await Promise.all([

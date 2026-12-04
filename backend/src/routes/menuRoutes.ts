@@ -15,6 +15,7 @@ import PaymentGatewayConfig from '../models/PaymentGatewayConfig';
 import GatewayFactory from '../services/payment/GatewayFactory';
 import { payBeforeKitchenEnabled } from '../utils/payBeforeKitchen';
 import { priceQrItems } from '../utils/qrOrderItems';
+import { todayRange } from '../utils/businessDate';
 
 const router = Router();
 
@@ -348,8 +349,7 @@ router.get('/bill', publicReadLimiter, async (req: Request, res: Response) => {
 
     const hotelId = new mongoose.Types.ObjectId(hotel);
 
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
+    const startOfDay = todayRange().start;   // P4-RPT-11: hotel day (IST), not the server clock
 
     const filter: any = {
       hotelId,

@@ -17,6 +17,7 @@ import { isValidDateParam } from '../utils/dateParam';
 import { logger } from '../utils/logger';
 import { salesMatch, statutoryMatch, saleValueExpr } from '../utils/financeDefinitions';
 import { PAID_ORDER, NET_TOTAL } from '../utils/paidOrder';
+import { todayRange, dayStartOf, dayEndOf, startOfBusinessMonth } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -300,11 +301,9 @@ router.get('/modifiers', async (req: AuthRequest, res: Response) => {
     if (to   && !isValidDateParam(to))   return res.status(400).json({ message: 'Invalid to date. Use YYYY-MM-DD.' });
     const hotelId = new mongoose.Types.ObjectId(req.hotelId!);
 
-    const today = new Date();
-    const fromDate = from ? new Date(from) : new Date(today.getFullYear(), today.getMonth(), 1);
-    fromDate.setHours(0, 0, 0, 0);
-    const toDate = to ? new Date(to) : new Date();
-    toDate.setHours(23, 59, 59, 999);
+    // P4-RPT-11: hotel day (IST), not the server clock
+    const fromDate = from ? dayStartOf(from) : startOfBusinessMonth();
+    const toDate   = to   ? dayEndOf(to)     : todayRange().end;
 
     const [topModifiers, groupRevenue] = await Promise.all([
       // Top modifier options by quantity and revenue

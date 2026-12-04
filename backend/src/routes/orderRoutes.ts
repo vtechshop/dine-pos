@@ -44,6 +44,7 @@ import { refuseWithoutShift, isCounterMethod, owesAtCounter } from '../utils/shi
 import { payBeforeKitchenEnabled, isHeldForCounterPayment } from '../utils/payBeforeKitchen';
 import { pushDeliveryAvailability } from '../utils/deliveryAvailabilitySync';
 import { PAID_ORDER, SALE_VALUE } from '../utils/paidOrder';
+import { todayRange, dayStartOf, dayEndOf } from '../utils/businessDate';
 
 const router = Router();
 
@@ -515,8 +516,7 @@ router.get('/waiter', requireWaiterOrAdmin, async (req: AuthRequest, res: Respon
 // GET /api/orders/cashier — all active orders + today's completed orders
 router.get('/cashier', requireCashierOrAdmin, async (req: AuthRequest, res: Response) => {
   try {
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
+    const startOfDay = todayRange().start;   // P4-RPT-11: hotel day (IST), not the server clock
 
     const orders = await Order.find(
       {
@@ -564,17 +564,18 @@ router.get('/', requireCashierOrAdmin, async (req: AuthRequest, res: Response) =
     if (req.query.date) {
       const date = new Date(req.query.date as string);
       if (isNaN(date.getTime())) return res.status(400).json({ message: 'Invalid date format' });
-      const startOfDay = new Date(date); startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(date); endOfDay.setHours(23, 59, 59, 999);
+      // P4-RPT-11: hotel day (IST), not the server clock
+      const startOfDay = dayStartOf(req.query.date as string);
+      const endOfDay   = dayEndOf(req.query.date as string);
       filter.createdAt = { $gte: startOfDay, $lte: endOfDay };
     }
     // Accept both from/to (legacy) and dateFrom/dateTo (new) query params
     const fromStr = (req.query.from || req.query.dateFrom) as string | undefined;
     const toStr   = (req.query.to   || req.query.dateTo)   as string | undefined;
     if (fromStr && toStr) {
-      const from = new Date(fromStr);
-      const to = new Date(toStr);
-      to.setHours(23, 59, 59, 999);
+      // P4-RPT-11: hotel day (IST), not the server clock; "from" now starts at 00:00, not 05:30
+      const from = dayStartOf(fromStr);
+      const to   = dayEndOf(toStr);
       filter.createdAt = { $gte: from, $lte: to };
     }
     // Only plain strings (or repeated ?status=a&status=b) may reach the filter.
@@ -631,9 +632,9 @@ router.get('/customers', requireAdmin, async (req: AuthRequest, res: Response) =
     };
 
     if (req.query.from && req.query.to) {
-      const from = new Date(req.query.from as string);
-      const to = new Date(req.query.to as string);
-      to.setHours(23, 59, 59, 999);
+      // P4-RPT-11: hotel day (IST), not the server clock; "from" now starts at 00:00, not 05:30
+      const from = dayStartOf(req.query.from as string);
+      const to   = dayEndOf(req.query.to as string);
       match.createdAt = { $gte: from, $lte: to };
     } else {
       // Default cap: last 90 days — prevents unbounded full-collection scan

@@ -17,6 +17,7 @@ import { logger } from '../utils/logger';
 import { addRefundToOrder } from '../utils/orderRefund';
 import { getLoyaltyConfig, calculateEarnedPoints, earnPoints, reverseEarnedPoints } from '../utils/loyaltyUtils';
 import { recordGatewayPayment, recordEntries, r2 } from '../utils/paymentLedger';
+import { dayStartOf, dayEndOf } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -32,10 +33,9 @@ function generateTxnId(): string {
 }
 
 function parseRange(from?: unknown, to?: unknown) {
-  const start = from ? new Date(String(from)) : new Date(Date.now() - 29 * 86_400_000);
-  const end   = to   ? new Date(String(to))   : new Date();
-  start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 59, 999);
+  // P4-RPT-11: hotel day (IST), not the server clock
+  const start = dayStartOf(from ? String(from) : new Date(Date.now() - 29 * 86_400_000));
+  const end   = dayEndOf(to ? String(to) : new Date());
   return { start, end };
 }
 

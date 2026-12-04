@@ -9,6 +9,7 @@ import { requireFeature } from '../middleware/requireFeature';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
 import { setVendorOpeningBalance } from '../utils/vendorOpeningBalance';
+import { dayStartOf, dayEndOf, startOfBusinessMonth } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware, requireAdmin);
@@ -19,8 +20,8 @@ router.use(requireFeature('supplyChain'));
 router.get('/report', async (req: AuthRequest, res: Response) => {
   try {
     const hotelId = new mongoose.Types.ObjectId(req.hotelId!);
-    const now     = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const now        = new Date();
+    const monthStart = startOfBusinessMonth(undefined, 0, now);   // P4-RPT-11: hotel day (IST), not the server clock
 
     const [vendorStats, payThisMonth, recentPayments, agingAgg] = await Promise.all([
       Vendor.aggregate([
@@ -132,8 +133,8 @@ router.get('/:vendorId/statement', async (req: AuthRequest, res: Response) => {
     };
     if (from || to) {
       const dr: Record<string, Date> = {};
-      if (from) dr.$gte = new Date(from);
-      if (to)   dr.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
+      if (from) dr.$gte = dayStartOf(String(from));   // P4-RPT-11: hotel day (IST), not the server clock
+      if (to)   dr.$lte = dayEndOf(String(to));
       filter.createdAt = dr;
     }
 
@@ -173,8 +174,8 @@ router.get('/:vendorId', async (req: AuthRequest, res: Response) => {
     if (type) filter.entryType = type;
     if (from || to) {
       const dr: Record<string, Date> = {};
-      if (from) dr.$gte = new Date(from);
-      if (to)   dr.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
+      if (from) dr.$gte = dayStartOf(String(from));   // P4-RPT-11: hotel day (IST), not the server clock
+      if (to)   dr.$lte = dayEndOf(String(to));
       filter.createdAt = dr;
     }
 

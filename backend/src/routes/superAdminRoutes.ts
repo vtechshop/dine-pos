@@ -42,6 +42,7 @@ if (!process.env.SUPER_ADMIN_JWT_SECRET || process.env.SUPER_ADMIN_JWT_SECRET.le
 
 import saAggregatorRoutes from './saAggregatorRoutes';
 import { PAID_ORDER, SALE_VALUE } from '../utils/paidOrder';
+import { todayRange, dayStartOf, dayEndOf, startOfBusinessMonth, todayBusinessDate, startOfBusinessDay } from '../utils/businessDate';
 const router = Router();
 
 const isValidId = (id: string) => mongoose.Types.ObjectId.isValid(id);
@@ -889,8 +890,7 @@ router.get('/hotels/:id/subscriptions', superAdminAuth, async (req: Request, res
 
 router.get('/stats', superAdminAuth, async (_req: Request, res: Response) => {
   try {
-    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-    const todayEnd   = new Date(); todayEnd.setHours(23, 59, 59, 999);
+    const { start: todayStart, end: todayEnd } = todayRange();   // P4-RPT-11: hotel day (IST), not the server clock
 
     const [total, pending, trial, active, expired, suspended, rejected, resetRequests, todayRegistrations] = await Promise.all([
       Hotel.countDocuments(),
@@ -912,10 +912,10 @@ router.get('/stats', superAdminAuth, async (_req: Request, res: Response) => {
 
 router.get('/branch-revenue', superAdminAuth, async (req: Request, res: Response) => {
   try {
-    const dateStr = (req.query.date as string) || new Date().toISOString().slice(0, 10);
-    const date  = new Date(dateStr);
-    const start = new Date(date); start.setHours(0, 0, 0, 0);
-    const end   = new Date(date); end.setHours(23, 59, 59, 999);
+    // P4-RPT-11: hotel day (IST), not the server clock (the default day too: it was the UTC date)
+    const dateStr = (req.query.date as string) || todayBusinessDate();
+    const start = dayStartOf(dateStr);
+    const end   = dayEndOf(dateStr);
 
     const activeHotels = await Hotel.find({ status: { $in: ['active', 'trial'] } }).select('_id hotelName city').lean();
     const revenueByHotel = await Order.aggregate([
@@ -939,8 +939,7 @@ router.get('/branch-revenue', superAdminAuth, async (req: Request, res: Response
 router.get('/analytics', superAdminAuth, async (req: Request, res: Response) => {
   try {
     const hotelId = req.query.hotelId as string;
-    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-    const todayEnd   = new Date(); todayEnd.setHours(23, 59, 59, 999);
+    const { start: todayStart, end: todayEnd } = todayRange();   // P4-RPT-11: hotel day (IST), not the server clock
 
     const matchFilter: any = { status: { $ne: 'cancelled' }, ...PAID_ORDER, createdAt: { $gte: todayStart, $lte: todayEnd } };
     if (hotelId) {
@@ -1207,8 +1206,8 @@ router.get('/health', superAdminAuth, async (_req: Request, res: Response) => {
 router.get('/dashboard', superAdminAuth, async (_req: Request, res: Response) => {
   try {
     const now          = new Date();
-    const todayStart   = new Date(now); todayStart.setHours(0, 0, 0, 0);
-    const monthStart   = new Date(now.getFullYear(), now.getMonth(), 1);
+    const todayStart   = todayRange(undefined, now).start;   // P4-RPT-11: hotel day (IST), not the server clock
+    const monthStart   = startOfBusinessMonth(undefined, 0, now);
     const in7Days      = new Date(now.getTime() + 7  * 86_400_000);
     const in14Days     = new Date(now.getTime() + 14 * 86_400_000);
     const onlineCutoff = new Date(now.getTime() - 5  * 60_000);   // 5-min heartbeat window
@@ -1469,7 +1468,7 @@ router.get('/dashboard/hotel-growth', superAdminAuth, async (req: Request, res: 
       groupId   = { year: { $year: '$createdAt' }, month: { $month: '$createdAt' }, day: { $dayOfMonth: '$createdAt' } };
     } else {
       // 12 months
-      startDate = new Date(now.getFullYear() - 1, now.getMonth(), 1);
+      startDate = startOfBusinessMonth(undefined, -12, now);   // P4-RPT-11: hotel day (IST), not the server clock
       groupId   = { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } };
     }
 
@@ -1605,11 +1604,11 @@ router.get('/dashboard/top-hotels', superAdminAuth, async (req: Request, res: Re
     const now = new Date();
     let startDate: Date;
     if (period === 'today') {
-      startDate = new Date(now); startDate.setHours(0, 0, 0, 0);
+      startDate = todayRange(undefined, now).start;   // P4-RPT-11: hotel day (IST), not the server clock
     } else if (period === 'week') {
       startDate = new Date(now.getTime() - 7 * 86_400_000);
     } else {
-      startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      startDate = startOfBusinessMonth(undefined, 0, now);
     }
 
     if (by === 'activity') {
@@ -1681,9 +1680,11 @@ router.get('/dashboard/top-hotels', superAdminAuth, async (req: Request, res: Re
 router.get('/leads/stats', superAdminAuth, async (_req: Request, res: Response) => {
   try {
     const now   = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const week  = new Date(today); week.setDate(today.getDate() - 7);
-    const month = new Date(today); month.setMonth(today.getMonth() - 1);
+    // P4-RPT-11: hotel day (IST), not the server clock
+    const today = todayRange(undefined, now).start;
+    const week  = new Date(today.getTime() - 7 * 86_400_000);
+    const [ty, tm, td] = todayBusinessDate(undefined).split('-').map(Number);
+    const month = startOfBusinessDay(new Date(Date.UTC(ty, tm - 2, td)).toISOString().slice(0, 10));
 
     const [todayCount, weekCount, monthCount, pendingCount, wonCount, lostCount, totalCount] = await Promise.all([
       Lead.countDocuments({ createdAt: { $gte: today } }),
@@ -1934,8 +1935,7 @@ router.get('/analytics/revenue', superAdminAuth, async (req: Request, res: Respo
   try {
     const period = String(req.query.period ?? '30d');
     const days   = period === '7d' ? 7 : period === '90d' ? 90 : 30;
-    const from   = new Date(Date.now() - days * 86_400_000);
-    from.setHours(0, 0, 0, 0);
+    const from   = dayStartOf(new Date(Date.now() - days * 86_400_000));   // P4-RPT-11: hotel day (IST), not the server clock
 
     const [dailyRev, totalOrders, totalRevenue] = await Promise.all([
       Order.aggregate([

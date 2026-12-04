@@ -7,6 +7,7 @@ import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/requireFeature';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
+import { dayStartOf, dayEndOf } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -83,11 +84,12 @@ router.get('/report', async (req: AuthRequest, res: Response) => {
     const hotelObjId = new mongoose.Types.ObjectId(req.hotelId);
     const base = { hotelId: hotelObjId, isDeleted: false };
 
-    const from = req.query.from ? new Date(String(req.query.from)) : null;
-    const to   = req.query.to   ? new Date(String(req.query.to))   : null;
+    // P4-RPT-11: hotel day (IST), not the server clock
+    const from = req.query.from ? dayStartOf(String(req.query.from)) : null;
+    const to   = req.query.to   ? dayEndOf(String(req.query.to))     : null;
     const dateFilter: Record<string, unknown> = {};
     if (from) dateFilter.$gte = from;
-    if (to)   { (to as Date).setHours(23, 59, 59, 999); dateFilter.$lte = to; }
+    if (to)   dateFilter.$lte = to;
     const dateQ = Object.keys(dateFilter).length ? { orderDate: dateFilter } : {};
 
     const matchQ = { ...base, ...dateQ };
@@ -183,12 +185,13 @@ router.get('/', async (req: AuthRequest, res: Response) => {
       filter.vendorId = new mongoose.Types.ObjectId(String(req.query.vendorId));
     }
 
-    const from = req.query.from ? new Date(String(req.query.from)) : null;
-    const to   = req.query.to   ? new Date(String(req.query.to))   : null;
+    // P4-RPT-11: hotel day (IST), not the server clock
+    const from = req.query.from ? dayStartOf(String(req.query.from)) : null;
+    const to   = req.query.to   ? dayEndOf(String(req.query.to))     : null;
     if (from || to) {
       const dateFilter: Record<string, Date> = {};
       if (from) dateFilter.$gte = from;
-      if (to)   { to.setHours(23, 59, 59, 999); dateFilter.$lte = to; }
+      if (to)   dateFilter.$lte = to;
       filter.orderDate = dateFilter;
     }
 

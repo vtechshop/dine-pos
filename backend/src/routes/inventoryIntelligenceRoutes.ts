@@ -10,6 +10,7 @@ import StockMovement from '../models/StockMovement';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { sendError } from '../utils/sendError';
 import Vendor from '../models/Vendor';
+import { dayStartOf, dayEndOf } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -18,10 +19,9 @@ router.use(requireAdmin);
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function parseRange(from?: unknown, to?: unknown, defaultDays = 29) {
-  const start = from ? new Date(String(from)) : new Date(Date.now() - defaultDays * 86_400_000);
-  const end   = to   ? new Date(String(to))   : new Date();
-  start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 59, 999);
+  // P4-RPT-11: hotel day (IST), not the server clock
+  const start = dayStartOf(from ? String(from) : new Date(Date.now() - defaultDays * 86_400_000));
+  const end   = dayEndOf(to ? String(to) : new Date());
   return { start, end };
 }
 

@@ -9,6 +9,7 @@ import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/requireFeature';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
+import { todayRange } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -21,10 +22,7 @@ router.get('/summary', async (req: AuthRequest, res: Response) => {
   try {
     const hotelObjId = new mongoose.Types.ObjectId(req.hotelId);
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
+    const { start: today, end: todayEnd } = todayRange();   // P4-RPT-11: hotel day (IST), not the server clock
 
     const [aggResult, wasteLossResult] = await Promise.all([
       Ingredient.aggregate([

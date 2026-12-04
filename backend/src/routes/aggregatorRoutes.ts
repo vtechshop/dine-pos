@@ -15,6 +15,7 @@ import { AggregatorService } from '../services/aggregator/AggregatorService';
 import type { AggregatorPlatform } from '../models/AggregatorIntegration';
 import { logAudit } from '../utils/audit';
 import { logger } from '../utils/logger';
+import { todayRange, dayStartOf, dayEndOf } from '../utils/businessDate';
 import { makeRateLimiter } from '../utils/rateLimiter';
 import { encrypt, decrypt } from '../utils/encryption';
 import { getMessagingProvider } from '../services/messagingProvider';
@@ -620,7 +621,7 @@ router.get(
   async (req: AuthRequest, res: Response) => {
     try {
       const hotelId = req.hotelId!;
-      const today   = new Date(); today.setHours(0, 0, 0, 0);
+      const today   = todayRange().start;   // P4-RPT-11: the hotel's day, not the server clock's
 
       const integrations = await Promise.all(
         PLATFORMS.map(async platform => {
@@ -661,7 +662,7 @@ router.get(
   async (req: AuthRequest, res: Response) => {
     try {
       const hotelId = req.hotelId!;
-      const today   = new Date(); today.setHours(0, 0, 0, 0);
+      const today   = todayRange().start;   // P4-RPT-11: the hotel's day, not the server clock's
       const docs = await AggregatorIntegration.find({ hotelId, platform: { $in: PLATFORMS } })
         .select('platform enabled connectionStatus lastOrderAt')
         .lean();
@@ -705,7 +706,7 @@ router.get(
         return AggregatorIntegration.findOne({ hotelId, platform });
       });
       if (!integration) throw new Error('integration not found after create');
-      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const today = todayRange().start;   // P4-RPT-11: the hotel's day
       const todayOrderCount = await Order.countDocuments({ hotelId, orderSource: platform, createdAt: { $gte: today } });
       res.json({ integration: safeIntegration(integration, { todayOrderCount }) });
     } catch (err: any) {
@@ -749,7 +750,7 @@ router.put(
       );
 
       logAudit(req, 'aggregator.integration.update', 'AggregatorIntegration', integration._id.toString(), { platform, fields: Object.keys(update) });
-      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const today = todayRange().start;   // P4-RPT-11: the hotel's day
       const todayOrderCount = await Order.countDocuments({ hotelId, orderSource: platform, createdAt: { $gte: today } });
       res.json({ integration: safeIntegration(integration, { todayOrderCount }) });
     } catch (err: any) {
@@ -970,10 +971,9 @@ router.get(
       if (status) query.status = status;
 
       if (date) {
-        const start = new Date(date);
-        start.setHours(0, 0, 0, 0);
-        const end = new Date(date);
-        end.setHours(23, 59, 59, 999);
+        // P4-RPT-11: the whole of that day in the hotel's time zone, not the server's.
+        const start = dayStartOf(String(date));
+        const end   = dayEndOf(String(date));
         query.createdAt = { $gte: start, $lte: end };
       }
 

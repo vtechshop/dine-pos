@@ -22,9 +22,9 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     if (req.query.date) {
       const raw = req.query.date as string;
       if (!isValidDateParam(raw)) return res.status(400).json({ message: 'Invalid date format. Use YYYY-MM-DD.' });
-      const date = new Date(raw);
-      const start = new Date(date); start.setHours(0, 0, 0, 0);
-      const end   = new Date(date); end.setHours(23, 59, 59, 999);
+      // P4-RPT-11: hotel day (IST), not the server clock
+      const start = istDay(raw);
+      const end   = istDay(raw, true);
       filter.date = { $gte: start, $lte: end };
     } else if (req.query.from && req.query.to) {
       const rawFrom = req.query.from as string;
@@ -32,8 +32,8 @@ router.get('/', async (req: AuthRequest, res: Response) => {
       if (!isValidDateParam(rawFrom) || !isValidDateParam(rawTo)) {
         return res.status(400).json({ message: 'Invalid date format. Use YYYY-MM-DD.' });
       }
-      const from = new Date(rawFrom);
-      const to   = new Date(rawTo); to.setHours(23, 59, 59, 999);
+      const from = istDay(rawFrom);         // P4-RPT-11: hotel day (IST), not the server clock
+      const to   = istDay(rawTo, true);
       filter.date = { $gte: from, $lte: to };
     }
     const limit  = Math.min(parseInt(req.query.limit as string) || 50, 200);

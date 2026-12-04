@@ -5,6 +5,7 @@ import Ingredient from '../models/Ingredient';
 import StockMovement from '../models/StockMovement';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/requireFeature';
+import { dayStartOf, dayEndOf, todayBusinessDate } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -16,13 +17,13 @@ router.get('/', async (req: AuthRequest, res: Response) => {
   try {
     const filter: any = { hotelId: req.hotelId };
     if (req.query.date) {
-      const date  = new Date(req.query.date as string);
-      const start = new Date(date); start.setHours(0, 0, 0, 0);
-      const end   = new Date(date); end.setHours(23, 59, 59, 999);
+      // P4-RPT-11: hotel day (IST), not the server clock
+      const start = dayStartOf(req.query.date as string);
+      const end   = dayEndOf(req.query.date as string);
       filter.date = { $gte: start, $lte: end };
     } else if (req.query.from && req.query.to) {
-      const from = new Date(req.query.from as string);
-      const to   = new Date(req.query.to as string); to.setHours(23, 59, 59, 999);
+      const from = dayStartOf(req.query.from as string);   // P4-RPT-11: hotel day (IST), not the server clock
+      const to   = dayEndOf(req.query.to as string);
       filter.date = { $gte: from, $lte: to };
     }
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 200);
@@ -40,10 +41,10 @@ router.get('/', async (req: AuthRequest, res: Response) => {
 // ── GET /analytics — waste KPIs ──────────────────────────────────────────────
 router.get('/analytics', async (req: AuthRequest, res: Response) => {
   try {
-    const dateStr = (req.query.date as string) || new Date().toISOString().slice(0, 10);
-    const date  = new Date(dateStr);
-    const start = new Date(date); start.setHours(0, 0, 0, 0);
-    const end   = new Date(date); end.setHours(23, 59, 59, 999);
+    // P4-RPT-11: hotel day (IST), not the server clock (the default day too: it was the UTC date)
+    const dateStr = (req.query.date as string) || todayBusinessDate();
+    const start = dayStartOf(dateStr);
+    const end   = dayEndOf(dateStr);
 
     const hotelObjId = new mongoose.Types.ObjectId(req.hotelId);
 
