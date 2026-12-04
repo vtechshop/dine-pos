@@ -187,7 +187,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
   };
 
   const elapsed = (createdAt: string) => {
-    const secs = Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000);
+    const secs = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000)); // device clock may be behind the server
     return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
   };
 

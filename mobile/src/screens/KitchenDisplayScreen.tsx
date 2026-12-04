@@ -286,7 +286,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
   }, []);
 
   const elapsed = (createdAt: string): { label: string; mins: number } => {
-    const totalSecs = Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000);
+    const totalSecs = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000)); // device clock may be behind the server
     const mins = Math.floor(totalSecs / 60);
     const secs = totalSecs % 60;
     return {

@@ -9,7 +9,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, Hotel, SuperAdminStats, AppNotification, Device, RemoteConfig, FeatureFlags } from '../types';
 import { showAlert } from '../utils/alert';
 import {
-  getSuperAdminStats, getAllHotels, approveHotel, approveHotelWithCredentials, rejectHotel,
+  getSuperAdminStats, getAllHotels, getHotelDetail, approveHotel, approveHotelWithCredentials, rejectHotel,
   suspendHotel, activateHotel, getAllTickets, adminReplyTicket, updateTicketStatus,
   getBranchRevenue, setHotelPremium, Ticket, getBroadcastNotifications, createBroadcastNotification,
   deleteBroadcastNotification, getAllDevices, getSystemHealth, getRemoteConfigAdmin, updateRemoteConfig,
@@ -93,6 +93,45 @@ type TabView = 'overview' | 'hotels' | 'tickets' | 'revenue' | 'notifications' |
 type StatusFilter = 'all' | 'pending' | 'trial' | 'active' | 'expired' | 'suspended' | 'rejected';
 type TicketFilter = 'all' | 'open' | 'in-progress' | 'resolved' | 'closed';
 
+type BoolFeatureKey = Exclude<keyof FeatureFlags, 'customerIdentification'>;
+
+// Same groups and flags as the web Super Admin hotel page, so both show every flag.
+const EDIT_FEATURE_GROUPS: { section: string; flags: [BoolFeatureKey, string][] }[] = [
+  { section: 'Core POS', flags: [
+    ['payment',      'Online Payment'],
+    ['reservations', 'Reservations'],
+    ['tables',       'Table Management'],
+    ['reports',      'Reports'],
+    ['expenses',     'Expenses'],
+  ] },
+  { section: 'Ordering & Channels', flags: [
+    ['qrOrdering',   'QR Ordering'],
+    ['aggregator',   'Aggregator / Online'],
+    ['customerChat', 'Customer Chat'],
+  ] },
+  { section: 'Inventory', flags: [
+    ['ingredients',  'Ingredients'],
+    ['waste',        'Waste Tracking'],
+  ] },
+  { section: 'Customer & Loyalty', flags: [
+    ['tableSessions',         'Table Sessions'],
+    ['customerDatabase',      'Customer Database'],
+    ['loyaltyProgram',        'Loyalty Program'],
+    ['birthdayOffers',        'Birthday Offers'],
+    ['digitalReceipts',       'Digital Receipts'],
+    ['customerOrderHistory',  'Order History'],
+    ['marketingCampaigns',    'Marketing Campaigns'],
+    ['whatsappNotifications', 'WhatsApp Notifications'],
+    ['smsNotifications',      'SMS Notifications'],
+  ] },
+  { section: 'Operations', flags: [
+    ['shift', 'Shift Management'],
+    ['kiosk', 'Kiosk Mode'],
+    ['ai',    'AI Suite'],
+    ['tally', 'Tally Sync'],
+  ] },
+];
+
 const TICKET_STATUS_COLORS: Record<string, string> = {
   open: Colors.warning,
   'in-progress': Colors.info,
@@ -174,6 +213,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
   // Edit feature flags modal
   const [showEditFeaturesModal, setShowEditFeaturesModal] = useState(false);
   const [editHotelFeatures, setEditHotelFeatures] = useState<Partial<FeatureFlags>>({});
+  const [editFeaturesOriginal, setEditFeaturesOriginal] = useState<Partial<FeatureFlags>>({});
 
   // Tickets
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -596,9 +636,16 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const openEditFeaturesModal = (hotel: Hotel) => {
+  const openEditFeaturesModal = async (hotel: Hotel) => {
     setSelectedHotel(hotel);
-    setEditHotelFeatures({ ...(hotel.features ?? {}) });
+    let features: Partial<FeatureFlags> = { ...(hotel.features ?? {}) };
+    try {
+      // Latest flags from the server: web Super Admin may have changed them since this list loaded.
+      const fresh = await getHotelDetail(hotel._id);
+      if (fresh?.features) features = { ...fresh.features };
+    } catch { /* use the list copy */ }
+    setEditHotelFeatures(features);
+    setEditFeaturesOriginal(features);
     setShowEditFeaturesModal(true);
   };
 
@@ -606,7 +653,12 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     if (!selectedHotel) return;
     setActionLoading(true);
     try {
-      await updateHotelFeatures(selectedHotel._id, editHotelFeatures);
+      const changed: Partial<FeatureFlags> = {};
+      (Object.keys(editHotelFeatures) as (keyof FeatureFlags)[]).forEach((k) => {
+        if (editHotelFeatures[k] !== editFeaturesOriginal[k]) (changed as any)[k] = editHotelFeatures[k];
+      });
+      if (Object.keys(changed).length === 0) { setShowEditFeaturesModal(false); showAlert('No changes', 'Nothing was changed, so nothing was saved.'); return; }
+      await updateHotelFeatures(selectedHotel._id, changed);
       setShowEditFeaturesModal(false);
       loadData();
       showAlert('Done', 'Feature flags updated!');
@@ -666,12 +718,66 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     ]);
   };
 
-  const renderStatCard = (label: string, value: number, color: string, icon: keyof typeof MaterialIcons.glyphMap) => (
-    <View style={[styles.statCard, { borderTopColor: color }]}>
+  // -- Navigation from dashboard cards --------------------------------------
+  const openTab = (id: TabView) => {
+    setActiveTab(id);
+    if (id === 'revenue' && !branchRevenue) {
+      setBranchRevenueLoading(true);
+      setBranchRevenueError(null);
+      getBranchRevenue()
+        .then(data => setBranchRevenue(data))
+        .catch((e: any) => setBranchRevenueError(e.message || 'Failed to load revenue'))
+        .finally(() => setBranchRevenueLoading(false));
+    }
+    if (id === 'config' && !remoteConfig) {
+      setConfigLoading(true);
+      setConfigError(null);
+      getRemoteConfigAdmin()
+        .then(cfg => { setRemoteConfig(cfg); setEditConfig(cfg); })
+        .catch((e: any) => setConfigError(e.message || 'Failed to load config'))
+        .finally(() => setConfigLoading(false));
+    }
+  };
+
+  // Hotels tab with a status filter; clears any search so the list matches the card.
+  const goHotels = (status: StatusFilter) => {
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    setSearchText('');
+    setSearch('');
+    setFilterStatus(status);
+    openTab('hotels');
+  };
+
+  const goTickets = (status: TicketFilter) => {
+    setTicketFilter(status);
+    openTab('tickets');
+  };
+
+  const openHotelById = async (id: string) => {
+    const local = hotels.find(h => h._id === id);
+    if (local) { setSelectedHotel(local); setShowDetail(true); return; }
+    try {
+      const h = await getHotelDetail(id);
+      setSelectedHotel(h);
+      setShowDetail(true);
+    } catch (e: any) {
+      showAlert('Error', e?.message || 'Could not load this hotel');
+    }
+  };
+
+  // The ticket detail modal lives in the Tickets tab, so switch there first.
+  const openTicketById = (id: string) => {
+    goTickets('all');
+    const t = tickets.find(x => x._id === id);
+    if (t) { setSelectedTicket(t); setShowTicketDetail(true); }
+  };
+
+  const renderStatCard = (label: string, value: number, color: string, icon: keyof typeof MaterialIcons.glyphMap, onPress?: () => void) => (
+    <TouchableOpacity style={[styles.statCard, { borderTopColor: color }]} onPress={onPress} disabled={!onPress} activeOpacity={0.7}>
       <MaterialIcons name={icon} size={14} color={color} />
       <Text style={[styles.statValue, { color }]}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
-    </View>
+    </TouchableOpacity>
   );
 
   const renderHotelCard = ({ item }: { item: Hotel }) => {
@@ -925,7 +1031,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
         </View>
 
         {/* New Approve Modal — trial duration + feature flags */}
-        <Modal visible={showApproveModal} transparent animationType="fade">
+        <Modal visible={showApproveModal} transparent animationType="fade" onRequestClose={() => setShowApproveModal(false)}>
           <View style={styles.modalOverlay}>
             <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: Spacing.md }}>
               <View style={[styles.rejectModal, { maxHeight: undefined }]}>
@@ -997,7 +1103,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
         </Modal>
 
         {/* Credential Reset Modal (for active hotels) */}
-        <Modal visible={showCredentialsModal} transparent animationType="fade">
+        <Modal visible={showCredentialsModal} transparent animationType="fade" onRequestClose={() => { setShowCredentialsModal(false); setNewAdminId(''); setNewPassword(''); }}>
           <View style={styles.modalOverlay}>
             <View style={styles.rejectModal}>
               <Text style={styles.rejectModalTitle}>Reset Login Credentials</Text>
@@ -1039,7 +1145,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         </Modal>
 
-        <Modal visible={showRejectModal} transparent animationType="fade">
+        <Modal visible={showRejectModal} transparent animationType="fade" onRequestClose={() => { setShowRejectModal(false); setRejectReason(''); }}>
           <View style={styles.modalOverlay}>
             <View style={styles.rejectModal}>
               <Text style={styles.rejectModalTitle}>Rejection Reason</Text>
@@ -1068,7 +1174,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       </Modal>
 
       {/* Extend Trial Modal */}
-      <Modal visible={showExtendModal} transparent animationType="fade">
+      <Modal visible={showExtendModal} transparent animationType="fade" onRequestClose={() => setShowExtendModal(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.rejectModal}>
             <Text style={styles.rejectModalTitle}>Extend Trial</Text>
@@ -1105,7 +1211,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       </Modal>
 
       {/* Convert to Paid Plan Modal */}
-      <Modal visible={showConvertModal} transparent animationType="fade">
+      <Modal visible={showConvertModal} transparent animationType="fade" onRequestClose={() => setShowConvertModal(false)}>
         <View style={styles.modalOverlay}>
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: Spacing.md }}>
             <View style={styles.rejectModal}>
@@ -1168,7 +1274,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       </Modal>
 
       {/* Edit Feature Flags Modal — for trial/active hotels */}
-      <Modal visible={showEditFeaturesModal} transparent animationType="fade">
+      <Modal visible={showEditFeaturesModal} transparent animationType="fade" onRequestClose={() => setShowEditFeaturesModal(false)}>
         <View style={styles.modalOverlay}>
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: Spacing.md }}>
             <View style={[styles.rejectModal, { maxHeight: undefined }]}>
@@ -1176,18 +1282,10 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={{ color: Colors.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md }}>
                 {selectedHotel?.hotelName} — toggle features on or off.
               </Text>
-              {([
-                ['tables',       'Tables'],
-                ['expenses',     'Expenses'],
-                ['reports',      'Reports'],
-                ['reservations', 'Reservations'],
-                ['qrOrdering',   'QR Ordering'],
-                ['customerChat', 'Customer Chat'],
-                ['ingredients',  'Ingredients'],
-                ['waste',        'Waste Tracking'],
-                ['payment',      'Payment Module'],
-                ['aggregator',   'Aggregator'],
-              ] as [keyof FeatureFlags, string][]).map(([key, label]) => (
+              {EDIT_FEATURE_GROUPS.map(({ section, flags }) => (
+                <View key={section}>
+                <Text style={{ color: Colors.textSecondary, fontSize: FontSize.xs, fontWeight: '800', letterSpacing: 0.6, marginTop: Spacing.sm, marginBottom: 2 }}>{section.toUpperCase()}</Text>
+              {flags.map(([key, label]) => (
                 <View key={key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 }}>
                   <Text style={{ color: Colors.text, fontSize: FontSize.sm }}>{label}</Text>
                   <TouchableOpacity
@@ -1204,6 +1302,29 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
                   </TouchableOpacity>
                 </View>
               ))}
+                </View>
+              ))}
+              {/* Customer identification for QR / table-session orders */}
+              <Text style={{ color: Colors.textSecondary, fontSize: FontSize.xs, fontWeight: '800', letterSpacing: 0.6, marginTop: Spacing.sm, marginBottom: 6 }}>CUSTOMER IDENTIFICATION (QR)</Text>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {([
+                  ['disabled',    'Off'],
+                  ['name_only',   'Name'],
+                  ['name_mobile', 'Name + Mobile'],
+                ] as ['disabled' | 'name_only' | 'name_mobile', string][]).map(([v, label]) => {
+                  const on = (editHotelFeatures.customerIdentification ?? 'disabled') === v;
+                  return (
+                    <TouchableOpacity
+                      key={v}
+                      onPress={() => setEditHotelFeatures(prev => ({ ...prev, customerIdentification: v }))}
+                      style={{ flex: 1, paddingVertical: 8, borderRadius: BorderRadius.md, borderWidth: 1.5, alignItems: 'center',
+                        borderColor: on ? Colors.success : Colors.border, backgroundColor: on ? Colors.success + '18' : 'transparent' }}
+                    >
+                      <Text style={{ fontSize: FontSize.xs, fontWeight: '700', textAlign: 'center', color: on ? Colors.success : Colors.textSecondary }}>{label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
               <View style={[styles.rejectModalActions, { marginTop: Spacing.md }]}>
                 <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowEditFeaturesModal(false)}>
                   <Text style={styles.cancelBtnText}>Cancel</Text>
@@ -1224,7 +1345,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       </Modal>
 
       {/* Generated Credentials Result Modal — shown after auto-approve */}
-      <Modal visible={showCredentialResult} transparent animationType="fade">
+      <Modal visible={showCredentialResult} transparent animationType="fade" onRequestClose={() => { setShowCredentialResult(false); setGeneratedCredentials(null); }}>
         <View style={styles.modalOverlay}>
           <View style={[styles.rejectModal, { borderTopWidth: 4, borderTopColor: Colors.success }]}>
             <View style={{ alignItems: 'center', marginBottom: Spacing.md }}>
@@ -1418,14 +1539,14 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   // ── Overview tab helpers ──────────────────────────────────────────────────
-  const renderKpi = (label: string, value: string | number, icon: keyof typeof MaterialIcons.glyphMap, color: string) => (
-    <View style={[styles.kpiCard, Shadows.sm]}>
+  const renderKpi = (label: string, value: string | number, icon: keyof typeof MaterialIcons.glyphMap, color: string, onPress?: () => void) => (
+    <TouchableOpacity style={[styles.kpiCard, Shadows.sm]} onPress={onPress} disabled={!onPress} activeOpacity={0.7}>
       <View style={[styles.kpiIconBox, { backgroundColor: color + '18' }]}>
         <MaterialIcons name={icon} size={20} color={color} />
       </View>
       <Text style={[styles.kpiValue, { color }]}>{typeof value === 'number' ? value.toLocaleString('en-IN') : value}</Text>
       <Text style={styles.kpiLabel}>{label}</Text>
-    </View>
+    </TouchableOpacity>
   );
 
   const renderHealthRow = (label: string, status: string) => {
@@ -1489,23 +1610,23 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
         {/* ── Row 1: Hotel KPIs ── */}
         <Text style={styles.sectionHeading}>Hotels</Text>
         <View style={{ flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.sm }}>
-          {renderKpi('Total Hotels', dash?.hotelStats.total ?? 0, 'store', Colors.info)}
-          {renderKpi('Trial', dash?.hotelStats.trial ?? 0, 'timer', Colors.accent)}
+          {renderKpi('Total Hotels', dash?.hotelStats.total ?? 0, 'store', Colors.info, () => goHotels('all'))}
+          {renderKpi('Trial', dash?.hotelStats.trial ?? 0, 'timer', Colors.accent, () => goHotels('trial'))}
         </View>
         <View style={{ flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.lg }}>
-          {renderKpi('Expired', dash?.hotelStats.expired ?? 0, 'timer-off', Colors.textSecondary)}
-          {renderKpi('Active Devices', dash?.devices.online ?? 0, 'devices', Colors.success)}
+          {renderKpi('Expired', dash?.hotelStats.expired ?? 0, 'timer-off', Colors.textSecondary, () => goHotels('expired'))}
+          {renderKpi('Active Devices', dash?.devices.online ?? 0, 'devices', Colors.success, () => openTab('devices'))}
         </View>
 
         {/* ── Row 2: Revenue / Risk KPIs ── */}
         <Text style={styles.sectionHeading}>Revenue & Health</Text>
         <View style={{ flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.sm }}>
-          {renderKpi("Today's Revenue", formatINR(dash?.todayRevenue ?? 0), 'payments', Colors.success)}
-          {renderKpi('MRR', formatINR(dash?.monthlyRevenue ?? 0), 'trending-up', Colors.primary)}
+          {renderKpi("Today's Revenue", formatINR(dash?.todayRevenue ?? 0), 'payments', Colors.success, () => openTab('revenue'))}
+          {renderKpi('MRR', formatINR(dash?.monthlyRevenue ?? 0), 'trending-up', Colors.primary, () => openTab('revenue'))}
         </View>
         <View style={{ flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.lg }}>
-          {renderKpi('Churn Risk', `${dash?.churnRisk ?? 0}`, 'warning', Colors.danger)}
-          {renderKpi('Open Tickets', dash?.openTickets ?? 0, 'support-agent', '#7B1FA2')}
+          {renderKpi('Churn Risk', `${dash?.churnRisk ?? 0}`, 'warning', Colors.danger, () => goHotels('trial'))}
+          {renderKpi('Open Tickets', dash?.openTickets ?? 0, 'support-agent', '#7B1FA2', () => goTickets('all'))}
         </View>
 
         {/* ── Row 3: Latest Registrations ── */}
@@ -1513,7 +1634,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <View style={[wStyles.card, { marginBottom: Spacing.md }]}>
             <Text style={wStyles.title}>Latest Registrations</Text>
             {(dash!.latestRegistrations).slice(0, 6).map((h) => (
-              <View key={h._id} style={styles.regRow}>
+              <TouchableOpacity key={h._id} style={styles.regRow} onPress={() => openHotelById(h._id)} activeOpacity={0.7}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.regName}>{h.hotelName}</Text>
                   <Text style={styles.regMeta}>{h.ownerName} · {h.city}, {h.state}</Text>
@@ -1524,7 +1645,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
                   </View>
                   <Text style={styles.regDate}>{new Date(h.createdAt).toLocaleDateString('en-IN')}</Text>
                 </View>
-              </View>
+              </TouchableOpacity>
             ))}
           </View>
         )}
@@ -1537,7 +1658,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
               const endDate = h.subscriptionEndDate || h.trialEndDate;
               const daysLeft = endDate ? Math.ceil((new Date(endDate).getTime() - Date.now()) / 86400000) : null;
               return (
-                <View key={h._id} style={styles.regRow}>
+                <TouchableOpacity key={h._id} style={styles.regRow} onPress={() => openHotelById(h._id)} activeOpacity={0.7}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.regName}>{h.hotelName}</Text>
                     <Text style={styles.regMeta}>{h.ownerName} · {h.subscriptionType}</Text>
@@ -1547,7 +1668,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
                       {daysLeft > 0 ? `${daysLeft}d left` : `${Math.abs(daysLeft)}d overdue`}
                     </Text>
                   )}
-                </View>
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -1558,14 +1679,14 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <View style={[wStyles.card, { marginBottom: Spacing.md }]}>
             <Text style={wStyles.title}>Recent Tickets</Text>
             {(dash!.recentTickets).slice(0, 5).map((t) => (
-              <View key={t._id} style={[styles.regRow, { alignItems: 'flex-start' }]}>
+              <TouchableOpacity key={t._id} style={[styles.regRow, { alignItems: 'flex-start' }]} onPress={() => openTicketById(t._id)} activeOpacity={0.7}>
                 <View style={[styles.statusDot, { backgroundColor: TICKET_STATUS_COLORS[t.status] ?? Colors.textMuted, marginTop: 5 }]} />
                 <View style={{ flex: 1, marginLeft: Spacing.sm }}>
                   <Text style={styles.regName} numberOfLines={1}>{t.subject}</Text>
                   <Text style={styles.regMeta}>{t.hotelName} · {t.category} · {t.priority}</Text>
                 </View>
                 <Text style={styles.regDate}>{new Date(t.createdAt).toLocaleDateString('en-IN')}</Text>
-              </View>
+              </TouchableOpacity>
             ))}
           </View>
         )}
@@ -1812,15 +1933,15 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       {/* Stats */}
       {stats && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexShrink: 0, flexGrow: 0, height: 74 }} contentContainerStyle={[styles.statsRow, { gap: Spacing.sm }]}>
-          {renderStatCard('Total', stats.total, Colors.info, 'store')}
-          {renderStatCard('Active', stats.active, Colors.success, 'check-circle')}
-          {renderStatCard('Trial', stats.trial ?? 0, Colors.accent, 'timer')}
-          {renderStatCard('Pending', stats.pending, Colors.warning, 'hourglass-empty')}
-          {renderStatCard('Expired', stats.expired ?? 0, Colors.textSecondary, 'timer-off')}
-          {renderStatCard('Suspended', stats.suspended, Colors.danger, 'block')}
-          {renderStatCard('Today', stats.todayRegistrations ?? 0, Colors.primary, 'today')}
-          {renderStatCard('Tickets', tickets.filter(t => t.status === 'open').length, '#7B1FA2', 'support-agent')}
-          {health && renderStatCard('Online', health.onlineDevices, Colors.success, 'devices')}
+          {renderStatCard('Total', stats.total, Colors.info, 'store', () => goHotels('all'))}
+          {renderStatCard('Active', stats.active, Colors.success, 'check-circle', () => goHotels('active'))}
+          {renderStatCard('Trial', stats.trial ?? 0, Colors.accent, 'timer', () => goHotels('trial'))}
+          {renderStatCard('Pending', stats.pending, Colors.warning, 'hourglass-empty', () => goHotels('pending'))}
+          {renderStatCard('Expired', stats.expired ?? 0, Colors.textSecondary, 'timer-off', () => goHotels('expired'))}
+          {renderStatCard('Suspended', stats.suspended, Colors.danger, 'block', () => goHotels('suspended'))}
+          {renderStatCard('Today', stats.todayRegistrations ?? 0, Colors.primary, 'today', () => goHotels('all'))}
+          {renderStatCard('Tickets', tickets.filter(t => t.status === 'open').length, '#7B1FA2', 'support-agent', () => goTickets('open'))}
+          {health && renderStatCard('Online', health.onlineDevices, Colors.success, 'devices', () => openTab('devices'))}
         </ScrollView>
       )}
 
@@ -1839,25 +1960,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <TouchableOpacity
             key={t.id}
             style={[styles.tabBtn, activeTab === t.id && styles.tabBtnActive]}
-            onPress={async () => {
-              setActiveTab(t.id);
-              if (t.id === 'revenue' && !branchRevenue) {
-                setBranchRevenueLoading(true);
-                setBranchRevenueError(null);
-                getBranchRevenue()
-                  .then(data => setBranchRevenue(data))
-                  .catch((e: any) => setBranchRevenueError(e.message || 'Failed to load revenue'))
-                  .finally(() => setBranchRevenueLoading(false));
-              }
-              if (t.id === 'config' && !remoteConfig) {
-                setConfigLoading(true);
-                setConfigError(null);
-                getRemoteConfigAdmin()
-                  .then(cfg => { setRemoteConfig(cfg); setEditConfig(cfg); })
-                  .catch((e: any) => setConfigError(e.message || 'Failed to load config'))
-                  .finally(() => setConfigLoading(false));
-              }
-            }}
+            onPress={() => openTab(t.id)}
           >
             <MaterialIcons name={t.icon} size={16} color={activeTab === t.id ? Colors.primary : Colors.textSecondary} />
             <Text style={[styles.tabBtnText, activeTab === t.id && styles.tabBtnTextActive]}>{t.label}</Text>

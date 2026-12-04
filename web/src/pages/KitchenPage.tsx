@@ -24,7 +24,8 @@ const OLD_ORDER_MINUTES = 24 * 60;
 const AGGREGATOR_SOURCES = new Set(['swiggy', 'zomato']);
 
 function elapsed(createdAt: string, now: number): string {
-  const secs = Math.floor((now - new Date(createdAt).getTime()) / 1000);
+  // `now` ticks every 30 s, so an order that arrives live can be newer than it: never show a negative time
+  const secs = Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 1000));
   if (secs < 60)  return `${secs}s ago`;
   const mins = Math.floor(secs / 60);
   if (mins < 60)  return `${mins}m ago`;
@@ -48,7 +49,7 @@ function orderTime(createdAt: string, now: number): string {
 }
 
 function elapsedMinutes(createdAt: string, now: number): number {
-  return Math.floor((now - new Date(createdAt).getTime()) / 60_000);
+  return Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 60_000));
 }
 
 // ── Platform badge ────────────────────────────────────────────────────────────

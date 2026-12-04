@@ -269,6 +269,19 @@ export interface FeatureFlags {
   waste: boolean;
   aggregator: boolean;
   loyaltyProgram?: boolean;
+  tableSessions?: boolean;
+  customerDatabase?: boolean;
+  birthdayOffers?: boolean;
+  digitalReceipts?: boolean;
+  customerOrderHistory?: boolean;
+  marketingCampaigns?: boolean;
+  whatsappNotifications?: boolean;
+  smsNotifications?: boolean;
+  shift?: boolean;
+  kiosk?: boolean;
+  ai?: boolean;
+  tally?: boolean;
+  customerIdentification?: 'disabled' | 'name_only' | 'name_mobile';
 }
 
 // Loyalty
@@ -1358,8 +1371,9 @@ export interface OcrReviewScreen {
 export interface MorningBriefBusiness {
   revenue:                  number;
   orders:                   number;
-  estimatedProfit:          number;
-  estimatedProfitMarginPct: number;
+  // null when the brief has no profit estimate (the server stores none today)
+  estimatedProfit:          number | null;
+  estimatedProfitMarginPct: number | null;
   avgBill:                  number;
   healthScore:              number;
   healthGrade:              'A' | 'B' | 'C' | 'D' | 'F';
