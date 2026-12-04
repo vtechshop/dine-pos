@@ -6,6 +6,8 @@
 import mongoose from 'mongoose';
 import DailySnapshot from '../models/DailySnapshot';
 import Order from '../models/Order';
+// Revenue = the shared sale value (bill + voucher / wallet part − refund), like the reports.
+import { SALE_VALUE } from '../utils/paidOrder';
 import { generateNarrative } from '../utils/geminiNarrative';
 import { logger } from '../utils/logger';
 import { consumeAiQuota } from '../utils/aiUsageTracker';
@@ -77,7 +79,7 @@ async function detectCashierAnomalies(
         totalOrders:     { $sum: 1 },
         cancelledOrders: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
         totalDiscount:   { $sum: '$discountAmount' },
-        totalRevenue:    { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, '$grandTotal', 0] } },
+        totalRevenue:    { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, SALE_VALUE, 0] } },
       },
     },
     { $match: { totalOrders: { $gte: 5 } } },  // only cashiers with >= 5 orders
@@ -183,7 +185,7 @@ export async function buildAnomalyReport(hotelId: string): Promise<AnomalyReport
           _id: null,
           totalOrders:      { $sum: 1 },
           cancelledOrders:  { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
-          totalRevenue:     { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, '$grandTotal', 0] } },
+          totalRevenue:     { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, SALE_VALUE, 0] } },
           totalDiscount:    { $sum: '$discountAmount' },
           cashOrders:       { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq: ['$paymentMethod', 'cash'] }] }, 1, 0] } },
           upiOrders:        { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq: ['$paymentMethod', 'upi'] }] }, 1, 0] } },

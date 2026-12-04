@@ -11,6 +11,7 @@ import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/requireFeature';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
+import { dayStartOf, dayEndOf } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware, requireAdmin);
@@ -35,8 +36,8 @@ router.get('/', async (req: AuthRequest, res: Response) => {
 
     if (from || to) {
       const dr: Record<string, Date> = {};
-      if (from) dr.$gte = new Date(from);
-      if (to)   dr.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
+      if (from) dr.$gte = dayStartOf(String(from));   // P4-RPT-11: hotel day (IST), not the server clock
+      if (to)   dr.$lte = dayEndOf(String(to));
       filter.createdAt = dr;
     }
 

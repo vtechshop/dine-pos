@@ -35,6 +35,8 @@ export interface FeatureFlags {
   reservations?:           boolean;
   customerChat?:           boolean;
   qrOrdering?:             boolean;
+  /** Public menu only: the hotel has a working online payment gateway (QR orders without table sessions pay online). */
+  onlinePayment?:          boolean;
   expenses?:               boolean;
   reports?:                boolean;
   tables?:                 boolean;

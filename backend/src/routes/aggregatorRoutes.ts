@@ -15,6 +15,7 @@ import { AggregatorService } from '../services/aggregator/AggregatorService';
 import type { AggregatorPlatform } from '../models/AggregatorIntegration';
 import { logAudit } from '../utils/audit';
 import { logger } from '../utils/logger';
+import { todayRange, dayStartOf, dayEndOf } from '../utils/businessDate';
 import { makeRateLimiter } from '../utils/rateLimiter';
 import { encrypt, decrypt } from '../utils/encryption';
 import { getMessagingProvider } from '../services/messagingProvider';
@@ -620,12 +621,23 @@ router.get(
   async (req: AuthRequest, res: Response) => {
     try {
       const hotelId = req.hotelId!;
-      const today   = new Date(); today.setHours(0, 0, 0, 0);
+      const today   = todayRange().start;   // P4-RPT-11: the hotel's day, not the server clock's
 
       const integrations = await Promise.all(
         PLATFORMS.map(async platform => {
-          let integration = await AggregatorIntegration.findOne({ hotelId, platform });
-          if (!integration) integration = await AggregatorIntegration.create({ hotelId, platform });
+          // Phase 5 · Batch 7: find-or-create in ONE atomic upsert. The top-bar Swiggy / Zomato pills
+          // load this list on every admin page, so on a hotel's first visit to Integrations two
+          // requests both found nothing, both created, and the second failed (unique {hotelId,
+          // platform} → HTTP 500, the page showed no integration). Existing records are untouched.
+          const integration = await AggregatorIntegration.findOneAndUpdate(
+            { hotelId, platform },
+            { $setOnInsert: { hotelId, platform } },
+            { upsert: true, new: true, setDefaultsOnInsert: true },
+          ).catch(async (e: any) => {
+            if (e?.code !== 11000) throw e;
+            return AggregatorIntegration.findOne({ hotelId, platform });   // the other request created it
+          });
+          if (!integration) throw new Error('integration not found after create');
           const todayOrderCount = await Order.countDocuments({
             hotelId, orderSource: platform, createdAt: { $gte: today },
           });
@@ -634,7 +646,8 @@ router.get(
       );
       res.json({ integrations });
     } catch (err: any) {
-      res.status(500).json({ message: err.message || 'Server error' });
+      logger.error('[aggregator] integrations list failed', { error: String(err) });
+      res.status(500).json({ message: 'Could not load the integrations. Please try again.' });
     }
   },
 );
@@ -649,7 +662,7 @@ router.get(
   async (req: AuthRequest, res: Response) => {
     try {
       const hotelId = req.hotelId!;
-      const today   = new Date(); today.setHours(0, 0, 0, 0);
+      const today   = todayRange().start;   // P4-RPT-11: the hotel's day, not the server clock's
       const docs = await AggregatorIntegration.find({ hotelId, platform: { $in: PLATFORMS } })
         .select('platform enabled connectionStatus lastOrderAt')
         .lean();
@@ -683,15 +696,23 @@ router.get(
         return res.status(400).json({ message: `Invalid platform. Must be one of: ${PLATFORMS.join(', ')}` });
       }
       const hotelId = req.hotelId!;
-      let integration = await AggregatorIntegration.findOne({ hotelId, platform });
-      if (!integration) integration = await AggregatorIntegration.create({ hotelId, platform });
-      const today = new Date(); today.setHours(0, 0, 0, 0);
+      // Phase 5 · Batch 7: one atomic find-or-create (see GET /integrations)
+      const integration = await AggregatorIntegration.findOneAndUpdate(
+        { hotelId, platform },
+        { $setOnInsert: { hotelId, platform } },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      ).catch(async (e: any) => {
+        if (e?.code !== 11000) throw e;
+        return AggregatorIntegration.findOne({ hotelId, platform });
+      });
+      if (!integration) throw new Error('integration not found after create');
+      const today = todayRange().start;   // P4-RPT-11: the hotel's day
       const todayOrderCount = await Order.countDocuments({ hotelId, orderSource: platform, createdAt: { $gte: today } });
       res.json({ integration: safeIntegration(integration, { todayOrderCount }) });
     } catch (err: any) {
-      res.status(500).json({ message: err.message || 'Server error' });
-    }
-  },
+      logger.error('[aggregator] integration load failed', { platform: req.params.platform, error: String(err) });
+      res.status(500).json({ message: 'Could not load the settings. Please try again.' });
+    }  },
 );
 
 // PUT /api/aggregator/integrations/:platform — create/update (upsert)
@@ -729,11 +750,21 @@ router.put(
       );
 
       logAudit(req, 'aggregator.integration.update', 'AggregatorIntegration', integration._id.toString(), { platform, fields: Object.keys(update) });
-      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const today = todayRange().start;   // P4-RPT-11: the hotel's day
       const todayOrderCount = await Order.countDocuments({ hotelId, orderSource: platform, createdAt: { $gte: today } });
       res.json({ integration: safeIntegration(integration, { todayOrderCount }) });
     } catch (err: any) {
-      res.status(500).json({ message: err.message || 'Server error' });
+      // Phase 5 · Batch 7 (P4-CATALOG-22): a store ID already linked to another outlet is the admin's
+      // problem to fix — say so (409) instead of a 500 that showed the raw database error.
+      if (err?.code === 11000 && (err?.keyPattern?.storeId || String(err?.message).includes('storeId'))) {
+        const label = req.params.platform === 'zomato' ? 'Zomato' : 'Swiggy';
+        return res.status(409).json({
+          message: `This ${label} store ID is already linked to another outlet. Check the store ID, or contact support.`,
+          code: 'STORE_ID_TAKEN',
+        });
+      }
+      logger.error('[aggregator] integration save failed', { platform: req.params.platform, error: String(err) });
+      res.status(500).json({ message: 'Could not save the settings. Please try again.' });
     }
   },
 );
@@ -940,10 +971,9 @@ router.get(
       if (status) query.status = status;
 
       if (date) {
-        const start = new Date(date);
-        start.setHours(0, 0, 0, 0);
-        const end = new Date(date);
-        end.setHours(23, 59, 59, 999);
+        // P4-RPT-11: the whole of that day in the hotel's time zone, not the server's.
+        const start = dayStartOf(String(date));
+        const end   = dayEndOf(String(date));
         query.createdAt = { $gte: start, $lte: end };
       }
 

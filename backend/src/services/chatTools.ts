@@ -10,7 +10,8 @@ import DailySnapshot from '../models/DailySnapshot';
 import Ingredient from '../models/Ingredient';
 import Expense from '../models/Expense';
 import VendorLedgerEntry from '../models/VendorLedgerEntry';
-import { PAID_ORDER } from '../utils/paidOrder';
+// Revenue = the shared sale value (bill + voucher / wallet part − refund), like the reports.
+import { PAID_ORDER, SALE_VALUE, BILL_VALUE, REFUND_AMOUNT } from '../utils/paidOrder';
 
 const MAX_ITEMS = 20;
 
@@ -368,7 +369,7 @@ export async function toolGetDiscounts(
     {
       $group: {
         _id:           null,
-        totalRevenue:  { $sum: '$grandTotal' },
+        totalRevenue:  { $sum: SALE_VALUE },
         totalDiscount: { $sum: '$discountAmount' },
         ordersWithDiscount: {
           $sum: { $cond: [{ $gt: ['$discountAmount', 0] }, 1, 0] },
@@ -411,20 +412,23 @@ export async function toolGetRefunds(
   const startDate = new Date(`${startStr}T00:00:00.000Z`);
   const endDate   = new Date(`${endStr}T23:59:59.999Z`);
 
-  // Look for cancelled orders (proxy for refunds) and refunded payments
+  // Cancelled orders (full bill value, incl. any voucher / wallet part) and money actually
+  // refunded (Order.refundAmount: counter and gateway refunds, full or part).
   const [orderStats] = await Order.aggregate([
     {
       $match: {
         hotelId:   hotelOId,
         createdAt: { $gte: startDate, $lte: endDate },
-        status:    'cancelled',
+        $or: [{ status: 'cancelled' }, { refundAmount: { $gt: 0 } }],
       },
     },
     {
       $group: {
-        _id:          null,
-        count:        { $sum: 1 },
-        totalValue:   { $sum: '$grandTotal' },
+        _id:            null,
+        count:          { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
+        totalValue:     { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, BILL_VALUE, 0] } },
+        refundedOrders: { $sum: { $cond: [{ $gt: [REFUND_AMOUNT, 0] }, 1, 0] } },
+        refundedAmount: { $sum: REFUND_AMOUNT },
       },
     },
   ]);
@@ -433,7 +437,9 @@ export async function toolGetRefunds(
     period:           `${startStr} to ${endStr}`,
     cancelledOrders:  orderStats?.count        ?? 0,
     cancelledValue:   +(orderStats?.totalValue ?? 0).toFixed(2),
-    note: 'Refund data shows cancelled orders. Payment gateway refunds tracked separately.',
+    refundedOrders:   orderStats?.refundedOrders ?? 0,
+    refundedAmount:   +(orderStats?.refundedAmount ?? 0).toFixed(2),
+    note: 'cancelledValue is the full bill of cancelled orders; refundedAmount is money actually returned to customers (by order date).',
   };
 }
 
@@ -458,7 +464,7 @@ export async function toolGetCustomerMetrics(
         guestId:   { $ne: null },
       },
     },
-    { $group: { _id: '$guestId', count: { $sum: 1 }, spend: { $sum: '$grandTotal' } } },
+    { $group: { _id: '$guestId', count: { $sum: 1 }, spend: { $sum: SALE_VALUE } } },
   ]);
 
   const uniqueGuests  = guestStats.length;

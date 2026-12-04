@@ -11,6 +11,7 @@ import { requireFeature } from '../middleware/requireFeature';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
 import StockMovement from '../models/StockMovement';
+import { dayStartOf, dayEndOf } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -28,8 +29,8 @@ router.get('/report', async (req: AuthRequest, res: Response) => {
     const matchBase: Record<string, unknown> = { hotelId: req.hotelId, isDeleted: false };
     if (from || to) {
       const dateRange: Record<string, Date> = {};
-      if (from) dateRange.$gte = new Date(String(from));
-      if (to)   dateRange.$lte = new Date(new Date(String(to)).setHours(23, 59, 59, 999));
+      if (from) dateRange.$gte = dayStartOf(String(from));   // P4-RPT-11: hotel day (IST), not the server clock
+      if (to)   dateRange.$lte = dayEndOf(String(to));
       matchBase.receiveDate = dateRange;
     }
 
@@ -114,8 +115,8 @@ router.get('/', async (req: AuthRequest, res: Response) => {
 
     if (from || to) {
       const dr: Record<string, Date> = {};
-      if (from) dr.$gte = new Date(String(from));
-      if (to)   dr.$lte = new Date(new Date(String(to)).setHours(23, 59, 59, 999));
+      if (from) dr.$gte = dayStartOf(String(from));   // P4-RPT-11: hotel day (IST), not the server clock
+      if (to)   dr.$lte = dayEndOf(String(to));
       filter.receiveDate = dr;
     }
 
@@ -181,6 +182,15 @@ router.post('/', async (req: AuthRequest, res: Response) => {
       if (!Number.isInteger(poIdx) || poIdx < 0 || poIdx >= poForValidation.items.length) {
         return sendError(res, 400, `Invalid or missing poItemIndex: ${raw.poItemIndex}. Must be an integer 0–${poForValidation.items.length - 1}`);
       }
+    }
+
+    // Phase 5 · Batch 6 (P4-INV-01): a line linked to an ingredient must name one of this hotel's
+    // ingredients — otherwise its stock update would silently match nothing.
+    const linkedIds = [...new Set(items.map((r: any) => r?.ingredientId).filter(Boolean).map(String))] as string[];
+    if (linkedIds.some(id => !mongoose.isValidObjectId(id))) return sendError(res, 400, 'Invalid ingredient on a received line');
+    if (linkedIds.length) {
+      const found = await Ingredient.countDocuments({ _id: { $in: linkedIds }, hotelId: req.hotelId });
+      if (found !== linkedIds.length) return sendError(res, 400, 'A received line is linked to an ingredient that does not exist in this hotel');
     }
 
     // Generate GRN number (outside transaction — idempotency key guards duplicate creation)

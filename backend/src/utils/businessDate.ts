@@ -78,6 +78,50 @@ export function endOfBusinessDay(dateStr: string, timezone: string = DEFAULT_TZ)
   return new Date(localEndMs - offsetMs);
 }
 
+// ─── Day and month boundaries for routes (P4-RPT-11) ──────────────────────────
+// Route code used to take "start of today" or "end of the 'to' date" from the server's own clock
+// (setHours(0,0,0,0), new Date(year, month, 1)). On a server running in UTC that makes the hotel's
+// day run 05:30 → 05:30 IST. These helpers give the hotel's business day instead; on a machine set to
+// IST they return exactly what the old code returned.
+
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** UTC start and end of the hotel's current business day. */
+export function todayRange(timezone: string = DEFAULT_TZ, now: Date = new Date()): { start: Date; end: Date } {
+  const d = toBusinessDate(now, timezone);
+  return { start: startOfBusinessDay(d, timezone), end: endOfBusinessDay(d, timezone) };
+}
+
+/**
+ * UTC start of the business day a request value falls in. "YYYY-MM-DD" means that day in the hotel's
+ * time zone; any other date string (or Date) means the business day that instant falls in.
+ * Unparseable input gives an Invalid Date, as `new Date(input)` did before.
+ */
+export function dayStartOf(input: string | Date, timezone: string = DEFAULT_TZ): Date {
+  if (typeof input === 'string' && YMD_RE.test(input.trim())) return startOfBusinessDay(input.trim(), timezone);
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) return new Date(NaN);
+  return startOfBusinessDay(toBusinessDate(d, timezone), timezone);
+}
+
+/** UTC end (23:59:59.999 local) of the business day a request value falls in. See dayStartOf. */
+export function dayEndOf(input: string | Date, timezone: string = DEFAULT_TZ): Date {
+  if (typeof input === 'string' && YMD_RE.test(input.trim())) return endOfBusinessDay(input.trim(), timezone);
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) return new Date(NaN);
+  return endOfBusinessDay(toBusinessDate(d, timezone), timezone);
+}
+
+/**
+ * UTC start of the 1st of the hotel's current month, shifted by `monthOffset` months
+ * (e.g. -12 → the same month last year).
+ */
+export function startOfBusinessMonth(timezone: string = DEFAULT_TZ, monthOffset = 0, now: Date = new Date()): Date {
+  const [y, m] = toBusinessDate(now, timezone).split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + monthOffset, 1));
+  return startOfBusinessDay(first.toISOString().slice(0, 10), timezone);
+}
+
 /**
  * Convert a UTC hour (0-23) to local hour display string for a timezone.
  */

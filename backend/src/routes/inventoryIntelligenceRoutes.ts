@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import mongoose from 'mongoose';
 import Order from '../models/Order';
+import { SALE_VALUE } from '../utils/paidOrder';
 import Ingredient from '../models/Ingredient';
 import Product from '../models/Product';
 import GRN from '../models/GRN';
@@ -9,6 +10,7 @@ import StockMovement from '../models/StockMovement';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { sendError } from '../utils/sendError';
 import Vendor from '../models/Vendor';
+import { dayStartOf, dayEndOf } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -17,10 +19,9 @@ router.use(requireAdmin);
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function parseRange(from?: unknown, to?: unknown, defaultDays = 29) {
-  const start = from ? new Date(String(from)) : new Date(Date.now() - defaultDays * 86_400_000);
-  const end   = to   ? new Date(String(to))   : new Date();
-  start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 59, 999);
+  // P4-RPT-11: hotel day (IST), not the server clock
+  const start = dayStartOf(from ? String(from) : new Date(Date.now() - defaultDays * 86_400_000));
+  const end   = dayEndOf(to ? String(to) : new Date());
   return { start, end };
 }
 
@@ -99,7 +100,7 @@ router.get('/waste-analysis', async (req: AuthRequest, res: Response) => {
       ]).option({ maxTimeMS: 30_000 }),
       Order.aggregate([
         { $match: { hotelId, status: { $ne: 'cancelled' }, createdAt: { $gte: start, $lte: end } } },
-        { $group: { _id: null, revenue: { $sum: '$grandTotal' } } },
+        { $group: { _id: null, revenue: { $sum: SALE_VALUE } } }, // shared sale value, like the reports
       ]).option({ maxTimeMS: 30_000 }),
     ]);
 

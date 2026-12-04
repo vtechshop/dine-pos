@@ -15,7 +15,9 @@ import mongoose from 'mongoose';
 import { sendError } from '../utils/sendError';
 import { isValidDateParam } from '../utils/dateParam';
 import { logger } from '../utils/logger';
-import { PAID_ORDER } from '../utils/paidOrder';
+import { salesMatch, statutoryMatch, saleValueExpr } from '../utils/financeDefinitions';
+import { PAID_ORDER, NET_TOTAL } from '../utils/paidOrder';
+import { todayRange, dayStartOf, dayEndOf, startOfBusinessMonth } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -55,9 +57,7 @@ router.get('/gst', async (req: AuthRequest, res: Response) => {
     const rows = await Order.aggregate([
       {
         $match: {
-          hotelId,
-          status: 'completed',
-          createdAt: { $gte: fromDate, $lte: toDate },
+          ...statutoryMatch(hotelId, fromDate, toDate),
         },
       },
       { $unwind: '$items' },
@@ -119,9 +119,10 @@ router.get('/tally', async (req: AuthRequest, res: Response) => {
     if (fromDate.getTime() < maxFromMs) fromDate = new Date(maxFromMs);
 
     const orders = await Order.find(
-      { hotelId, status: 'completed', createdAt: { $gte: fromDate, $lte: toDate } },
-      { orderNumber: 1, createdAt: 1, customerName: 1, tableNumber: 1, paymentMethod: 1,
-        subtotal: 1, taxTotal: 1, discountAmount: 1, grandTotal: 1, orderSource: 1 },
+      statutoryMatch(hotelId, fromDate, toDate),
+      { orderNumber: 1, createdAt: 1, servedAt: 1, completedAt: 1, customerName: 1, tableNumber: 1, paymentMethod: 1,
+        subtotal: 1, taxTotal: 1, discountAmount: 1, grandTotal: 1, orderSource: 1,
+        couponDiscount: 1, loyaltyDiscount: 1, paymentDiscount: 1, giftVoucherAmount: 1, walletAmount: 1 },
     ).sort({ createdAt: 1 }).lean();
 
     const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -131,15 +132,19 @@ router.get('/tally', async (req: AuthRequest, res: Response) => {
     };
 
     const rows = (orders as any[]).map(o => ({
-      date:        ddmmyyyy(o.createdAt),
+      date:        ddmmyyyy(o.createdAt),   // statutory basis: the day the order was created
       voucherNo:   o.orderNumber,
       party:       o.customerName || (o.tableNumber ? `Table ${o.tableNumber}` : 'Walk-in'),
       paymentMode: (o.paymentMethod || 'cash').toUpperCase(),
       subtotal:    +(o.subtotal || 0).toFixed(2),
       cgst:        +((o.taxTotal || 0) / 2).toFixed(2),
       sgst:        +((o.taxTotal || 0) / 2).toFixed(2),
-      discount:    +(o.discountAmount || 0).toFixed(2),
-      grandTotal:  +(o.grandTotal || 0).toFixed(2),
+      // Batch 2 (2D): a voucher balances — subtotal + CGST + SGST − discount = grandTotal (the
+      // SALE value). All discounts are included (coupon, loyalty, discount at payment were
+      // missing), and gift-voucher / wallet tenders are part of the sale value and shown apart.
+      discount:    +((o.discountAmount || 0) + (o.couponDiscount || 0) + (o.loyaltyDiscount || 0) + (o.paymentDiscount || 0)).toFixed(2),
+      grandTotal:  +((o.grandTotal || 0) + (o.giftVoucherAmount || 0) + (o.walletAmount || 0)).toFixed(2),
+      voucherTender: +((o.giftVoucherAmount || 0) + (o.walletAmount || 0)).toFixed(2),
       narration:   `${o.orderSource || 'dine-in'} - Table ${o.tableNumber || 'Walk-in'}`,
     }));
 
@@ -189,9 +194,7 @@ router.get('/gstr1-json', async (req: AuthRequest, res: Response) => {
     const [agg] = await Order.aggregate([
       {
         $match: {
-          hotelId,
-          status: 'completed',
-          createdAt: { $gte: fromDate, $lte: toDate },
+          ...statutoryMatch(hotelId, fromDate, toDate),
         },
       },
       { $unwind: '$items' },
@@ -298,11 +301,9 @@ router.get('/modifiers', async (req: AuthRequest, res: Response) => {
     if (to   && !isValidDateParam(to))   return res.status(400).json({ message: 'Invalid to date. Use YYYY-MM-DD.' });
     const hotelId = new mongoose.Types.ObjectId(req.hotelId!);
 
-    const today = new Date();
-    const fromDate = from ? new Date(from) : new Date(today.getFullYear(), today.getMonth(), 1);
-    fromDate.setHours(0, 0, 0, 0);
-    const toDate = to ? new Date(to) : new Date();
-    toDate.setHours(23, 59, 59, 999);
+    // P4-RPT-11: hotel day (IST), not the server clock
+    const fromDate = from ? dayStartOf(from) : startOfBusinessMonth();
+    const toDate   = to   ? dayEndOf(to)     : todayRange().end;
 
     const [topModifiers, groupRevenue] = await Promise.all([
       // Top modifier options by quantity and revenue
@@ -564,21 +565,20 @@ router.get('/org-summary', async (req: AuthRequest, res: Response) => {
       Order.aggregate([
         {
           $match: {
-            hotelId: { $in: allHotelIds },
-            status: 'completed',
-            createdAt: { $gte: fromDate, $lte: toDate },
+            ...salesMatch(null as any, fromDate, toDate), hotelId: { $in: allHotelIds },
           },
         },
         {
           $group: {
             _id: '$hotelId',
-            totalSales:  { $sum: '$grandTotal' },
+            totalSales:  { $sum: saleValueExpr }, // shared sale value (bill + voucher / wallet − refund)
             orderCount:  { $sum: 1 },
-            avgOrder:    { $avg: '$grandTotal' },
-            cashTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, '$grandTotal', 0] } },
-            upiTotal:    { $sum: { $cond: [{ $in: ['$paymentMethod', ['upi', 'upi_intent', 'upi_qr', 'upi_collect']] }, '$grandTotal', 0] } },
-            cardTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'card'] }, '$grandTotal', 0] } },
-            razorTotal:  { $sum: { $cond: [{ $in: ['$paymentMethod', ['razorpay', 'online']] }, '$grandTotal', 0] } },
+            avgOrder:    { $avg: saleValueExpr },
+            // money by method: bill less refund (the voucher / wallet part is not cash)
+            cashTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, NET_TOTAL, 0] } },
+            upiTotal:    { $sum: { $cond: [{ $in: ['$paymentMethod', ['upi', 'upi_intent', 'upi_qr', 'upi_collect']] }, NET_TOTAL, 0] } },
+            cardTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'card'] }, NET_TOTAL, 0] } },
+            razorTotal:  { $sum: { $cond: [{ $in: ['$paymentMethod', ['razorpay', 'online']] }, NET_TOTAL, 0] } },
           },
         },
       ]).option({ maxTimeMS: 15_000 }),
@@ -642,9 +642,7 @@ router.get('/org-summary', async (req: AuthRequest, res: Response) => {
       const productRows = await Order.aggregate([
         {
           $match: {
-            hotelId: { $in: allHotelIds },
-            status:  'completed',
-            createdAt: { $gte: fromDate, $lte: toDate },
+            ...salesMatch(null as any, fromDate, toDate), hotelId: { $in: allHotelIds },
           },
         },
         { $unwind: '$items' },
