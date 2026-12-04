@@ -67,6 +67,7 @@ const FEATURE_GROUPS: { section: string; flags: [BoolFeatureKey, string][] }[] =
       ['shift', 'Shift Management'],
       ['kiosk', 'Kiosk Mode'],
       ['ai',    'AI Suite'],
+      ['tally', 'Tally Sync'],
     ],
   },
 ];

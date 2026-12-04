@@ -280,6 +280,7 @@ export interface FeatureFlags {
   shift?: boolean;
   kiosk?: boolean;
   ai?: boolean;
+  tally?: boolean;
   customerIdentification?: 'disabled' | 'name_only' | 'name_mobile';
 }
 

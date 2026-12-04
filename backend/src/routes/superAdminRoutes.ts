@@ -628,6 +628,8 @@ router.put('/hotels/:id/features', superAdminAuth, async (req: Request, res: Res
       'customerOrderHistory', 'marketingCampaigns',
       // v1.2 flags
       'shift', 'kiosk', 'ai',
+      // v1.3 accounting
+      'tally',
     ];
     // String-enum flags — validate allowed values
     const enumFlags: Record<string, string[]> = {

@@ -111,6 +111,8 @@ export interface Hotel {
     shift:  boolean;
     kiosk:  boolean;
     ai:     boolean;
+    // Accounting (v1.3)
+    tally:  boolean;
   };
 }
 
