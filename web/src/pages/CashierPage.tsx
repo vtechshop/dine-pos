@@ -80,7 +80,9 @@ function HeaderKpi({
 }) {
   return (
     <div className={`flex items-center overflow-x-auto pb-0.5 scrollbar-hide ${compact ? 'gap-1.5' : dark ? 'gap-2' : 'gap-3'}`}>
-      {platforms.map(p => {
+      {/* Only platforms the hotel has switched on: an "Offline" chip for a platform it doesn't use is
+          noise. One that is switched on but not connected still shows, since that needs attention. */}
+      {platforms.filter(p => p.enabled).map(p => {
         const st = platformState(p);
         const label = PLATFORM_LABEL[p.platform] ?? p.platform;
         return (
@@ -417,7 +419,8 @@ export function CashierPage() {
       {!isAdmin && <CashierQuickSearch />}
 
       {/* Actions */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      {/* Pinned to the right end, next to the top bar's own buttons */}
+      <div className="ml-auto flex items-center gap-1.5 shrink-0">
         {/* The app's top bar always has refresh and sign-out, at every screen width, so the cashier
             header no longer repeats them (top-bar refresh reloads this whole screen, header figures
             included; F5 still refreshes the figures). The alerts list stays: the top bar's bell only

@@ -66,8 +66,9 @@ export function CashierQuickSearch({ dark = false }: { dark?: boolean }) {
   }
 
   return (
-    // Flexes into the space the KPI chips leave (they get their full width first)
-    <div className="relative min-w-[7.5rem] max-w-[16rem] flex-1">
+    // Flexes into the space the KPI chips leave (they get their full width first) — up to 36rem, so
+    // the top bar has no empty gap between the search and the buttons on the right
+    <div className="relative min-w-[7.5rem] max-w-xl flex-1">
       <Search size={13} className={`pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 ${dark ? 'text-white/40' : 'text-ink/35'}`} />
       <input
         ref={inputRef}
