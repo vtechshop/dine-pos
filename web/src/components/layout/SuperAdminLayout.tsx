@@ -15,6 +15,19 @@ import { SATicketsProvider, useSATickets } from '../../context/SATicketsContext'
 import { SATicketToast } from '../ui/SATicketToast';
 import { RefreshPageButton } from '../ui/RefreshPageButton';
 
+/**
+ * One style for every sidebar link. Active: tinted background, semibold text and a thin brand bar on
+ * the left edge, so the current page reads at a glance without relying on colour alone. Same height
+ * everywhere; icons never shrink; keyboard focus is visible.
+ */
+function navItemClass(isActive: boolean): string {
+  return `relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 [&>svg]:shrink-0 ${
+    isActive
+      ? 'bg-brand/10 font-semibold text-brand before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand'
+      : 'font-medium text-ink/65 hover:bg-mist hover:text-ink'
+  }`;
+}
+
 /** Red count of support tickets waiting for a reply */
 function TicketBadge() {
   const { waiting } = useSATickets();
@@ -87,65 +100,35 @@ export function SuperAdminLayout() {
           <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
             <NavLink
               to="/super-admin/dashboard"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-brand/10 text-brand'
-                    : 'text-ink/70 hover:bg-mist hover:text-ink'
-                }`
-              }
+              className={({ isActive }) => navItemClass(isActive)}
             >
               <LayoutDashboard size={16} strokeWidth={1.75} />
               Dashboard
             </NavLink>
             <NavLink
               to="/super-admin/hotels"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-brand/10 text-brand'
-                    : 'text-ink/70 hover:bg-mist hover:text-ink'
-                }`
-              }
+              className={({ isActive }) => navItemClass(isActive)}
             >
               <Building2 size={16} strokeWidth={1.75} />
               Hotels
             </NavLink>
             <NavLink
               to="/super-admin/live"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-brand/10 text-brand'
-                    : 'text-ink/70 hover:bg-mist hover:text-ink'
-                }`
-              }
+              className={({ isActive }) => navItemClass(isActive)}
             >
               <Activity size={16} strokeWidth={1.75} />
               Live
             </NavLink>
             <NavLink
               to="/super-admin/health"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-brand/10 text-brand'
-                    : 'text-ink/70 hover:bg-mist hover:text-ink'
-                }`
-              }
+              className={({ isActive }) => navItemClass(isActive)}
             >
               <Heart size={16} strokeWidth={1.75} />
               Health
             </NavLink>
             <NavLink
               to="/super-admin/versions"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-brand/10 text-brand'
-                    : 'text-ink/70 hover:bg-mist hover:text-ink'
-                }`
-              }
+              className={({ isActive }) => navItemClass(isActive)}
             >
               <Tag size={16} strokeWidth={1.75} />
               Versions
@@ -153,26 +136,14 @@ export function SuperAdminLayout() {
 
             <NavLink
               to="/super-admin/analytics"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-brand/10 text-brand'
-                    : 'text-ink/70 hover:bg-mist hover:text-ink'
-                }`
-              }
+              className={({ isActive }) => navItemClass(isActive)}
             >
               <BarChart2 size={16} strokeWidth={1.75} />
               Analytics
             </NavLink>
             <NavLink
               to="/super-admin/broadcast"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-brand/10 text-brand'
-                    : 'text-ink/70 hover:bg-mist hover:text-ink'
-                }`
-              }
+              className={({ isActive }) => navItemClass(isActive)}
             >
               <Megaphone size={16} strokeWidth={1.75} />
               Broadcast
@@ -180,26 +151,14 @@ export function SuperAdminLayout() {
 
             <NavLink
               to="/super-admin/subscriptions"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-brand/10 text-brand'
-                    : 'text-ink/70 hover:bg-mist hover:text-ink'
-                }`
-              }
+              className={({ isActive }) => navItemClass(isActive)}
             >
               <CreditCard size={16} strokeWidth={1.75} />
               Subscriptions
             </NavLink>
             <NavLink
               to="/super-admin/tickets"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-brand/10 text-brand'
-                    : 'text-ink/70 hover:bg-mist hover:text-ink'
-                }`
-              }
+              className={({ isActive }) => navItemClass(isActive)}
             >
               <LifeBuoy size={16} strokeWidth={1.75} />
               Support Tickets
@@ -225,13 +184,7 @@ export function SuperAdminLayout() {
                   key={to}
                   to={to}
                   end={to === '/super-admin/leads'}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                      isActive
-                        ? 'bg-brand/10 text-brand'
-                        : 'text-ink/70 hover:bg-mist hover:text-ink'
-                    }`
-                  }
+                  className={({ isActive }) => navItemClass(isActive)}
                 >
                   {icon}
                   {label}
@@ -260,13 +213,7 @@ export function SuperAdminLayout() {
                   key={to}
                   to={to}
                   end={to === '/super-admin/aggregator'}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                      isActive
-                        ? 'bg-brand/10 text-brand'
-                        : 'text-ink/70 hover:bg-mist hover:text-ink'
-                    }`
-                  }
+                  className={({ isActive }) => navItemClass(isActive)}
                 >
                   {icon}
                   {label}
