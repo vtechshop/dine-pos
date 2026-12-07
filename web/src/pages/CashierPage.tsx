@@ -2,9 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
-  Bell, LogOut,
-  AlertCircle, RefreshCw,
-  X, Monitor, Printer,
+  Bell, AlertCircle, X, Monitor, Printer, TriangleAlert,
 } from 'lucide-react';
 import { useShortcut } from '../hooks/useShortcut';
 import { useCashier, calcCartTotals, type CashierTab } from '../context/CashierContext';
@@ -153,7 +151,8 @@ const SEVERITY_CLS: Record<'critical' | 'warning' | 'info', string> = {
   info:     'border-blue-200 bg-blue-50 text-blue-700',
 };
 
-function NotificationBell({ dark = false }: { dark?: boolean }) {
+/** Alerts list (critical / warning / info). Not the top bar's bell, which only counts new orders. */
+function AlertsMenu({ dark = false }: { dark?: boolean }) {
   const { notifications, unreadCount, markAllRead, dismiss } = useNotifications();
   const [open, setOpen] = useState(false);
 
@@ -174,9 +173,11 @@ function NotificationBell({ dark = false }: { dark?: boolean }) {
             ? (dark ? 'border-amber-400/40 bg-amber-400/10 text-amber-300' : 'border-amber-200 bg-amber-50 text-amber-600')
             : (dark ? 'border-white/15 text-white/55 hover:bg-white/[0.08]' : 'border-border text-ink/40 hover:bg-mist')
         }`}
-        title="Notifications"
+        title="Alerts"
+        aria-label="Alerts"
+        aria-expanded={open}
       >
-        <Bell size={15} />
+        <TriangleAlert size={15} />
         {unreadCount > 0 && (
           <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
             {unreadCount > 9 ? '9+' : unreadCount}
@@ -241,7 +242,7 @@ export function CashierPage() {
   const navigate = useNavigate();
   const { activeTab, setActiveTab, heldBills, shift, cart, selectedShiftId } = useCashier();
   const { settings } = useSettings();
-  const { logout, hotelId, role } = useAuth();
+  const { hotelId, role } = useAuth();
   // Admins reach this billing screen via New Order; their own top bar already has
   // search, notifications and the Swiggy / Zomato pills, so only billing tools show here.
   const isAdmin = role === 'admin';
@@ -417,19 +418,14 @@ export function CashierPage() {
 
       {/* Actions */}
       <div className="flex items-center gap-1.5 shrink-0">
-        {!isAdmin && <NotificationBell />}
-        <button type="button" onClick={openCustomerDisplay} className={actionCls(false)} title="Customer Display (second screen)">
+        {/* The app's top bar always has refresh and sign-out, at every screen width, so the cashier
+            header no longer repeats them (top-bar refresh reloads this whole screen, header figures
+            included; F5 still refreshes the figures). The alerts list stays: the top bar's bell only
+            counts new orders. */}
+        {!isAdmin && <AlertsMenu />}
+        <button type="button" onClick={openCustomerDisplay} className={actionCls(false)} title="Customer Display (second screen)" aria-label="Open customer display">
           <Monitor size={13} />
         </button>
-        <button type="button" onClick={() => void loadHeader()} className={actionCls(false)} title="Refresh (F5)">
-          <RefreshCw size={13} />
-        </button>
-        {/* The top bar already has a sign-out button */}
-        {!inTopBar && (
-          <button type="button" onClick={() => void logout()} className={actionCls(false)} title="Logout">
-            <LogOut size={13} />
-          </button>
-        )}
       </div>
     </div>
   );

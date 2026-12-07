@@ -116,10 +116,10 @@ function ProductCard({
         aria-label={`Add ${product.name}`}
         className={`flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed ${product.isAvailable ? '' : 'opacity-55'}`}
       >
-        {/* Photo — fixed 16:10 frame so cards don't jump while images load.
-            Skipped entirely when the menu has no photos, so cards stay compact. */}
+        {/* Photo — fixed frame so cards don't jump while images load. Kept short (2:1, 5:2 on wide
+            screens) so more dishes fit on screen. Skipped when the menu has no photos. */}
         {showPhoto ? (
-        <div className="relative aspect-[16/10] w-full bg-paper 2xl:aspect-[2/1]">
+        <div className="relative aspect-[2/1] w-full bg-paper 2xl:aspect-[5/2]">
           {showImg ? (
             <img
               src={product.image}
@@ -168,18 +168,23 @@ function ProductCard({
           </div>
         </div>
       </button>
-      {/* Stock status — tap to mark out of stock / back in stock */}
+      {/* Stock status — tap to mark out of stock / back in stock. In stock is the normal case, so it
+          is a small green dot (a label on every card was noise); "Out of stock" stays spelled out. */}
       <button
         type="button"
         onClick={() => onToggleStock?.(product)}
         disabled={!onToggleStock}
-        title={product.isAvailable ? 'Tap to mark out of stock' : 'Tap to mark back in stock'}
+        title={product.isAvailable ? 'In stock — tap to mark out of stock' : 'Out of stock — tap to mark back in stock'}
         aria-label={product.isAvailable ? `Mark ${product.name} out of stock` : `Mark ${product.name} back in stock`}
-        className={`absolute left-2 top-2 z-[1] rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 transition hover:ring-2 disabled:cursor-default disabled:hover:ring-1 ${
-          product.isAvailable ? 'bg-white/95 text-green-700 ring-green-200 hover:ring-green-300' : 'bg-white text-red-600 ring-red-200 hover:ring-red-300'
+        className={`absolute left-2 top-2 z-[1] flex items-center rounded-full ring-1 transition hover:ring-2 disabled:cursor-default disabled:hover:ring-1 ${
+          product.isAvailable
+            ? 'h-5 w-5 justify-center bg-white/95 ring-green-200 hover:ring-green-300'
+            : 'bg-white px-2 py-0.5 text-[10px] font-semibold text-red-600 ring-red-200 hover:ring-red-300'
         }`}
       >
-        {product.isAvailable ? 'Available' : 'Out of stock'}
+        {product.isAvailable
+          ? <span aria-hidden className="block h-2 w-2 rounded-full bg-green-600" />
+          : 'Out of stock'}
       </button>
       {/* In the order: − qty + in place of Add */}
       {product.isAvailable && cartQty > 0 && (
@@ -251,9 +256,9 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
   const total = unitPrice * item.quantity;
 
   return (
-    <div className="border-b border-border/60 pb-2.5 pt-2.5 last:border-0 last:pb-0">
+    <div className="border-b border-border/60 py-2 last:border-0 last:pb-0">
       <div className="flex items-start gap-2">
-        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-mist">
+        <div className="h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-mist">
           {image && !imgFailed ? (
             <img src={image} alt="" loading="lazy" onError={() => setImgFailed(true)} className="h-full w-full object-contain p-0.5" />
           ) : (
@@ -270,7 +275,18 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
               + {m.modifierOptionName}{m.modifierPrice > 0 ? ` (+${sym}${m.modifierPrice})` : ''}
             </p>
           ))}
-          <p className="text-[10px] text-ink/45">{fmtINR(sym, unitPrice)} each</p>
+          {/* Price and "+ Add note" share a line, so each item takes one row less */}
+          <p className="text-[10px] text-ink/45">
+            {fmtINR(sym, unitPrice)} each
+            {!editNotes && !item.notes && (
+              <>
+                <span aria-hidden> · </span>
+                <button type="button" onClick={() => { setDraft(item.notes); setEditNotes(true); }} className="text-brand hover:underline">
+                  + Add note
+                </button>
+              </>
+            )}
+          </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -319,15 +335,16 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
             Save
           </button>
         </div>
-      ) : (
+      ) : item.notes ? (
         <button
           type="button"
           onClick={() => { setDraft(item.notes); setEditNotes(true); }}
-          className="mt-0.5 text-[10px] text-brand hover:underline"
+          title="Edit note"
+          className="mt-0.5 text-left text-[10px] text-brand hover:underline"
         >
-          {item.notes ? item.notes : '+ Add note'}
+          {item.notes}
         </button>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -1300,7 +1317,7 @@ export function NewOrderPanel() {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2.5 pb-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2.5 pb-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {visibleProducts.map(p => (
               <ProductCard
                 key={p._id}
@@ -1727,7 +1744,7 @@ export function NewOrderPanel() {
 
         {/* Bill footer: payment choice + actions, always visible at the bottom */}
         {cart.length > 0 && (
-          <div className="sticky bottom-0 space-y-2 rounded-t-xl border border-b-0 border-border bg-canvas px-2.5 pb-1 pt-2 shadow-[0_-4px_12px_-6px_rgb(100_30_50/0.12)]">
+          <div className="sticky bottom-0 space-y-2 rounded-t-xl border border-b-0 border-border bg-canvas px-2.5 pb-1 pt-2 shadow-[0_-4px_12px_-6px_rgb(100_30_50/0.12)] [@media(max-height:820px)]:space-y-1.5">
             {/* Bill breakdown + total payable — always in view. Same preview figures as before;
                 the server recalculates authoritatively. */}
             <div className="rounded-xl border border-border bg-paper px-3 py-2">
@@ -1749,9 +1766,16 @@ export function NewOrderPanel() {
                   </div>
                 )}
               </div>
-              <div className="mt-1.5 flex items-baseline justify-between gap-2 border-t border-border pt-1.5">
+              {/* Label, amount, then the cash link — in that order for screen readers; the grid puts the
+                  link under the label so it doesn't need a row of its own below the payment methods */}
+              <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 border-t border-border pt-1.5">
                 <span className="text-sm font-semibold text-umber">Total payable</span>
-                <span className="text-[1.95rem] font-extrabold leading-none tracking-tight text-coffee">{fmtINR(sym, grandTotal)}</span>
+                <span className="row-span-2 self-end text-[1.95rem] font-extrabold leading-none tracking-tight text-coffee [@media(max-height:820px)]:text-[1.6rem]">{fmtINR(sym, grandTotal)}</span>
+                {(orderType !== 'dine-in' || payFirst) && payMethod === 'cash' && !showPayment && (
+                  <button type="button" onClick={() => setShowPayment(true)} className="col-start-1 justify-self-start text-[11px] font-medium text-brand hover:underline">
+                    Cash received / change
+                  </button>
+                )}
               </div>
             </div>
             {/* Payment choice — not for dine-in, which is paid later from Pending Bills */}
@@ -1770,11 +1794,6 @@ export function NewOrderPanel() {
                 </button>
               ))}
             </div>
-            {payMethod === 'cash' && !showPayment && (
-              <button type="button" onClick={() => setShowPayment(true)} className="text-[11px] font-medium text-brand hover:underline">
-                Cash received / change
-              </button>
-            )}
             {showPayment && (
               <div className="rounded-xl border border-border bg-canvas p-3">
                 <PaymentPanel
