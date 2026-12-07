@@ -14,6 +14,7 @@ import { fetchVendors } from '../api/vendors';
 import type { PurchaseInvoice, InvoiceStatus, InvoiceAttachment, InvoiceTaxBreakupItem } from '../types';
 import type { Vendor } from '../api/vendors';
 import { useSettings } from '../context/SettingsContext';
+import { istDateString } from '../utils/istDate';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -408,7 +409,7 @@ function InvoiceFormDrawer({
   const [invoiceDate, setInvoiceDate] = useState(
     editing?.invoiceDate
       ? editing.invoiceDate.slice(0, 10)
-      : new Date().toISOString().slice(0, 10),
+      : istDateString(),
   );
   const [subtotal, setSubtotal] = useState(editing ? String(editing.subtotal) : '');
   const [taxRows, setTaxRows] = useState<TaxRow[]>(

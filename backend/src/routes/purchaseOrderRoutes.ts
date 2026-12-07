@@ -7,7 +7,7 @@ import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/requireFeature';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
-import { dayStartOf, dayEndOf } from '../utils/businessDate';
+import { dayStartOf, dayEndOf, DEFAULT_TZ } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -128,7 +128,7 @@ router.get('/report', async (req: AuthRequest, res: Response) => {
       PurchaseOrder.aggregate([
         { $match: { ...base, status: { $ne: 'cancelled' } } },
         { $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$orderDate' } },
+          _id: { $dateToString: { format: '%Y-%m', date: '$orderDate', timezone: DEFAULT_TZ } },
           poCount:    { $sum: 1 },
           totalValue: { $sum: '$total' },
         }},

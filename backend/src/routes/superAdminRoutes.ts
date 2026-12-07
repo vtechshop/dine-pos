@@ -42,7 +42,7 @@ if (!process.env.SUPER_ADMIN_JWT_SECRET || process.env.SUPER_ADMIN_JWT_SECRET.le
 
 import saAggregatorRoutes from './saAggregatorRoutes';
 import { PAID_ORDER, SALE_VALUE } from '../utils/paidOrder';
-import { todayRange, dayStartOf, dayEndOf, startOfBusinessMonth, todayBusinessDate, startOfBusinessDay } from '../utils/businessDate';
+import { todayRange, dayStartOf, dayEndOf, startOfBusinessMonth, todayBusinessDate, startOfBusinessDay, toBusinessDate, DEFAULT_TZ } from '../utils/businessDate';
 const router = Router();
 
 const isValidId = (id: string) => mongoose.Types.ObjectId.isValid(id);
@@ -1462,14 +1462,14 @@ router.get('/dashboard/hotel-growth', superAdminAuth, async (req: Request, res: 
 
     if (period === '7d') {
       startDate = new Date(now.getTime() - 7 * 86_400_000);
-      groupId   = { year: { $year: '$createdAt' }, month: { $month: '$createdAt' }, day: { $dayOfMonth: '$createdAt' } };
+      groupId   = { year: { $year: { date: '$createdAt', timezone: DEFAULT_TZ } }, month: { $month: { date: '$createdAt', timezone: DEFAULT_TZ } }, day: { $dayOfMonth: { date: '$createdAt', timezone: DEFAULT_TZ } } };
     } else if (period === '30d') {
       startDate = new Date(now.getTime() - 30 * 86_400_000);
-      groupId   = { year: { $year: '$createdAt' }, month: { $month: '$createdAt' }, day: { $dayOfMonth: '$createdAt' } };
+      groupId   = { year: { $year: { date: '$createdAt', timezone: DEFAULT_TZ } }, month: { $month: { date: '$createdAt', timezone: DEFAULT_TZ } }, day: { $dayOfMonth: { date: '$createdAt', timezone: DEFAULT_TZ } } };
     } else {
       // 12 months
       startDate = startOfBusinessMonth(undefined, -12, now);   // P4-RPT-11: hotel day (IST), not the server clock
-      groupId   = { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } };
+      groupId   = { year: { $year: { date: '$createdAt', timezone: DEFAULT_TZ } }, month: { $month: { date: '$createdAt', timezone: DEFAULT_TZ } } };
     }
 
     const data = await Hotel.aggregate([
@@ -1943,9 +1943,10 @@ router.get('/analytics/revenue', superAdminAuth, async (req: Request, res: Respo
         {
           $group: {
             _id: {
-              y: { $year: '$createdAt' },
-              m: { $month: '$createdAt' },
-              d: { $dayOfMonth: '$createdAt' },
+              // IST days, not UTC
+              y: { $year: { date: '$createdAt', timezone: DEFAULT_TZ } },
+              m: { $month: { date: '$createdAt', timezone: DEFAULT_TZ } },
+              d: { $dayOfMonth: { date: '$createdAt', timezone: DEFAULT_TZ } },
             },
             revenue: { $sum: SALE_VALUE },
             orders:  { $sum: 1 },
@@ -1995,18 +1996,18 @@ router.get('/analytics/revenue', superAdminAuth, async (req: Request, res: Respo
 //
 router.get('/analytics/completed-trends', superAdminAuth, async (_req: Request, res: Response) => {
   try {
-    // Start of today minus 29 days (UTC midnight) → 30-day window
-    const from = new Date(Date.now() - 29 * 86_400_000);
-    from.setUTCHours(0, 0, 0, 0);
+    // Start of the hotel day (IST) 29 days ago → 30-day window
+    const from = dayStartOf(new Date(Date.now() - 29 * 86_400_000));
 
     const raw = await Order.aggregate([
       { $match: { status: 'completed', createdAt: { $gte: from } } },
       {
         $group: {
           _id: {
-            y: { $year:       '$createdAt' },
-            m: { $month:      '$createdAt' },
-            d: { $dayOfMonth: '$createdAt' },
+            // IST days, not UTC
+            y: { $year:       { date: '$createdAt', timezone: DEFAULT_TZ } },
+            m: { $month:      { date: '$createdAt', timezone: DEFAULT_TZ } },
+            d: { $dayOfMonth: { date: '$createdAt', timezone: DEFAULT_TZ } },
           },
           revenue: { $sum: SALE_VALUE },
           orders:  { $sum: 1 },
@@ -2015,7 +2016,7 @@ router.get('/analytics/completed-trends', superAdminAuth, async (_req: Request, 
       { $sort: { '_id.y': 1, '_id.m': 1, '_id.d': 1 } },
     ]);
 
-    // Build map keyed by 'YYYY-MM-DD' (UTC)
+    // Build map keyed by 'YYYY-MM-DD' (IST)
     const dataMap = new Map<string, { revenue: number; orders: number }>(
       (raw as any[]).map((r: any) => [
         `${r._id.y}-${String(r._id.m).padStart(2, '0')}-${String(r._id.d).padStart(2, '0')}`,
@@ -2023,11 +2024,11 @@ router.get('/analytics/completed-trends', superAdminAuth, async (_req: Request, 
       ]),
     );
 
-    // Zero-fill all 30 UTC date buckets
+    // Zero-fill all 30 IST date buckets
     const points: { date: string; revenue: number; orders: number }[] = [];
     for (let i = 0; i < 30; i++) {
       const d = new Date(from.getTime() + i * 86_400_000);
-      const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+      const dateStr = toBusinessDate(d);
       const entry = dataMap.get(dateStr);
       points.push({ date: dateStr, revenue: entry?.revenue ?? 0, orders: entry?.orders ?? 0 });
     }

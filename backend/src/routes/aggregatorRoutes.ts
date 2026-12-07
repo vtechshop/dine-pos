@@ -1608,8 +1608,8 @@ router.get(
 
       if (from || to) {
         query.startedAt = {};
-        if (from) query.startedAt.$gte = new Date(from + 'T00:00:00.000Z');
-        if (to)   query.startedAt.$lte = new Date(to   + 'T23:59:59.999Z');
+        if (from) query.startedAt.$gte = dayStartOf(String(from));   // IST days, not UTC
+        if (to)   query.startedAt.$lte = dayEndOf(String(to));
       }
 
       const pageNum  = Math.max(1, parseInt(page, 10) || 1);

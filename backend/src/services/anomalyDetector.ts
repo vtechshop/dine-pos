@@ -4,6 +4,7 @@
 // Reuses DailySnapshot baselines; never duplicates snapshot/forecast computations.
 
 import mongoose from 'mongoose';
+import { todayRange, todayBusinessDate } from '../utils/businessDate';
 import DailySnapshot from '../models/DailySnapshot';
 import Order from '../models/Order';
 // Revenue = the shared sale value (bill + voucher / wallet part − refund), like the reports.
@@ -161,9 +162,9 @@ async function detectDuplicateTransactions(
 
 export async function buildAnomalyReport(hotelId: string): Promise<AnomalyReport | null> {
   const hotelOId = new mongoose.Types.ObjectId(hotelId);
-  const todayStart = new Date();
-  todayStart.setUTCHours(0, 0, 0, 0);
-  const todayStr = todayStart.toISOString().slice(0, 10);
+  // The hotel's day (IST), not the UTC date. Hour buckets below stay UTC hours, like the stored history.
+  const todayStart = todayRange().start;
+  const todayStr = todayBusinessDate();
 
   // ── Parallel data fetch ──────────────────────────────────────────────────
   const [snapshots, todayAggResult, todayHourlyResult] = await Promise.all([

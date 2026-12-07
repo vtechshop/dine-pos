@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { todayBusinessDate, yesterdayBusinessDate } from '../utils/businessDate';
 import mongoose from 'mongoose';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/requireFeature';
@@ -69,7 +70,7 @@ router.get('/morning-brief', async (req: AuthRequest, res: Response) => {
       });
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayBusinessDate();   // hotel day (IST), not the UTC date
     await setCachedBrief(hotelId, brief.date, brief, brief.date === today);
     return res.json(brief);
   } catch (err) {
@@ -90,7 +91,7 @@ router.get('/morning-brief/:date', async (req: AuthRequest, res: Response) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({ message: 'Invalid date format. Use YYYY-MM-DD.' });
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayBusinessDate();   // hotel day (IST), not the UTC date
     if (date > today) {
       return res.status(400).json({ message: 'Cannot retrieve a brief for a future date.' });
     }
@@ -157,14 +158,13 @@ router.post('/morning-brief/regenerate', requireAiQuota('report'), async (req: A
     let { date }  = req.body as { date?: string };
 
     if (!date) {
-      const d = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      date = d.toISOString().slice(0, 10);
+      date = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
     }
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({ message: 'Invalid date format. Use YYYY-MM-DD.' });
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayBusinessDate();   // hotel day (IST), not the UTC date
     if (date >= today) {
       return res.status(400).json({ message: 'Can only regenerate briefs for past dates.' });
     }

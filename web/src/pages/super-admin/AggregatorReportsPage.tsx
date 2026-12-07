@@ -5,9 +5,10 @@ import { useState } from 'react';
 import { Download, FileText, RefreshCw } from 'lucide-react';
 import { SAPageHeader } from '../../components/ui/SAShared';
 import { getAggReport } from '../../api/saAggregator';
+import { istDateString } from '../../utils/istDate';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+const today = () => istDateString();   // IST day, not the UTC date
+const daysAgo = (n: number) => istDateString(new Date(Date.now() - n * 86_400_000));
 
 const REPORT_TYPES = [
   { type: 'revenue',      label: 'Sales',        desc: 'Sales, commission and net amount per platform per hotel' },

@@ -23,6 +23,7 @@ import type {
   MenuSyncHistoryRecord,
 } from '../api/aggregator';
 import { Spinner } from '../components/ui/Spinner';
+import { istDateString } from '../utils/istDate';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -768,7 +769,7 @@ function SyncHistoryTab({ onToast }: { onToast: (type: 'success' | 'error', msg:
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href     = url;
-    a.download = `sync-history-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `sync-history-${istDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

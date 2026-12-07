@@ -21,6 +21,7 @@ function matchIngredient(list: Ingredient[], name: string, unit: string): string
   return hit.length === 1 ? hit[0]._id : '';
 }
 import { useSettings } from '../context/SettingsContext';
+import { istDateString } from '../utils/istDate';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -41,7 +42,7 @@ function fmtDate(iso?: string | null) {
 }
 
 function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return istDateString();   // IST day, not the UTC date
 }
 
 function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]) {

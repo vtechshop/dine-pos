@@ -3,6 +3,7 @@
 // Sources: Order aggregation on createdAt → completedAt timing (last 30 days).
 
 import mongoose from 'mongoose';
+import { startOfBusinessDay, businessDateDaysAgo } from '../utils/businessDate';
 import Order from '../models/Order';
 import { generateNarrative } from '../utils/geminiNarrative';
 import { logger } from '../utils/logger';
@@ -56,9 +57,7 @@ const SLA_MINUTES = 30; // orders taking longer than this count as SLA breach
 export async function buildKitchenAnalytics(hotelId: string): Promise<KitchenAnalyticsReport | null> {
   const hotelOId   = new mongoose.Types.ObjectId(hotelId);
   const windowDays = 30;
-  const windowStart = new Date();
-  windowStart.setUTCHours(0, 0, 0, 0);
-  windowStart.setUTCDate(windowStart.getUTCDate() - windowDays);
+  const windowStart = startOfBusinessDay(businessDateDaysAgo(windowDays));   // hotel day (IST)
 
   // ── Parallel: fulfillment timing + item throughput ───────────────────────
   const [fulfillmentRows, itemRows] = await Promise.all([

@@ -11,7 +11,7 @@ import { requireFeature } from '../middleware/requireFeature';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
 import StockMovement from '../models/StockMovement';
-import { dayStartOf, dayEndOf } from '../utils/businessDate';
+import { dayStartOf, dayEndOf, DEFAULT_TZ } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -64,7 +64,7 @@ router.get('/report', async (req: AuthRequest, res: Response) => {
       GRN.aggregate([
         { $match: matchBase },
         { $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$receiveDate' } },
+          _id: { $dateToString: { format: '%Y-%m', date: '$receiveDate', timezone: DEFAULT_TZ } },
           grnCount:      { $sum: 1 },
           totalReceived: { $sum: { $reduce: { input: '$items', initialValue: 0, in: { $add: ['$$value', '$$this.receivedQty'] } } } },
         }},

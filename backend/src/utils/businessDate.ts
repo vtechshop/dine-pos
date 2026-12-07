@@ -131,6 +131,23 @@ export function businessDayStamp(now: Date = new Date(), timezone: string = DEFA
   return toBusinessDate(now, timezone).replace(/-/g, '');
 }
 
+/** "YYYY-MM-DD" of the hotel's day `days` days before `now` (e.g. 7 → a week ago). */
+export function businessDateDaysAgo(days: number, timezone: string = DEFAULT_TZ, now: Date = new Date()): string {
+  return toBusinessDate(new Date(now.getTime() - days * 86_400_000), timezone);
+}
+
+/** "MM" of the hotel's current month (birthday / anniversary month segments). */
+export function businessMonth(timezone: string = DEFAULT_TZ, now: Date = new Date()): string {
+  return toBusinessDate(now, timezone).slice(5, 7);
+}
+
+/** "MM-DD" of the hotel's next `count` days, starting today (upcoming birthdays / anniversaries). */
+export function nextBusinessMonthDays(count = 7, timezone: string = DEFAULT_TZ, now: Date = new Date()): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < count; i++) out.push(toBusinessDate(new Date(now.getTime() + i * 86_400_000), timezone).slice(5));
+  return out;
+}
+
 /**
  * Convert a UTC hour (0-23) to local hour display string for a timezone.
  */

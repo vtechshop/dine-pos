@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { todayBusinessDate } from '../utils/businessDate';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { authMiddleware, AuthRequest } from '../middleware/auth';
@@ -41,7 +42,7 @@ router.get('/metrics/today', authMiddleware, requireFeature('ai'), async (req: A
     }
 
     // 2. Fallback: aggregate today's hourly metrics from MongoDB
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayBusinessDate();   // hotel day (IST), not the UTC date
     const [agg]  = await HourlyMetrics.aggregate([
       { $match: { hotelId: new mongoose.Types.ObjectId(hotelId), date: today } },
       {
@@ -81,7 +82,7 @@ router.get('/metrics/snapshot/:date', authMiddleware, requireFeature('ai'), asyn
       return res.status(400).json({ message: 'Invalid date format. Use YYYY-MM-DD' });
     }
     // Prevent future date requests (no data can exist for the future)
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayBusinessDate();   // hotel day (IST), not the UTC date
     if (dateStr > today) {
       return res.status(400).json({ message: 'Cannot request snapshot for a future date' });
     }

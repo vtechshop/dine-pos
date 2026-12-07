@@ -15,6 +15,7 @@ import { fetchVendors, fetchVendor, type Vendor } from '../api/vendors';
 import { fetchProducts } from '../api/products';
 import type { Product, POItem, POStatus } from '../types';
 import { useSettings } from '../context/SettingsContext';
+import { istDateString } from '../utils/istDate';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -69,7 +70,7 @@ function fmtDate(iso?: string | null) {
 }
 
 function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return istDateString();   // IST day, not the UTC date
 }
 
 function computeItemTotal(item: Omit<POItem, '_id' | 'lineTotal'>): number {

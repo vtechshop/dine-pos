@@ -17,7 +17,7 @@ import { logger } from '../utils/logger';
 import { addRefundToOrder } from '../utils/orderRefund';
 import { getLoyaltyConfig, calculateEarnedPoints, earnPoints, reverseEarnedPoints } from '../utils/loyaltyUtils';
 import { recordGatewayPayment, recordEntries, r2 } from '../utils/paymentLedger';
-import { dayStartOf, dayEndOf } from '../utils/businessDate';
+import { dayStartOf, dayEndOf, toBusinessDate, DEFAULT_TZ } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -79,7 +79,7 @@ router.get('/reports/summary', async (req: AuthRequest, res: Response) => {
           ],
           dailyTrend: [
             { $match: { status: 'success' } },
-            { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, count: { $sum: 1 }, amount: { $sum: '$amount' } } },
+            { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: DEFAULT_TZ } }, count: { $sum: 1 }, amount: { $sum: '$amount' } } },
             { $sort: { _id: 1 } },
           ],
         },
@@ -90,7 +90,7 @@ router.get('/reports/summary', async (req: AuthRequest, res: Response) => {
     const successRate = ov.total > 0 ? +((ov.successCount / ov.total) * 100).toFixed(1) : 0;
 
     return res.json({
-      period: { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) },
+      period: { from: toBusinessDate(start), to: toBusinessDate(end) },
       summary: {
         total:          ov.total          ?? 0,
         totalAmount:    +(((ov.totalAmount   ?? 0) / 100).toFixed(2)),   // paise → rupees

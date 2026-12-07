@@ -3,6 +3,7 @@
 // Sources: Order aggregation by cashierId (last 30 days).
 
 import mongoose from 'mongoose';
+import { startOfBusinessDay, businessDateDaysAgo } from '../utils/businessDate';
 import Order from '../models/Order';
 // Revenue = the shared sale value (bill + voucher / wallet part − refund), like the reports.
 import { SALE_VALUE, BILL_VALUE } from '../utils/paidOrder';
@@ -57,9 +58,7 @@ export interface StaffAnalyticsReport {
 export async function buildStaffAnalytics(hotelId: string): Promise<StaffAnalyticsReport | null> {
   const hotelOId = new mongoose.Types.ObjectId(hotelId);
   const windowDays = 30;
-  const windowStart = new Date();
-  windowStart.setUTCHours(0, 0, 0, 0);
-  windowStart.setUTCDate(windowStart.getUTCDate() - windowDays);
+  const windowStart = startOfBusinessDay(businessDateDaysAgo(windowDays));   // hotel day (IST)
 
   const pipeline = [
     {

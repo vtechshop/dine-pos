@@ -4,11 +4,12 @@ import { useSettings } from '../../context/SettingsContext';
 import { fetchAIReport } from '../../api/aiReport';
 import type { DailyReportPayload } from '../../api/aiReport';
 import { ApiError } from '../../api/client';
+import { istDateString } from '../../utils/istDate';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function toYMD(d: Date): string { return d.toISOString().slice(0, 10); }
-function yesterday(): string { const d = new Date(); d.setDate(d.getDate() - 1); return toYMD(d); }
+function toYMD(d: Date): string { return istDateString(d); }   // IST day, not the UTC date
+function yesterday(): string { return toYMD(new Date(Date.now() - 86_400_000)); }
 function fmtNum(n: number): string { return n.toLocaleString('en-IN'); }
 function fmtRev(n: number, sym = '₹'): string { return sym + n.toLocaleString('en-IN', { maximumFractionDigits: 0 }); }
 
@@ -253,7 +254,7 @@ export function AIReportsPage() {
     setDate(d.toISOString().slice(0, 10));
   }
   function nextDay() {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = istDateString();
     const d = new Date(date + 'T00:00:00Z');
     d.setUTCDate(d.getUTCDate() + 1);
     const next = d.toISOString().slice(0, 10);

@@ -7,12 +7,13 @@ import {
   type AlertItem, type AlertResult, type AlertRecord,
 } from '../../api/aiAlerts';
 import { ApiError } from '../../api/client';
+import { istDateString } from '../../utils/istDate';
 
 // ── Constants & helpers ────────────────────────────────────────────────────────
 
 type Tab = 'active' | 'history';
 
-function getToday() { return new Date().toISOString().slice(0, 10); }
+function getToday() { return istDateString(); }   // IST day, not the UTC date
 
 const SEVERITY_ORDER: Record<AlertItem['severity'], number> = {
   critical: 0,

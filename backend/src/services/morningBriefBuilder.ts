@@ -5,6 +5,7 @@
 // and generates: executive summary, 3 recommendations, 1 opportunity, 1 warning.
 
 import crypto from 'crypto';
+import { startOfBusinessDay, endOfBusinessDay } from '../utils/businessDate';
 import mongoose from 'mongoose';
 import DailySnapshot from '../models/DailySnapshot';
 import MorningBrief from '../models/MorningBrief';
@@ -114,8 +115,8 @@ export async function buildMorningBrief(
   ).lean();
 
   const hotelOIdStr = hotelId;
-  const dateStart = new Date(`${date}T00:00:00.000Z`);
-  const dateEnd   = new Date(`${date}T23:59:59.999Z`);
+  const dateStart = startOfBusinessDay(date);   // the IST day, not the UTC day
+  const dateEnd   = endOfBusinessDay(date);
 
   const [expenseAgg, vendorAgg] = await Promise.allSettled([
     Expense.aggregate([

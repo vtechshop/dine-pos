@@ -37,6 +37,7 @@ import {
 } from '../api/tallySync';
 import type { TallyConfig, TallyLedgerMap } from '../api/tallySync';
 import { Spinner } from '../components/ui/Spinner';
+import { istDateString } from '../utils/istDate';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -579,7 +580,7 @@ function WebhookLogsTable() {
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href     = url;
-    a.download = `webhook-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `webhook-logs-${istDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

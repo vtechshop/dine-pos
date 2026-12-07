@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { toBusinessDate, DEFAULT_TZ } from '../utils/businessDate';
 import mongoose from 'mongoose';
 import Order from '../models/Order';
 import Expense from '../models/Expense';
@@ -125,7 +126,7 @@ router.get('/dashboard', async (req: AuthRequest, res: Response) => {
     const netProfit      = grossProfit - totalExpenses - wasteTotal;
 
     return res.json({
-      period:         { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) },
+      period:         { from: toBusinessDate(start), to: toBusinessDate(end) },   // IST days (start is 00:00 IST = 18:30 UTC the day before)
       revenue:        round2(revenue),
       orderCount,
       cogs:           round2(cogs),
@@ -320,7 +321,7 @@ router.get('/cogs-trend', async (req: AuthRequest, res: Response) => {
       Order.aggregate([
         { $match: matchOrders },
         { $group: {
-          _id:     { $dateToString: { format: dateFmt, date: '$createdAt' } },
+          _id:     { $dateToString: { format: dateFmt, date: '$createdAt', timezone: DEFAULT_TZ } },
           revenue: { $sum: SALE_VALUE },
           orders:  { $sum: 1 },
         }},
@@ -333,7 +334,7 @@ router.get('/cogs-trend', async (req: AuthRequest, res: Response) => {
         // Add date bucket before unwinding so we can carry it through
         {
           $addFields: {
-            dateBucket: { $dateToString: { format: dateFmt, date: '$createdAt' } },
+            dateBucket: { $dateToString: { format: dateFmt, date: '$createdAt', timezone: DEFAULT_TZ } },
           },
         },
         ...cogsLookupStages(hotelId),

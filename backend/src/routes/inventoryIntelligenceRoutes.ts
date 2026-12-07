@@ -10,7 +10,7 @@ import StockMovement from '../models/StockMovement';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { sendError } from '../utils/sendError';
 import Vendor from '../models/Vendor';
-import { dayStartOf, dayEndOf } from '../utils/businessDate';
+import { dayStartOf, dayEndOf, toBusinessDate, DEFAULT_TZ } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -93,7 +93,7 @@ router.get('/waste-analysis', async (req: AuthRequest, res: Response) => {
             { $limit: 10 },
           ],
           trend: [
-            { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$date' } }, totalLoss: { $sum: '$estimatedLoss' }, count: { $sum: 1 } } },
+            { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$date', timezone: DEFAULT_TZ } }, totalLoss: { $sum: '$estimatedLoss' }, count: { $sum: 1 } } },
             { $sort: { _id: 1 } },
           ],
         } },
@@ -109,7 +109,7 @@ router.get('/waste-analysis', async (req: AuthRequest, res: Response) => {
     const revenue = revenueAgg[0]?.revenue ?? 0;
 
     return res.json({
-      period:  { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10), days },
+      period:  { from: toBusinessDate(start), to: toBusinessDate(end), days },
       summary: {
         totalCost:    round2(summary.totalCost),
         itemCount:    summary.count,
@@ -486,7 +486,7 @@ router.get('/stock-movement', async (req: AuthRequest, res: Response) => {
     const slowMoving = active.filter((c: ConsumedRow) => c.totalConsumed < mid).map(fmt).slice(0, 20);
 
     return res.json({
-      period:  { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10), days },
+      period:  { from: toBusinessDate(start), to: toBusinessDate(end), days },
       summary: {
         fastMovingCount: fastMoving.length,
         slowMovingCount: slowMoving.length,
@@ -540,7 +540,7 @@ router.get('/stock-turnover', async (req: AuthRequest, res: Response) => {
     const daysOfInventory = cogs > 0      ? round2(inventoryValue / (cogs / days)) : 0;
 
     return res.json({
-      period:         { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10), days },
+      period:         { from: toBusinessDate(start), to: toBusinessDate(end), days },
       cogs:           round2(cogs),
       inventoryValue: round2(inventoryValue),
       annualCOGS:     round2(annualCOGS),
@@ -617,7 +617,7 @@ router.get('/purchase-intelligence', async (req: AuthRequest, res: Response) => 
           monthlySpend: [
             {
               $group: {
-                _id:        { $dateToString: { format: '%Y-%m', date: '$receiveDate' } },
+                _id:        { $dateToString: { format: '%Y-%m', date: '$receiveDate', timezone: DEFAULT_TZ } },
                 totalSpend: { $sum: { $multiply: ['$items.receivedQty', '$items.purchasePrice'] } },
                 grnSet:     { $addToSet: '$grnNumber' },
               },
@@ -633,7 +633,7 @@ router.get('/purchase-intelligence', async (req: AuthRequest, res: Response) => 
     const totalSpend  = sm.totalSpend ?? 0;
 
     return res.json({
-      period:  { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) },
+      period:  { from: toBusinessDate(start), to: toBusinessDate(end) },
       summary: {
         totalGRNs:         sm.totalGRNs         ?? 0,
         totalSpend:        round2(totalSpend),
@@ -892,7 +892,7 @@ router.get('/expiry-alerts', async (req: AuthRequest, res: Response) => {
       batchNumber:     i.batchNumber || '',
       receivedQty:     round2(i.receivedQty),
       unit:            i.unit,
-      expiryDate:      i.expiryDate ? new Date(i.expiryDate).toISOString().slice(0, 10) : '',
+      expiryDate:      i.expiryDate ? toBusinessDate(new Date(i.expiryDate)) : '',
       daysUntilExpiry: Math.round(i.daysUntilExpiry),
       value:           round2(i.value),
       severity:        i.daysUntilExpiry <= 3 ? 'critical' : i.daysUntilExpiry <= 7 ? 'warning' : 'notice',
@@ -900,7 +900,7 @@ router.get('/expiry-alerts', async (req: AuthRequest, res: Response) => {
 
     return res.json({
       lookAheadDays: days,
-      asOf:          now.toISOString().slice(0, 10),
+      asOf:          toBusinessDate(now),
       items:         result,
       summary: {
         total:    result.length,

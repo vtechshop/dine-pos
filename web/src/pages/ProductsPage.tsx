@@ -14,6 +14,7 @@ import { ProductDrawer } from '../components/products/ProductDrawer';
 import { CategoryDrawer } from '../components/products/CategoryDrawer';
 import { Spinner } from '../components/ui/Spinner';
 import { useShortcut } from '../hooks/useShortcut';
+import { istDateString } from '../utils/istDate';
 
 type Tab = 'products' | 'categories';
 type VegFilter = 'all' | 'veg' | 'nonveg';
@@ -226,7 +227,7 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
   function handleExport() {
     downloadCSV(
       buildCSV(products),
-      `products-${new Date().toISOString().split('T')[0]}.csv`,
+      `products-${istDateString()}.csv`,
     );
   }
 
@@ -289,7 +290,7 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
         doc.text(str, doc.internal.pageSize.getWidth() - 14 - doc.getTextWidth(str), doc.internal.pageSize.getHeight() - 8);
       },
     });
-    doc.save(`products-${new Date().toISOString().split('T')[0]}.pdf`);
+    doc.save(`products-${istDateString()}.pdf`);
   }
 
   async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {

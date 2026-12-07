@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { todayBusinessDate } from '../utils/businessDate';
 import DailySnapshot from '../models/DailySnapshot';
 import Hotel from '../models/Hotel';
 import { computeHealthScore, HealthScore } from './healthScore';
@@ -121,7 +122,7 @@ export async function buildDailyReport(
   hotelId: string,
   date:    string,
 ): Promise<DailyReportPayload | null> {
-  const today    = new Date().toISOString().slice(0, 10);
+  const today    = todayBusinessDate();   // hotel day (IST), not the UTC date
   const hotelOId = new mongoose.Types.ObjectId(hotelId);
 
   const [snap, hotel, last7] = await Promise.all([
