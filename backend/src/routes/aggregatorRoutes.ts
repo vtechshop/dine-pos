@@ -15,7 +15,7 @@ import { AggregatorService } from '../services/aggregator/AggregatorService';
 import type { AggregatorPlatform } from '../models/AggregatorIntegration';
 import { logAudit } from '../utils/audit';
 import { logger } from '../utils/logger';
-import { todayRange, dayStartOf, dayEndOf } from '../utils/businessDate';
+import { todayRange, dayStartOf, dayEndOf, businessDayStamp } from '../utils/businessDate';
 import { makeRateLimiter } from '../utils/rateLimiter';
 import { encrypt, decrypt } from '../utils/encryption';
 import { getMessagingProvider } from '../services/messagingProvider';
@@ -100,7 +100,7 @@ const SOURCE_MAP: Record<string, OrderSourceType> = {
 
 // Atomic counter — same pattern as orderRoutes.ts, AGG prefix for aggregator orders
 const generateOrderNumber = async (hotelId: string): Promise<string> => {
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const dateStr = businessDayStamp();   // hotel day (IST), not the UTC date
   const key     = `AGG-${dateStr}-${hotelId}`;
   const counter = await DailyCounter.findOneAndUpdate(
     { key },
@@ -290,7 +290,7 @@ async function processAggregatorWebhook(
   }
 
   // 7. Generate order number
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const dateStr = businessDayStamp();   // hotel day (IST), not the UTC date
   const key     = `AGG-${dateStr}-${hotelId}`;
   const counter = await DailyCounter.findOneAndUpdate(
     { key },

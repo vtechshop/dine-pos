@@ -44,7 +44,7 @@ import { refuseWithoutShift, isCounterMethod, owesAtCounter } from '../utils/shi
 import { payBeforeKitchenEnabled, isHeldForCounterPayment } from '../utils/payBeforeKitchen';
 import { pushDeliveryAvailability } from '../utils/deliveryAvailabilitySync';
 import { PAID_ORDER, SALE_VALUE } from '../utils/paidOrder';
-import { todayRange, dayStartOf, dayEndOf } from '../utils/businessDate';
+import { todayRange, dayStartOf, dayEndOf, businessDayStamp } from '../utils/businessDate';
 
 const router = Router();
 
@@ -341,8 +341,8 @@ function isTemporaryDbError(error: any): boolean {
     || (typeof error?.hasErrorLabel === 'function' && error.hasErrorLabel('TransientTransactionError'));
 }
 
-const generateOrderNumber = async (hotelId: string, prefix = 'ORD'): Promise<string> => {
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+export const generateOrderNumber = async (hotelId: string, prefix = 'ORD'): Promise<string> => {
+  const dateStr = businessDayStamp();   // hotel day (IST), not the UTC date
   const key = `${prefix}-${dateStr}-${hotelId}`;
   const counter = await DailyCounter.findOneAndUpdate(
     { key },

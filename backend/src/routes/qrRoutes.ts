@@ -53,6 +53,7 @@ import { isDueAtCounter } from '../utils/counterBilling';
 import { payBeforeKitchenEnabled } from '../utils/payBeforeKitchen';
 import { priceQrItems, type QrPricedItems } from '../utils/qrOrderItems';
 import { invalidateProductList } from '../utils/menuCache';
+import { businessDayStamp } from '../utils/businessDate';
 
 const router = Router();
 
@@ -542,7 +543,7 @@ router.post('/orders', qrWriteLimiter, async (req: Request, res: Response): Prom
     }
 
     // ── Generate order number (same atomic counter as orderRoutes.ts) ──────────
-    const dateStr    = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const dateStr    = businessDayStamp();   // hotel day (IST), not the UTC date
     const counterKey = `ORD-${dateStr}-${hotelId}`;
     const counter    = await DailyCounter.findOneAndUpdate(
       { key: counterKey },

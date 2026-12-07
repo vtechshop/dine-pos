@@ -123,6 +123,15 @@ export function startOfBusinessMonth(timezone: string = DEFAULT_TZ, monthOffset 
 }
 
 /**
+ * "YYYYMMDD" of the hotel's business day, for date-stamped numbers (ORD-20261202-001). The old code
+ * used the UTC date, so bills between 00:00 and 05:30 IST carried the previous day's date and the
+ * daily count restarted at 05:30 IST.
+ */
+export function businessDayStamp(now: Date = new Date(), timezone: string = DEFAULT_TZ): string {
+  return toBusinessDate(now, timezone).replace(/-/g, '');
+}
+
+/**
  * Convert a UTC hour (0-23) to local hour display string for a timezone.
  */
 export function utcHourToLocalDisplay(utcHour: number, timezone: string = DEFAULT_TZ): string {

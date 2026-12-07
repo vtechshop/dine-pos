@@ -15,7 +15,7 @@ import PaymentGatewayConfig from '../models/PaymentGatewayConfig';
 import GatewayFactory from '../services/payment/GatewayFactory';
 import { payBeforeKitchenEnabled } from '../utils/payBeforeKitchen';
 import { priceQrItems } from '../utils/qrOrderItems';
-import { todayRange } from '../utils/businessDate';
+import { todayRange, businessDayStamp } from '../utils/businessDate';
 
 const router = Router();
 
@@ -44,7 +44,7 @@ const resolveHotelId = async (hotelParam?: string): Promise<mongoose.Types.Objec
 
 // ─── Helper: generate order number (atomic — same counter as orderRoutes.ts) ──
 const generateOrderNumber = async (hotelId: string): Promise<string> => {
-  const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const dateStr = businessDayStamp();   // hotel day (IST), not the UTC date
   const key = `ORD-${dateStr}-${hotelId}`;
   const counter = await DailyCounter.findOneAndUpdate(
     { key },

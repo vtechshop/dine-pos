@@ -27,7 +27,7 @@ import DailyCounter from '../models/DailyCounter';
 import { logAudit } from '../utils/audit';
 import { createTallySyncJobForPurchaseInvoice } from '../services/tallySyncService';
 import { recordVendorPayment, VENDOR_PAYMENT_METHODS } from '../utils/vendorPaymentLedger';
-import { dayStartOf, dayEndOf } from '../utils/businessDate';
+import { dayStartOf, dayEndOf, businessDayStamp } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -35,7 +35,7 @@ router.use(requireAdmin);
 router.use(requireFeature('supplyChain'));
 
 async function generateInvoiceNumber(hotelId: string): Promise<string> {
-  const dateStr = new Date().toISOString().slice(0, 7).replace('-', '');
+  const dateStr = businessDayStamp().slice(0, 6);   // hotel month (IST), not the UTC month
   const key     = `PINV-${dateStr}-${hotelId}`;
   const counter = await DailyCounter.findOneAndUpdate(
     { key },
