@@ -24,6 +24,14 @@ describe('billHtml', () => {
     expect(html).toContain('NOT PAID');
   });
 
+  it("fits the printer's own roll: no fixed 80 mm page, so 58 mm printers (POS58) don't cut off the prices", () => {
+    const html = billHtml(bill, {});
+    expect(html).not.toMatch(/@page\s*\{[^}]*size:/);      // the old "size: 80mm auto" forced 80 mm paper
+    expect(html).toContain('max-width: 72mm');             // still no wider than an 80 mm roll on big paper
+    expect(html).toMatch(/\.r \{[^}]*white-space: nowrap/); // amounts never break across lines
+    expect(html).toContain('@media print and (max-width: 56mm)');   // slightly smaller text on 58 mm rolls
+  });
+
   it('marks a paid bill with its payment method', () => {
     expect(billHtml({ ...bill, status: 'completed', paymentMethod: 'upi' }, {})).toContain('PAID · UPI');
   });

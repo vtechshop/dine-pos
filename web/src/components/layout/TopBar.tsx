@@ -4,6 +4,7 @@ import { Hotel, LogOut, User, Menu } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
 import { useSettings } from '../../context/SettingsContext';
+import { useCashier } from '../../context/CashierContext';
 import { NotificationBell } from '../ui/NotificationBell';
 import { RefreshPageButton } from '../ui/RefreshPageButton';
 import { PlatformStatus } from './PlatformStatus';
@@ -16,6 +17,7 @@ export function TopBar({ onMenuClick, onRefresh }: { onMenuClick?: () => void; o
   const { hotelName, logout, role } = useAuth();
   const { connected, reconnecting } = useSocket();
   const { settings } = useSettings();
+  const { setActiveTab } = useCashier();
   const aggregatorEnabled = !!settings?.features?.aggregator;
   const [confirmLogout, setConfirmLogout] = useState(false);
 
@@ -37,10 +39,13 @@ export function TopBar({ onMenuClick, onRefresh }: { onMenuClick?: () => void; o
             <Menu size={18} />
           </button>
 
-          {/* Brand → home ("/" redirects to each role's start page) */}
+          {/* Brand → dashboard. "/" redirects to each role's start page (admin: Dashboard; cashier:
+              the cashier screen). The cashier screen keeps its last panel (New Order, Pending Bills…),
+              so also switch it back to its dashboard panel, as the sidebar's "POS" item does. */}
           <Link
             to="/"
-            aria-label="Go to home"
+            onClick={() => setActiveTab('dashboard')}
+            aria-label="Go to dashboard"
             className="flex min-w-0 items-center gap-2 rounded-lg transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 sm:gap-2.5"
           >
             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand">
