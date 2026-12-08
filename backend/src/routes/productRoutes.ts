@@ -1,31 +1,19 @@
 import { Router, Response } from 'express';
 import mongoose from 'mongoose';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import Product from '../models/Product';
 import Hotel from '../models/Hotel';
 import BranchProductConfig from '../models/BranchProductConfig';
 import Ingredient from '../models/Ingredient';
 import ModifierGroup from '../models/ModifierGroup';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
-import { requireFeature } from '../middleware/requireFeature';
 import { requireActiveStaff } from '../middleware/staffAuth';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
-import { makeRateLimiter } from '../utils/rateLimiter';
-import { ipKeyGenerator } from 'express-rate-limit';
 import { menuCacheGet, menuCacheSet, menuCacheDel } from '../utils/menuCache';
 import { pushDeliveryAvailability } from '../utils/deliveryAvailabilitySync';
 
 const productCacheKey        = (hotelId: string) => `products:${hotelId}`;
 const invalidateProductCache = (hotelId: string) => menuCacheDel(productCacheKey(hotelId));
-
-// Distributed rate limiter for AI image generation: 5 req/hotel/minute, Redis-backed
-const imgGenRateLimiter = makeRateLimiter({
-  windowMs:     60_000,
-  max:          5,
-  keyGenerator: (req: any) => `img:${req.hotelId ?? ipKeyGenerator(req.ip ?? '')}`,
-  message:      { message: 'Too many image generation requests. Try again in a minute.' },
-});
 
 const router = Router();
 
@@ -539,72 +527,6 @@ router.put('/:id/recipe', requireAdmin, async (req: AuthRequest, res: Response) 
     res.json(product);
   } catch (error) {
     sendError(res, 400, 'Invalid data', error);
-  }
-});
-
-// ── AI Image Generation ───────────────────────────────────────────────────────
-
-// POST /products/:id/generate-image — generate an AI image using Gemini (admin only)
-// Returns { url, prompt } — does NOT auto-save. Frontend must call PUT /:id to persist.
-router.post('/:id/generate-image', requireAdmin, requireFeature('ai'), imgGenRateLimiter, async (req: AuthRequest, res: Response) => {
-  try {
-    const product = await Product.findOne({ _id: req.params.id, hotelId: req.hotelId, isDeleted: false });
-    if (!product) return res.status(404).json({ message: 'Product not found' });
-
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return res.status(503).json({ message: 'AI image generation is not configured (missing GEMINI_API_KEY)' });
-    }
-
-    const { prompt: customPrompt, style = 'menu' } = req.body as { prompt?: string; style?: string };
-
-    const STYLES: Record<string, string> = {
-      menu:   'professional restaurant menu photograph, clean studio lighting, white background, food styling, appetizing',
-      rustic: 'rustic restaurant style, wooden table, warm ambient lighting, home-cooked look, natural colors',
-      fine:   'fine dining presentation, elegant plating, dark moody background, luxurious, Michelin-star quality',
-    };
-    const styleDesc = STYLES[style] || STYLES.menu;
-    const productName  = (product as any).name as string;
-    const productDesc  = (product as any).description as string;
-
-    const prompt = customPrompt?.trim() ||
-      `${styleDesc}. Dish: ${productName}. ${productDesc ? productDesc + '. ' : ''}High resolution, realistic, no text overlay.`;
-
-    // gemini-2.0-flash-preview-image-generation was retired; gemini-2.0-flash-exp
-    // is the current model that supports responseModalities image output.
-    const modelId = process.env.GEMINI_IMAGE_MODEL || 'gemini-2.0-flash-exp';
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: modelId });
-
-    const result = await model.generateContent({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { responseModalities: ['image', 'text'] } as Record<string, unknown>,
-    });
-
-    const parts = (result.response.candidates?.[0]?.content?.parts ?? []) as Array<{ inlineData?: { data: string; mimeType: string } }>;
-    const imagePart = parts.find(p => p.inlineData?.data);
-
-    if (!imagePart?.inlineData) {
-      return res.status(503).json({
-        message: 'AI did not return an image. Ensure GEMINI_API_KEY has access to the image generation model.',
-      });
-    }
-
-    // Return the image as a base64 data URL — Cloudinary upload happens only when
-    // the user explicitly confirms ("Use This Image" + "Update"), preventing orphaned uploads.
-    const mimeType = imagePart.inlineData.mimeType || 'image/jpeg';
-    const imageData = `data:${mimeType};base64,${imagePart.inlineData.data}`;
-
-    logAudit(req, 'product.image.aiGenerated', 'product', req.params.id, { productName });
-    res.json({ imageData, prompt });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('NOT_FOUND') || msg.includes('not found') || msg.includes('not supported')) {
-      return res.status(503).json({
-        message: `Image generation model not available. ${msg}`,
-      });
-    }
-    sendError(res, 500, 'Image generation failed', err);
   }
 });
 

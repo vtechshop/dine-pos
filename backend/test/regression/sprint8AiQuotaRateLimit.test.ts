@@ -271,29 +271,24 @@ describe('A-09 — route catch blocks return 429 for AI_QUOTA_EXCEEDED', () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
-// A-11 — productRoutes image-gen uses makeRateLimiter (not in-memory bucket)
+// A-11 — AI product-image generation was removed (Dec 2026, owner decision): the server no
+// longer has the route, its rate limiter or the Gemini image client.
 // ──────────────────────────────────────────────────────────────────────────────
 
-describe('A-11 — productRoutes image-gen rate limiter is Redis-backed', () => {
-  it('productRoutes.ts does not contain _imgGenBucket', async () => {
+describe('A-11 — productRoutes has no AI image generation', () => {
+  it('productRoutes.ts has no in-memory image-gen bucket', async () => {
     const fs = await import('fs/promises');
     const src = await fs.readFile('src/routes/productRoutes.ts', 'utf8');
     expect(src).not.toContain('_imgGenBucket');
     expect(src).not.toContain('checkImgGenRate');
   });
 
-  it('productRoutes.ts imports makeRateLimiter', async () => {
+  it('productRoutes.ts has no generate-image route or Gemini image client', async () => {
     const fs = await import('fs/promises');
     const src = await fs.readFile('src/routes/productRoutes.ts', 'utf8');
-    expect(src).toContain('makeRateLimiter');
-    expect(src).toContain('imgGenRateLimiter');
-  });
-
-  it('makeRateLimiter uses hotelId as key prefix', async () => {
-    const fs = await import('fs/promises');
-    const src = await fs.readFile('src/routes/productRoutes.ts', 'utf8');
-    expect(src).toContain('img:');
-    expect(src).toContain('req.hotelId');
+    expect(src).not.toContain('generate-image');
+    expect(src).not.toContain('GoogleGenerativeAI');
+    expect(src).not.toContain('imgGenRateLimiter');
   });
 });
 
