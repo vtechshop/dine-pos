@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Plus, Trash2, Loader2, ImageIcon, Wand2, ChevronDown, RefreshCw, CheckCircle2, AlertTriangle, FlaskConical } from 'lucide-react';
+import { X, Plus, Trash2, Loader2, ImageIcon, CheckCircle2, FlaskConical } from 'lucide-react';
 import type { Product, Category, ModifierGroup } from '../../types';
 import type { ProductInput, RecipeItemInput } from '../../api/products';
-import { createProduct, updateProduct, updateProductRecipe, generateProductImage } from '../../api/products';
+import { createProduct, updateProduct, updateProductRecipe } from '../../api/products';
 import { apiFetch } from '../../api/client';
 import {
   fetchModifierGroups,
@@ -50,12 +50,6 @@ const BLANK: ProductInput = {
   kitchenStation: null,
 };
 
-const AI_STYLES = [
-  { key: 'menu',   label: 'Menu Photo' },
-  { key: 'rustic', label: 'Rustic'     },
-  { key: 'fine',   label: 'Fine Dining' },
-];
-
 type VariantDraft = { _id?: string; name: string; price: number };
 type RecipeDraft  = { ingredient: Ingredient; quantity: number };
 
@@ -74,15 +68,6 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
   const [imgUploading,   setImgUploading]   = useState(false);
   const [imgError,       setImgError]       = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-
-  // ── AI Image Generation panel ─────────────────────────────────────────────────
-  const [showAiPanel,   setShowAiPanel]   = useState(false);
-  const [aiPrompt,      setAiPrompt]      = useState('');
-  const [aiStyle,       setAiStyle]       = useState('menu');
-  const [aiGenerating,  setAiGenerating]  = useState(false);
-  // Stores base64 data URL for preview — not uploaded until user confirms
-  const [aiPreviewData, setAiPreviewData] = useState<string | null>(null);
-  const [aiError,       setAiError]       = useState<string | null>(null);
 
   // ── Kitchen Station ───────────────────────────────────────────────────────────
   const [stations,        setStations]        = useState<KitchenStation[]>([]);
@@ -194,9 +179,6 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
       setAllIngredients([]);
     }
     setImgError(null);
-    setAiError(null);
-    setAiPreviewData(null);
-    setShowAiPanel(false);
     setMgError(null);
     setRecipeError(null);
     setRecipeSaved(false);
@@ -214,54 +196,11 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
       const { url } = await apiFetch<{ url: string }>('/uploads/image', { method: 'POST', body: fd });
       setImageUrl(url);
       setImageSourceType('gallery');
-      setAiPreviewData(null);
     } catch (err) {
       setImgError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       setImgUploading(false);
       if (fileRef.current) fileRef.current.value = '';
-    }
-  }
-
-  async function handleGenerateImage() {
-    if (!product) return;
-    setAiError(null);
-    setAiGenerating(true);
-    setAiPreviewData(null);
-    try {
-      const { imageData } = await generateProductImage(product._id, {
-        prompt: aiPrompt.trim() || undefined,
-        style: aiStyle,
-      });
-      setAiPreviewData(imageData);
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Generation failed');
-    } finally {
-      setAiGenerating(false);
-    }
-  }
-
-  // Upload the base64 preview to Cloudinary only when user explicitly confirms.
-  // This prevents orphaned uploads from abandoned generations.
-  async function handleUseAiImage() {
-    if (!aiPreviewData) return;
-    setImgUploading(true);
-    setImgError(null);
-    try {
-      // Convert base64 data URL → Blob → FormData and reuse the existing upload endpoint
-      const res = await fetch(aiPreviewData);
-      const blob = await res.blob();
-      const fd = new FormData();
-      fd.append('image', blob, 'ai-generated.jpg');
-      const { url } = await apiFetch<{ url: string }>('/uploads/image', { method: 'POST', body: fd });
-      setImageUrl(url);
-      setImageSourceType('ai');
-      setAiPreviewData(null);
-      setShowAiPanel(false);
-    } catch (err) {
-      setImgError(err instanceof Error ? err.message : 'Failed to save AI image');
-    } finally {
-      setImgUploading(false);
     }
   }
 
@@ -423,7 +362,7 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => { setImageUrl(''); setAiPreviewData(null); }}
+                    onClick={() => setImageUrl('')}
                     className="rounded-full bg-black/50 p-1 text-white hover:bg-black/70"
                   >
                     <X size={12} />
@@ -445,102 +384,6 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
             )}
 
             {imgError && <p className="mt-1 text-xs text-red-500">{imgError}</p>}
-
-            {/* AI Image Generation — only for existing products */}
-            {product && (
-              <div className="mt-2">
-                <button
-                  type="button"
-                  onClick={() => { setShowAiPanel(p => !p); setAiError(null); setAiPreviewData(null); }}
-                  className="flex items-center gap-1.5 rounded-md border border-brand/30 bg-brand/5 px-2.5 py-1.5 text-xs font-semibold text-brand hover:bg-brand/10"
-                >
-                  <Wand2 size={12} />
-                  Generate with AI
-                  <ChevronDown size={10} className={`transition-transform ${showAiPanel ? 'rotate-180' : ''}`} />
-                </button>
-
-                {showAiPanel && (
-                  <div className="mt-2 space-y-2 rounded-xl border border-brand/20 bg-brand/5 p-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-ink/40">AI Image Generation</p>
-
-                    {/* Style selector */}
-                    <div className="flex gap-1.5">
-                      {AI_STYLES.map(s => (
-                        <button
-                          key={s.key}
-                          type="button"
-                          onClick={() => setAiStyle(s.key)}
-                          className={`flex-1 rounded-md border px-2 py-1.5 text-[11px] font-semibold transition-colors ${
-                            aiStyle === s.key
-                              ? 'border-brand bg-brand text-white'
-                              : 'border-border bg-canvas text-ink/50 hover:bg-mist'
-                          }`}
-                        >
-                          {s.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Custom prompt */}
-                    <textarea
-                      className={`${field} h-16 resize-none text-xs`}
-                      placeholder={`Describe the image, or leave blank to auto-generate for "${product.name}"`}
-                      value={aiPrompt}
-                      onChange={e => setAiPrompt(e.target.value)}
-                    />
-
-                    {aiError && (
-                      <div className="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2">
-                        <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-500" />
-                        <p className="text-xs text-red-600">{aiError}</p>
-                      </div>
-                    )}
-
-                    {/* Generated preview */}
-                    {aiPreviewData && (
-                      <div className="space-y-2">
-                        <img src={aiPreviewData} alt="AI generated" className="w-full rounded-lg object-cover" style={{ maxHeight: 180 }} />
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void handleUseAiImage()}
-                            disabled={imgUploading}
-                            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand py-2 text-xs font-semibold text-white hover:bg-brand/90 disabled:opacity-50"
-                          >
-                            {imgUploading
-                              ? <><Loader2 size={13} className="animate-spin" /> Saving…</>
-                              : <><CheckCircle2 size={13} /> Use This Image</>
-                            }
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleGenerateImage()}
-                            disabled={aiGenerating || imgUploading}
-                            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-xs font-semibold text-ink/60 hover:bg-mist disabled:opacity-40"
-                          >
-                            <RefreshCw size={13} /> Regenerate
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {!aiPreviewData && (
-                      <button
-                        type="button"
-                        onClick={() => void handleGenerateImage()}
-                        disabled={aiGenerating}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-ink py-2 text-xs font-semibold text-white hover:bg-ink/90 disabled:opacity-50"
-                      >
-                        {aiGenerating
-                          ? <><Loader2 size={13} className="animate-spin" /> Generating…</>
-                          : <><Wand2 size={13} /> Generate Image</>
-                        }
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
 
             <input
               ref={fileRef}
