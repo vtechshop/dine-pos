@@ -17,7 +17,7 @@ export interface IGuest extends Document {
   customerId: mongoose.Types.ObjectId | null;   // ref: CustomerProfile; null = anonymous
   guestNumber: number;              // 1-based; assigned atomically via $inc on session.guestCount
   displayLabel: string;             // "Guest A", "Guest B"… or custom name (max 26 = Guest Z, then "Guest 27")
-  qrSessionToken: string | null;    // opaque 32-byte hex; stored in browser localStorage
+  qrSessionToken?: string | null;   // opaque 32-byte hex; stored in browser localStorage
                                     // rotated on every state change; null for staff-created guests
   qrTokenExpiresAt: Date | null;    // null once first order placed; lazy expiry check on every QR request
   status: GuestStatus;
@@ -49,7 +49,8 @@ const GuestSchema: Schema = new Schema(
     customerId:       { type: Schema.Types.ObjectId, ref: 'CustomerProfile', default: null },
     guestNumber:      { type: Number, required: true, min: 1 },
     displayLabel:     { type: String, required: true, maxlength: 50 },
-    qrSessionToken:   { type: String, default: null },
+    // No default: a guest without a QR token must not have the field at all (see the index note below).
+    qrSessionToken:   { type: String },
     qrTokenExpiresAt: { type: Date, default: null },
     status:           { type: String, enum: ['active', 'billed', 'left', 'cancelled'], default: 'active' },
     totalAmount:      { type: Number, default: 0, min: 0 },
@@ -100,5 +101,10 @@ GuestSchema.index(
   { qrSessionToken: 1 },
   { unique: true, partialFilterExpression: { qrSessionToken: { $type: 'string' } }, name: 'qrSessionToken_unique_string' },
 );
+// P4-TBL-01 (also on main): guests without a token no longer store the field at all — it is
+// omitted on create and removed with UNSET_QR_TOKEN — so this works on either index.
+
+/** `$unset` fragment that clears a guest's QR token without storing null (see the index note). */
+export const UNSET_QR_TOKEN = { qrSessionToken: 1 } as const;
 
 export default mongoose.model<IGuest>('Guest', GuestSchema);
