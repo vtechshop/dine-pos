@@ -82,7 +82,8 @@ export async function findOrCreateOpenSession(
 
 /**
  * Find or create the "table default" guest for staff-placed orders.
- * Identified by qrSessionToken === null (QR guests always carry a token until billed).
+ * Identified by having no qrSessionToken (QR guests always carry a token until billed).
+ * The `qrSessionToken: null` filter below matches a missing field as well as a legacy null.
  * The session document is passed directly to avoid a redundant lookup for tableId/tableNumber.
  */
 export async function findOrCreateDefaultGuest(session: any, hotelId: string): Promise<any> {
@@ -109,6 +110,7 @@ export async function findOrCreateDefaultGuest(session: any, hotelId: string): P
     displayLabel: guestLabel(guestNumber),
     status:      'active',
     totalAmount: 0,
-    // qrSessionToken omitted — null by default; marks this as a staff-created guest
+    // qrSessionToken omitted — the field stays absent (never null: the unique sparse index
+    // allows only one null in the whole collection — P4-TBL-01); marks a staff-created guest
   });
 }

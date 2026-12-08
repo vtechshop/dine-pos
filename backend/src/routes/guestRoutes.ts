@@ -11,7 +11,7 @@ import { logger } from '../utils/logger';
 import { logAudit } from '../utils/audit';
 import { io } from '../server';
 import TableSession from '../models/TableSession';
-import Guest from '../models/Guest';
+import Guest, { UNSET_QR_TOKEN } from '../models/Guest';
 import Order from '../models/Order';
 import GiftVoucher from '../models/GiftVoucher';
 import CustomerProfile from '../models/CustomerProfile';
@@ -243,7 +243,7 @@ router.patch('/:guestId', requireWaiterOrCashierOrAdmin, async (req: AuthRequest
         status: 'billed',
         paymentMethod,
         billedAt: new Date(),
-        qrSessionToken: null,
+        // qrSessionToken is removed with $unset below (never stored as null — P4-TBL-01)
         qrTokenExpiresAt: null,
       };
 
@@ -333,7 +333,7 @@ router.patch('/:guestId', requireWaiterOrCashierOrAdmin, async (req: AuthRequest
       // The loser gets null and returns 409 before touching loyalty points.
       const updated = await Guest.findOneAndUpdate(
         { _id: guest._id, status: 'active' },
-        { $set: updateFields },
+        { $set: updateFields, $unset: UNSET_QR_TOKEN },
         { new: true, runValidators: true },
       );
       if (!updated) {
@@ -587,9 +587,9 @@ router.patch('/:guestId', requireWaiterOrCashierOrAdmin, async (req: AuthRequest
         {
           $set: {
             status: 'left',
-            qrSessionToken: null,
             qrTokenExpiresAt: null,
           },
+          $unset: UNSET_QR_TOKEN,
         },
         { new: true },
       );
@@ -716,9 +716,9 @@ router.post('/merge', requireCashierOrAdmin, async (req: AuthRequest, res: Respo
         {
           $set: {
             status: 'cancelled',
-            qrSessionToken: null,
             qrTokenExpiresAt: null,
           },
+          $unset: UNSET_QR_TOKEN,
         }
       ),
     ]);
@@ -967,10 +967,10 @@ router.patch('/:guestId/transfer', requireCashierOrAdmin, async (req: AuthReques
           tableNumber: targetSession.tableNumber,
           guestNumber: newGuestNumber,
           displayLabel: newLabel,
-          // Rotate token on transfer for security
-          qrSessionToken: null,
+          // Rotate token on transfer for security (token removed via $unset below)
           qrTokenExpiresAt: null,
         },
+        $unset: UNSET_QR_TOKEN,
       },
       { new: true }
     );
@@ -1192,7 +1192,6 @@ router.patch('/:guestId/reopen', requireAdmin, async (req: AuthRequest, res: Res
           'splitDetails.cash': 0,
           'splitDetails.upi': 0,
           'splitDetails.card': 0,
-          qrSessionToken: null,
           qrTokenExpiresAt: null,
           loyaltyPointsRedeemed: 0,
           loyaltyDiscountAmount: 0,
@@ -1204,6 +1203,7 @@ router.patch('/:guestId/reopen', requireAdmin, async (req: AuthRequest, res: Res
           loyaltyEarnedAt: null,
           lifetimeSpendAt: null,
         },
+        $unset: UNSET_QR_TOKEN,
       },
       { new: true }
     );

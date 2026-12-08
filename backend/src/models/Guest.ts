@@ -17,7 +17,7 @@ export interface IGuest extends Document {
   customerId: mongoose.Types.ObjectId | null;   // ref: CustomerProfile; null = anonymous
   guestNumber: number;              // 1-based; assigned atomically via $inc on session.guestCount
   displayLabel: string;             // "Guest A", "Guest B"… or custom name (max 26 = Guest Z, then "Guest 27")
-  qrSessionToken: string | null;    // opaque 32-byte hex; stored in browser localStorage
+  qrSessionToken?: string | null;   // opaque 32-byte hex; stored in browser localStorage
                                     // rotated on every state change; null for staff-created guests
   qrTokenExpiresAt: Date | null;    // null once first order placed; lazy expiry check on every QR request
   status: GuestStatus;
@@ -47,7 +47,8 @@ const GuestSchema: Schema = new Schema(
     customerId:       { type: Schema.Types.ObjectId, ref: 'CustomerProfile', default: null },
     guestNumber:      { type: Number, required: true, min: 1 },
     displayLabel:     { type: String, required: true, maxlength: 50 },
-    qrSessionToken:   { type: String, default: null },
+    // No default: a guest without a QR token must not have the field at all (see the index note below).
+    qrSessionToken:   { type: String },
     qrTokenExpiresAt: { type: Date, default: null },
     status:           { type: String, enum: ['active', 'billed', 'left', 'cancelled'], default: 'active' },
     totalAmount:      { type: Number, default: 0, min: 0 },
@@ -83,6 +84,15 @@ GuestSchema.index({ hotelId: 1, sessionId: 1 });
 // Customer visit history across sessions
 GuestSchema.index({ hotelId: 1, customerId: 1, createdAt: -1 }, { sparse: true });
 // QR token lookup — hot path on EVERY QR order request; must be O(log n)
+// P4-TBL-01: a sparse index skips documents WITHOUT the field but still indexes an explicit null,
+// so storing `qrSessionToken: null` on more than one guest (in any hotel) failed with E11000 —
+// adding guests, billing, marking left, merging and transferring broke after the first one.
+// Guests without a token therefore never carry the field: it is omitted on create and removed with
+// UNSET_QR_TOKEN when a token is cleared. Queries for staff guests use `{ qrSessionToken: null }`,
+// which matches a missing field as well. (The index itself is unchanged.)
 GuestSchema.index({ qrSessionToken: 1 }, { unique: true, sparse: true });
+
+/** `$unset` fragment that clears a guest's QR token without storing null (see the index note). */
+export const UNSET_QR_TOKEN = { qrSessionToken: 1 } as const;
 
 export default mongoose.model<IGuest>('Guest', GuestSchema);

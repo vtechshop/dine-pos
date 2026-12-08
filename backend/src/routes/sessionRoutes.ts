@@ -13,7 +13,7 @@ import { logger } from '../utils/logger';
 import { logAudit } from '../utils/audit';
 import { io } from '../server';
 import TableSession from '../models/TableSession';
-import Guest from '../models/Guest';
+import Guest, { UNSET_QR_TOKEN } from '../models/Guest';
 import Table from '../models/Table';
 import Order from '../models/Order';
 import GiftVoucher from '../models/GiftVoucher';
@@ -452,7 +452,6 @@ router.patch('/:sessionId/close', requireCashierOrAdmin, async (req: AuthRequest
             status: 'billed',
             paymentMethod,
             billedAt: now,
-            qrSessionToken: null,
             qrTokenExpiresAt: null,
             ...(paymentMethod === 'split' && splitDetails
               ? {
@@ -462,6 +461,7 @@ router.patch('/:sessionId/close', requireCashierOrAdmin, async (req: AuthRequest
                 }
               : {}),
           },
+          $unset: UNSET_QR_TOKEN,   // never store null (P4-TBL-01)
         }
       );
 
