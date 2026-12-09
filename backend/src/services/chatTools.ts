@@ -4,7 +4,7 @@
 // All results are limited in size to prevent token runaway.
 
 import mongoose from 'mongoose';
-import { todayBusinessDate, yesterdayBusinessDate, startOfBusinessDay, endOfBusinessDay } from '../utils/businessDate';
+import { todayBusinessDate, yesterdayBusinessDate, startOfBusinessDay, endOfBusinessDay, utcHourRangeLabel } from '../utils/businessDate';
 import Order from '../models/Order';
 import HourlyMetrics from '../models/HourlyMetrics';
 import DailySnapshot from '../models/DailySnapshot';
@@ -336,7 +336,7 @@ export async function toolGetOrders(
     cancellationRate: totalOrders > 0
       ? +((totalCancelled / (totalOrders + totalCancelled)) * 100).toFixed(1)
       : 0,
-    peakHour,
+    peakHour:         utcHourRangeLabel(peakHour),   // hotel time (IST); stored buckets are UTC hours
     dailyBreakdown: snaps.map((s) => ({
       date:            s.date,
       orders:          s.totalOrders,

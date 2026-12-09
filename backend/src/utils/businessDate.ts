@@ -160,4 +160,21 @@ export function utcHourToLocalDisplay(utcHour: number, timezone: string = DEFAUL
   return `${display}:00 ${ampm}`;
 }
 
+/**
+ * Exact local clock time at which a stored UTC hour bucket starts, e.g. UTC 10 → "3:30 PM" in IST.
+ * (HourlyMetrics / DailySnapshot hours are UTC hours; IST is UTC+5:30, so a bucket starts at :30.)
+ */
+export function utcHourToLocalTime(utcHour: number, timezone: string = DEFAULT_TZ): string {
+  const mins = ((((utcHour * 60 + tzOffsetMinutes(timezone)) % 1440) + 1440) % 1440);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
+/** A stored UTC hour bucket as a local time range, e.g. UTC 10 → "3:30 PM–4:30 PM IST". */
+export function utcHourRangeLabel(utcHour: number, timezone: string = DEFAULT_TZ): string {
+  const tzName = timezone === 'Asia/Kolkata' ? 'IST' : timezone;
+  return `${utcHourToLocalTime(utcHour, timezone)}–${utcHourToLocalTime(utcHour + 1, timezone)} ${tzName}`;
+}
+
 export { DEFAULT_TZ };

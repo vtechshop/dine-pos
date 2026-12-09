@@ -3,7 +3,7 @@
 // Gemini receives ONLY pre-computed summary numbers — never raw series.
 
 import mongoose from 'mongoose';
-import { todayBusinessDate } from '../utils/businessDate';
+import { todayBusinessDate, utcHourRangeLabel } from '../utils/businessDate';
 import DailySnapshot from '../models/DailySnapshot';
 import { autoForecast, wma, addDays, ForecastResult } from '../utils/statisticalForecast';
 import { generateNarrative } from '../utils/geminiNarrative';
@@ -211,7 +211,7 @@ function buildForecastNarrativePrompt(fc: Omit<SalesForecast, 'narrative' | 'nar
   const aov       = fc.avgForecastAOV.toFixed(0);
   const conf      = Math.round(fc.revenueForecastMeta.confidence * 100);
   const method    = fc.revenueForecastMeta.method.replace('_', ' ');
-  const peakHours = fc.topPeakHours.map((h) => `${h}:00`).join(', ');
+  const peakHours = fc.topPeakHours.map((h) => utcHourRangeLabel(h)).join(', ');
   const topItems  = fc.itemDemand
     .slice(0, 5)
     .map((i) => `${i.productName} (~${i.forecastQty} units, ${i.trend})`)

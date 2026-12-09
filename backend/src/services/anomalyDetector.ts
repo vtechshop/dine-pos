@@ -4,7 +4,7 @@
 // Reuses DailySnapshot baselines; never duplicates snapshot/forecast computations.
 
 import mongoose from 'mongoose';
-import { todayRange, todayBusinessDate } from '../utils/businessDate';
+import { todayRange, todayBusinessDate, utcHourToLocalTime } from '../utils/businessDate';
 import DailySnapshot from '../models/DailySnapshot';
 import Order from '../models/Order';
 // Revenue = the shared sale value (bill + voucher / wallet part − refund), like the reports.
@@ -443,7 +443,7 @@ export async function buildAnomalyReport(hotelId: string): Promise<AnomalyReport
         label:     'Cancellation Time Clustering',
         severity:  severityFromConfidence(confidence),
         confidence: +confidence.toFixed(2),
-        evidence:  `${maxWindow} of ${totalCancelled} cancellations (${(clusterRatio * 100).toFixed(1)}%) today occurred within a 2-hour window starting at ${maxWindowStart}:00 UTC.`,
+        evidence:  `${maxWindow} of ${totalCancelled} cancellations (${(clusterRatio * 100).toFixed(1)}%) today occurred within a 2-hour window starting at ${utcHourToLocalTime(maxWindowStart)} IST.`,
         metric: {
           clusteredCancellations: maxWindow,
           totalCancellations:     totalCancelled,
