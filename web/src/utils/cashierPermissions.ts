@@ -68,3 +68,10 @@ export function setPermissions(cashierId: string, perms: CashierPermissions): vo
   const entry: PermissionsCacheEntry = { perms, savedAt: Date.now() };
   localStorage.setItem(permKey(cashierId), JSON.stringify(entry));
 }
+
+/** A hotel admin using the billing screen has every cashier permission (the server treats
+ *  admin as unrestricted, e.g. for discounts). Any other role keeps its cashier permissions. */
+export function permissionsForRole(role: string | null | undefined, cashierPerms: CashierPermissions): CashierPermissions {
+  if (role !== 'admin') return cashierPerms;
+  return Object.fromEntries(Object.keys(cashierPerms).map(k => [k, true])) as unknown as CashierPermissions;
+}
