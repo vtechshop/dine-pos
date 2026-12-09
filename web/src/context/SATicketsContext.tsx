@@ -7,7 +7,31 @@ import { fetchTickets, type SupportTicket } from '../api/saTickets';
 // what is new since last seen, and a toast for anything that just arrived.
 
 const SEEN_KEY = 'sa_ticket_seen';
-const POLL_MS  = 30_000;
+// A support ticket means a hotel needs help now: check often, and keep checking (more slowly) while the
+// tab is in the background, so a ticket is announced even when the Super Admin is in another tab.
+const POLL_VISIBLE_MS = 15_000;
+const POLL_HIDDEN_MS  = 60_000;
+
+/** Two short rising tones — distinct from the single new-order beep. Silently skipped if audio is blocked. */
+export function playTicketAlert(): void {
+  try {
+    const AudioCtx = window.AudioContext ?? (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx() as AudioContext;
+    [[660, 0], [990, 0.22]].forEach(([freq, at]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.4, ctx.currentTime + at);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + at + 0.2);
+      osc.start(ctx.currentTime + at);
+      osc.stop(ctx.currentTime + at + 0.2);
+    });
+    setTimeout(() => { ctx.close().catch(() => {}); }, 800);
+  } catch { /* audio not available */ }
+}
 
 /** Waiting on us: never answered, or the hotel wrote last. */
 export function needsReply(t: SupportTicket): boolean {
@@ -58,8 +82,17 @@ export function SATicketsProvider({ children }: { children: ReactNode }) {
         if (arrived.length) {
           const newest = [...arrived].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]!;
           setLatestNew(newest);
+          playTicketAlert();
           if ('Notification' in window && Notification.permission === 'granted') {
-            try { new Notification('Support ticket', { body: `${newest.hotelName}: ${newest.subject}`, icon: '/favicon.ico' }); } catch { /* ignore */ }
+            try {
+              const n = new Notification(newest.replies.length ? 'Hotel replied to a support ticket' : 'New support ticket', {
+                body: `${newest.hotelName}: ${newest.subject}`,
+                icon: '/branding/favicon.ico',
+                tag: 'sa-support-ticket',   // one notification at a time, replaced by the newest
+                requireInteraction: true,   // stays until clicked or closed
+              });
+              n.onclick = () => { window.focus(); window.location.assign(`/super-admin/tickets?id=${newest._id}`); n.close(); };
+            } catch { /* ignore */ }
           }
         }
       }
@@ -70,11 +103,29 @@ export function SATicketsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
-    const id = setInterval(() => { if (document.visibilityState !== 'hidden') void refresh(); }, POLL_MS);
-    return () => clearInterval(id);
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const loop = () => {
+      timer = setTimeout(async () => {
+        await refresh();
+        if (!stopped) loop();
+      }, document.visibilityState === 'hidden' ? POLL_HIDDEN_MS : POLL_VISIBLE_MS);
+    };
+    loop();
+    // Coming back to the tab: check straight away
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { stopped = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [refresh]);
 
   const waiting = useMemo(() => tickets.filter(needsReply), [tickets]);
+
+  // Count in the browser tab title, so a waiting ticket shows from any other tab
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\) Support ticket · /, '');
+    document.title = waiting.length ? `(${waiting.length}) Support ticket · ${base}` : base;
+  }, [waiting.length]);
+
   const unseen  = useMemo(() => waiting.filter(t => !seen.has(activityKey(t))), [waiting, seen]);
 
   const markSeen = useCallback(() => {
