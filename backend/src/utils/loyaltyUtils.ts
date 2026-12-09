@@ -442,7 +442,7 @@ export async function earnOrgPoints(
     ? `${orgCustomerId}:earn:${ctx.orderId}`
     : ctx.guestId
     ? `${orgCustomerId}:earn:guest:${ctx.guestId}`
-    : null;
+    : undefined;   // omitted, never null (see LoyaltyTransaction.idempotencyKey)
 
   // Set expiry date using HQ config's expiryDays (0 = never expires)
   const orgExpiresAt = config.expiryDays > 0
@@ -518,7 +518,7 @@ export async function redeemOrgPoints(
 
   const idempotencyKey = ctx.orderId
     ? `${orgCustomerId}:redeem:${ctx.orderId}`
-    : null;
+    : undefined;   // omitted, never null (see LoyaltyTransaction.idempotencyKey)
 
   try {
     await LoyaltyTransaction.create(
@@ -594,7 +594,6 @@ export async function reverseOrgEarnedPoints(
     hotelId:         branchObjId,
     orgCustomerId,
     branchHotelId:   branchObjId,
-    idempotencyKey:  null,
     sessionId:       ctx.sessionId  ? new mongoose.Types.ObjectId(ctx.sessionId)  : null,
     guestId:         ctx.guestId    ? new mongoose.Types.ObjectId(ctx.guestId)    : null,
     orderId:         ctx.orderId    ? new mongoose.Types.ObjectId(ctx.orderId)    : null,
