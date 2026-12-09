@@ -76,20 +76,13 @@ const isPhone10 = (v: string) => /^\d{10}$/.test(v);
 const phoneCls = (v: string, base: string) =>
   v.length > 0 && !isPhone10(v) ? base.replace('border-border', 'border-red-300') + ' bg-red-50/40' : base;
 
-/** Up to two initials for a dish, used when it has no photo ("Masala Dosa" → "MD"). */
-function dishInitials(name: string): string {
-  const words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean);
-  return (words.length > 1 ? words[0]![0]! + words[1]![0]! : (words[0] ?? '?').slice(0, 2)).toUpperCase();
-}
-
 // ── Product card ──────────────────────────────────────────────────────────────
 
 function ProductCard({
-  product, onAdd, onToggleFav, isFav, sym, showPhoto = true, cartQty = 0, onDec, onToggleStock,
+  product, onAdd, onToggleFav, isFav, sym, cartQty = 0, onDec, onToggleStock,
 }: {
   /** Mark the dish in / out of stock (cashier, kitchen, admin) */
   onToggleStock?: (p: Product) => void;
-  showPhoto?: boolean;
   /** How many of this dish are in the order (all its lines) */
   cartQty?: number;
   /** Take one off; undefined when the dish has several different lines (sizes / add-ons) */
@@ -120,37 +113,29 @@ function ProductCard({
         aria-label={`Add ${product.name}`}
         className={`flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed ${product.isAvailable ? '' : 'opacity-55'}`}
       >
-        {/* Photo — fixed 16:10 frame so cards don't jump while images load.
-            Skipped entirely when the menu has no photos, so cards stay compact. */}
-        {showPhoto ? (
-        <div className="relative aspect-[16/10] w-full bg-paper 2xl:aspect-[2/1]">
-          {showImg ? (
-            <img
-              src={product.image}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onError={() => setImgFailed(true)}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-          ) : (
-            // No photo saved (or it failed to load): the dish's initials on a soft ivory tone
-            <div aria-hidden className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-paper via-ivory to-beige/80">
-              <span className="select-none text-3xl font-semibold tracking-wide text-mocha/60">{dishInitials(product.name)}</span>
-            </div>
-          )}
-        </div>
-        ) : (
-          // keeps room for the stock toggle that sits over this corner
-          <div aria-hidden className="h-[30px]" />
-        )}
+        {/* Compact card: a thin strip for the stock dot and favourite star, then the dish. No banner —
+            most dishes have no photo, and a block of initials on every card was noise. A dish with a
+            photo shows it as a small thumbnail beside its name, so every card stays the same height. */}
+        <div aria-hidden className="h-7" />
 
-        <div className="flex flex-1 flex-col gap-1 p-2.5">
-          <div className="flex items-start gap-1.5">
-            <span title={isVeg ? 'Veg' : 'Non-veg'} className={`mt-0.5 h-3 w-3 shrink-0 rounded-sm border ${isVeg ? 'border-green-600' : 'border-red-600'}`}>
-              <span className={`m-[2px] block h-1.5 w-1.5 rounded-full ${isVeg ? 'bg-green-600' : 'bg-red-600'}`} />
-            </span>
-            <p className="line-clamp-2 text-[13px] font-medium leading-tight text-ink">{product.name}</p>
+        <div className="flex flex-1 flex-col gap-1 px-2.5 pb-2.5">
+          <div className="flex items-start gap-2">
+            {showImg && (
+              <img
+                src={product.image}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                onError={() => setImgFailed(true)}
+                className="h-10 w-10 shrink-0 rounded-md bg-paper object-cover"
+              />
+            )}
+            <div className="flex min-w-0 items-start gap-1.5">
+              <span title={isVeg ? 'Veg' : 'Non-veg'} className={`mt-0.5 h-3 w-3 shrink-0 rounded-sm border ${isVeg ? 'border-green-600' : 'border-red-600'}`}>
+                <span className={`m-[2px] block h-1.5 w-1.5 rounded-full ${isVeg ? 'bg-green-600' : 'bg-red-600'}`} />
+              </span>
+              <p className="line-clamp-2 text-[13px] font-medium leading-tight text-ink">{product.name}</p>
+            </div>
           </div>
           {variantCount > 0 && (
             <p className="text-[11px] text-ink/50">{variantCount} size{variantCount === 1 ? '' : 's'}</p>
@@ -172,18 +157,23 @@ function ProductCard({
           </div>
         </div>
       </button>
-      {/* Stock status — tap to mark out of stock / back in stock */}
+      {/* Stock status — tap to mark out of stock / back in stock. In stock is the normal case, so it
+          is a small green dot (a label on every card was noise); "Out of stock" stays spelled out. */}
       <button
         type="button"
         onClick={() => onToggleStock?.(product)}
         disabled={!onToggleStock}
-        title={product.isAvailable ? 'Tap to mark out of stock' : 'Tap to mark back in stock'}
+        title={product.isAvailable ? 'In stock — tap to mark out of stock' : 'Out of stock — tap to mark back in stock'}
         aria-label={product.isAvailable ? `Mark ${product.name} out of stock` : `Mark ${product.name} back in stock`}
-        className={`absolute left-2 top-2 z-[1] rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 transition hover:ring-2 disabled:cursor-default disabled:hover:ring-1 ${
-          product.isAvailable ? 'bg-white/95 text-green-700 ring-green-200 hover:ring-green-300' : 'bg-white text-red-600 ring-red-200 hover:ring-red-300'
+        className={`absolute left-2 top-2 z-[1] flex items-center rounded-full ring-1 transition hover:ring-2 disabled:cursor-default disabled:hover:ring-1 ${
+          product.isAvailable
+            ? 'h-5 w-5 justify-center bg-white/95 ring-green-200 hover:ring-green-300'
+            : 'bg-white px-2 py-0.5 text-[10px] font-semibold text-red-600 ring-red-200 hover:ring-red-300'
         }`}
       >
-        {product.isAvailable ? 'Available' : 'Out of stock'}
+        {product.isAvailable
+          ? <span aria-hidden className="block h-2 w-2 rounded-full bg-green-600" />
+          : 'Out of stock'}
       </button>
       {/* In the order: − qty + in place of Add */}
       {product.isAvailable && cartQty > 0 && (
@@ -226,6 +216,17 @@ function ProductCard({
   );
 }
 
+/**
+ * Category names as shown on this screen. Names typed in ALL CAPITALS ("CHICKEN SPECIALTIES") read as
+ * shouting in a list and run to two lines; show them in title case ("Chicken Specialties"). Display
+ * only — the saved name is unchanged, and mixed-case names are shown exactly as typed.
+ */
+function catLabel(name: string): string {
+  const letters = name.replace(/[^\p{L}]/gu, '');
+  if (letters.length < 4 || letters !== letters.toUpperCase()) return name;
+  return name.toLowerCase().replace(/(^|[\s/&(-])(\p{L})/gu, (_m, sep: string, ch: string) => sep + ch.toUpperCase());
+}
+
 // ── Category rail button ──────────────────────────────────────────────────────
 
 function CatButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -233,7 +234,7 @@ function CatButton({ active, onClick, children }: { active: boolean; onClick: ()
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-center gap-1.5 rounded-lg px-3 py-2 text-left text-xs font-semibold leading-tight transition ${
+      className={`flex w-full items-center gap-1.5 rounded-lg px-3 py-1.5 text-left text-xs font-semibold leading-tight transition ${
         active ? 'bg-brand text-white shadow-sm' : 'text-umber transition-colors duration-150 hover:bg-mist hover:text-coffee'
       }`}
     >
@@ -259,9 +260,9 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
   const total = unitPrice * item.quantity;
 
   return (
-    <div className="border-b border-border/60 pb-2.5 pt-2.5 last:border-0 last:pb-0">
+    <div className="border-b border-border/60 py-2 last:border-0 last:pb-0">
       <div className="flex items-start gap-2">
-        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-mist">
+        <div className="h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-mist">
           {image && !imgFailed ? (
             <img src={image} alt="" loading="lazy" onError={() => setImgFailed(true)} className="h-full w-full object-contain p-0.5" />
           ) : (
@@ -278,7 +279,18 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
               + {m.modifierOptionName}{m.modifierPrice > 0 ? ` (+${sym}${m.modifierPrice})` : ''}
             </p>
           ))}
-          <p className="text-[10px] text-ink/45">{fmtINR(sym, unitPrice)} each</p>
+          {/* Price and "+ Add note" share a line, so each item takes one row less */}
+          <p className="text-[10px] text-ink/45">
+            {fmtINR(sym, unitPrice)} each
+            {!editNotes && !item.notes && (
+              <>
+                <span aria-hidden> · </span>
+                <button type="button" onClick={() => { setDraft(item.notes); setEditNotes(true); }} className="text-brand hover:underline">
+                  + Add note
+                </button>
+              </>
+            )}
+          </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -331,15 +343,16 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
             Save
           </button>
         </div>
-      ) : (
+      ) : item.notes ? (
         <button
           type="button"
           onClick={() => { setDraft(item.notes); setEditNotes(true); }}
-          className="mt-0.5 text-[10px] text-brand hover:underline"
+          title="Edit note"
+          className="mt-0.5 text-left text-[10px] text-brand hover:underline"
         >
-          {item.notes ? item.notes : '+ Add note'}
+          {item.notes}
         </button>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -563,6 +576,8 @@ export function NewOrderPanel() {
   // ── Coupon state ───────────────────────────────────────────────────────────
   const [couponInput, setCouponInput]       = useState('');
   const [appliedCoupon, setAppliedCoupon]   = useState<CouponValidateResult | null>(null);
+  // Coupon + gift voucher rows fold behind one link until used (most bills have neither)
+  const [showCodes, setShowCodes] = useState(false);
   const [couponLoading, setCouponLoading]   = useState(false);
   const [couponError, setCouponError]       = useState<string | null>(null);
 
@@ -745,7 +760,6 @@ export function NewOrderPanel() {
     }
     return m;
   }, [cart]);
-  const menuHasPhotos = useMemo(() => products.some(p => !!p.image), [products]);
   const productImages = useMemo(() => new Map(products.map(p => [p._id, p.image])), [products]);
 
   const visibleProducts = products.filter(p => {
@@ -1202,7 +1216,7 @@ export function NewOrderPanel() {
         </CatButton>
         {categories.map(cat => (
           <CatButton key={cat._id} active={activeCat === cat._id} onClick={() => { setSearch(''); setActiveCat(activeCat === cat._id ? '' : cat._id); }}>
-            <span className="flex-1">{cat.name}</span>
+            <span className="min-w-0 flex-1 truncate" title={cat.name}>{catLabel(cat.name)}</span>
             <span className="text-[10px] opacity-60">{categoryCounts.get(String(cat._id)) ?? 0}</span>
           </CatButton>
         ))}
@@ -1280,7 +1294,7 @@ export function NewOrderPanel() {
                   activeCat === cat._id ? 'border border-brand bg-brand text-white shadow-sm' : 'border border-border bg-canvas text-umber transition-colors duration-150 hover:bg-mist hover:text-coffee'
                 }`}
               >
-                {cat.name}
+                {catLabel(cat.name)}
               </button>
             ))}
           </div>
@@ -1341,7 +1355,7 @@ export function NewOrderPanel() {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2.5 pb-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2.5 pb-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {visibleProducts.map(p => (
               <ProductCard
                 key={p._id}
@@ -1349,7 +1363,6 @@ export function NewOrderPanel() {
                 onAdd={handleAddProduct}
                 onToggleFav={toggleFav}
                 isFav={favorites.includes(p._id)}
-                showPhoto={menuHasPhotos}
                 onToggleStock={canToggleStock ? handleToggleStock : undefined}
                 cartQty={cartByProduct.get(p._id)?.qty ?? 0}
                 onDec={(() => {
@@ -1673,6 +1686,13 @@ export function NewOrderPanel() {
               )}
             </div>
 
+            {/* Coupon and gift voucher: one link until needed; open by themselves when one is applied or
+                being typed. (The discount row above stays visible.) */}
+            {!(showCodes || appliedCoupon || appliedVoucher || couponInput || voucherInput) ? (
+              <button type="button" onClick={() => setShowCodes(true)} className="text-[11px] font-medium text-brand hover:underline">
+                + Coupon / gift voucher
+              </button>
+            ) : (<>
             {/* Coupon row */}
             {appliedCoupon ? (
               <div className="flex items-center justify-between">
@@ -1755,6 +1775,7 @@ export function NewOrderPanel() {
                 {voucherError && <p className="text-[10px] text-red-500 text-right">{voucherError}</p>}
               </div>
             )}
+            </>)}
           </div>
         )}
 
@@ -1768,7 +1789,7 @@ export function NewOrderPanel() {
 
         {/* Bill footer: payment choice + actions, always visible at the bottom */}
         {cart.length > 0 && (
-          <div className="sticky bottom-0 space-y-2 rounded-t-xl border border-b-0 border-border bg-canvas px-2.5 pb-1 pt-2 shadow-[0_-4px_12px_-6px_rgb(100_30_50/0.12)]">
+          <div className="sticky bottom-0 space-y-2 rounded-t-xl border border-b-0 border-border bg-canvas px-2.5 pb-1 pt-2 shadow-[0_-4px_12px_-6px_rgb(100_30_50/0.12)] [@media(max-height:820px)]:space-y-1.5">
             {/* Bill breakdown + total payable — always in view. Same preview figures as before;
                 the server recalculates authoritatively. */}
             <div className="rounded-xl border border-border bg-paper px-3 py-2">
@@ -1790,9 +1811,16 @@ export function NewOrderPanel() {
                   </div>
                 )}
               </div>
-              <div className="mt-1.5 flex items-baseline justify-between gap-2 border-t border-border pt-1.5">
+              {/* Label, amount, then the cash link — in that order for screen readers; the grid puts the
+                  link under the label so it doesn't need a row of its own below the payment methods */}
+              <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 border-t border-border pt-1.5">
                 <span className="text-sm font-semibold text-umber">Total payable</span>
-                <span className="text-[1.95rem] font-extrabold leading-none tracking-tight text-coffee">{fmtINR(sym, grandTotal)}</span>
+                <span className="row-span-2 self-end text-[1.95rem] font-extrabold leading-none tracking-tight text-coffee [@media(max-height:820px)]:text-[1.6rem]">{fmtINR(sym, grandTotal)}</span>
+                {(orderType !== 'dine-in' || payFirst) && payMethod === 'cash' && !showPayment && (
+                  <button type="button" onClick={() => setShowPayment(true)} className="col-start-1 justify-self-start text-[11px] font-medium text-brand hover:underline">
+                    Cash received / change
+                  </button>
+                )}
               </div>
             </div>
             {/* Payment choice — not for dine-in, which is paid later from Pending Bills */}
@@ -1811,11 +1839,6 @@ export function NewOrderPanel() {
                 </button>
               ))}
             </div>
-            {payMethod === 'cash' && !showPayment && (
-              <button type="button" onClick={() => setShowPayment(true)} className="text-[11px] font-medium text-brand hover:underline">
-                Cash received / change
-              </button>
-            )}
             {showPayment && (
               <div className="rounded-xl border border-border bg-canvas p-3">
                 <PaymentPanel

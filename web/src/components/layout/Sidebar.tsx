@@ -210,18 +210,22 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
               <button
                 key={item.key}
                 onClick={() => { setActiveTab(item.key); navigate('/cashier'); }}
-                className={`group relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${
+                title={item.hint ? `${item.label} (${item.hint})` : undefined}
+                className={`group relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
                   isActive
                     ? 'bg-beige font-semibold text-brand before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-brand'
                     : 'text-umber hover:bg-beige/60 hover:text-coffee'
                 }`}
               >
                 <Icon size={16} className={`shrink-0 transition-colors ${isActive ? 'text-brand' : 'text-clay group-hover:text-coffee'}`} />
-                <span className="flex-1 text-left">{item.label}</span>
+                {/* One line per item: names like "Kitchen Queue" used to wrap beside the shortcut */}
+                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">{item.label}</span>
+                {/* Shortcut as a small key cap on hover / keyboard focus (also in the tooltip). It floats
+                    over the end of the row, so showing it never pushes the name around. */}
                 {item.hint && (
-                  <span className={`text-[9px] font-mono font-semibold ${isActive ? 'text-brand/70' : 'text-clay/70'}`}>
+                  <kbd aria-hidden="true" className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-canvas px-1 py-px font-mono text-[9px] font-semibold opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${isActive ? 'text-brand/80' : 'text-clay'}`}>
                     {item.hint}
-                  </span>
+                  </kbd>
                 )}
               </button>
             );

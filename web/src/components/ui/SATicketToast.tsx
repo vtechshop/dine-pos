@@ -4,16 +4,14 @@ import { LifeBuoy, X } from 'lucide-react';
 import { useSATickets } from '../../context/SATicketsContext';
 import type { SupportTicket } from '../../api/saTickets';
 
-const DISMISS_MS = 8000;
-
-/** Bottom-right pop-up when a hotel opens a ticket or replies to one. */
+/** Bottom-right pop-up when a hotel opens a ticket or replies to one. Stays until opened or dismissed:
+ *  a ticket means a hotel is waiting for help. */
 export function SATicketToast() {
   const { latestNew } = useSATickets();
   const navigate = useNavigate();
   const [shown, setShown]     = useState<SupportTicket | null>(null);
   const [visible, setVisible] = useState(false);
   const lastKey = useRef('');
-  const timer   = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!latestNew) return;
@@ -22,11 +20,7 @@ export function SATicketToast() {
     lastKey.current = key;
     setShown(latestNew);
     setVisible(true);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setVisible(false), DISMISS_MS);
   }, [latestNew]);
-
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
   if (!visible || !shown) return null;
   const isReply = shown.replies.length > 0;

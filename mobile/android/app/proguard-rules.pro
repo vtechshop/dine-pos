@@ -12,3 +12,20 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+
+# Razorpay checkout (rules from Razorpay's Android docs; the library ships none)
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes JavascriptInterface
+-keepattributes *Annotation*
+-dontwarn com.razorpay.**
+-keep class com.razorpay.** { *; }
+-optimizations !method/inlining/*
+-keepclasseswithmembers class * {
+    public void onPayment*(...);
+}
+
+# Bluetooth ESC/POS printer (react-native-bluetooth-escpos-printer ships no rules)
+-keep class cn.jystudio.bluetooth.** { *; }
+-dontwarn cn.jystudio.bluetooth.**

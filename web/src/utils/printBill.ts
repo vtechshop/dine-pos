@@ -69,10 +69,12 @@ export function billHtml(bill: PrintableBill, h: BillHeader): string {
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>Bill ${esc(bill.orderNumber)}</title>
 <style>
-  @page { size: 80mm auto; margin: 4mm; }
+  /* No fixed paper size: the bill takes the selected printer's own roll width, so it fits 58 mm (2")
+     printers as well as 80 mm (3") ones. It never grows wider than an 80 mm roll on bigger paper. */
+  @page { margin: 2mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; width: 72mm; font: 12px/1.35 'Courier New', monospace; color: #000; }
-  .c { text-align: center; } .r { text-align: right; } .b { font-weight: bold; }
+  body { margin: 0; width: 100%; max-width: 72mm; font: 12px/1.35 'Courier New', monospace; color: #000; }
+  .c { text-align: center; } .r { text-align: right; white-space: nowrap; padding-left: 4px; } .b { font-weight: bold; }
   h1 { font-size: 15px; margin: 0 0 2px; text-align: center; }
   .muted { font-size: 11px; }
   hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
@@ -81,6 +83,10 @@ export function billHtml(bill: PrintableBill, h: BillHeader): string {
   tr.sub td { font-size: 11px; }
   .total td { font-size: 14px; font-weight: bold; padding-top: 3px; }
   .tag { display: inline-block; border: 1px solid #000; padding: 1px 6px; margin-top: 4px; font-weight: bold; }
+  /* 58 mm rolls print about 48 mm wide: slightly smaller text so names and amounts fit */
+  @media print and (max-width: 56mm) {
+    body { font-size: 11px; } h1 { font-size: 13px; } tr.sub td, .muted { font-size: 10px; } .total td { font-size: 12px; }
+  }
 </style></head><body>
   <h1>${esc(h.hotelName || 'Bill')}</h1>
   ${h.address ? `<div class="c muted">${esc(h.address)}</div>` : ''}

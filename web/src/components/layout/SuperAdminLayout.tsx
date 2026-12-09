@@ -13,6 +13,7 @@ import { LeadNotificationProvider, useLeadNotifications } from '../../context/Le
 import { LeadToast } from '../ui/LeadToast';
 import { SATicketsProvider, useSATickets } from '../../context/SATicketsContext';
 import { SATicketToast } from '../ui/SATicketToast';
+import { SATicketAlertBar } from '../ui/SATicketAlertBar';
 import { RefreshPageButton } from '../ui/RefreshPageButton';
 
 /**
@@ -33,7 +34,7 @@ function TicketBadge() {
   const { waiting } = useSATickets();
   if (waiting.length === 0) return null;
   return (
-    <span className="ml-auto rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-600">{waiting.length}</span>
+    <span className="ml-auto animate-pulse rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white" title={`${waiting.length} waiting for a reply`}>{waiting.length}</span>
   );
 }
 
@@ -105,6 +106,15 @@ export function SuperAdminLayout() {
               <LayoutDashboard size={16} strokeWidth={1.75} />
               Dashboard
             </NavLink>
+            {/* Support first after Dashboard: a ticket means a hotel needs help now */}
+            <NavLink
+              to="/super-admin/tickets"
+              className={({ isActive }) => navItemClass(isActive)}
+            >
+              <LifeBuoy size={16} strokeWidth={1.75} />
+              Support Tickets
+              <TicketBadge />
+            </NavLink>
             <NavLink
               to="/super-admin/hotels"
               className={({ isActive }) => navItemClass(isActive)}
@@ -155,14 +165,6 @@ export function SuperAdminLayout() {
             >
               <CreditCard size={16} strokeWidth={1.75} />
               Subscriptions
-            </NavLink>
-            <NavLink
-              to="/super-admin/tickets"
-              className={({ isActive }) => navItemClass(isActive)}
-            >
-              <LifeBuoy size={16} strokeWidth={1.75} />
-              Support Tickets
-              <TicketBadge />
             </NavLink>
 
             {/* Notification bell — dropdown preview + badge */}
@@ -235,7 +237,7 @@ export function SuperAdminLayout() {
         </aside>
 
         {/* Main */}
-        <main className="min-w-0 flex-1 overflow-y-auto">
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* Phone top bar: opens the drawer */}
           <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-canvas px-4 py-2.5 md:hidden">
             <button
@@ -248,7 +250,11 @@ export function SuperAdminLayout() {
             <ShieldCheck className="h-4 w-4 text-ink" strokeWidth={1.5} />
             <span className="text-sm font-bold text-ink">Super Admin</span>
           </div>
-          <Fragment key={refreshKey}><Outlet /></Fragment>
+          {/* Waiting support tickets: always in view, above any page */}
+          <SATicketAlertBar />
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <Fragment key={refreshKey}><Outlet /></Fragment>
+          </div>
         </main>
       </div>
 
