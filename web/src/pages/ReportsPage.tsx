@@ -175,20 +175,33 @@ function fmtCur(value: number, sym: string): string {
   return formatMoney(sym, value);
 }
 
+/** Soft colour by what the figure means (look only; the figure itself is unchanged). */
+function kpiTone(label: string): string {
+  const l = label.toLowerCase();
+  if (/cancel|discount|refund|waste|loss|expense|cogs|return/.test(l))   return 'bg-rose-50 border-rose-100 text-rose-700';
+  if (/outstanding|pending|due|expired/.test(l))                            return 'bg-amber-50 border-amber-100 text-amber-700';
+  if (/tax|gst|cgst|sgst/.test(l))                                         return 'bg-violet-50 border-violet-100 text-violet-700';
+  if (/cash|upi|card|payment|redeemed|restored|profit|margin/.test(l))     return 'bg-emerald-50 border-emerald-100 text-emerald-700';
+  if (/sales|revenue|issued|order|uses/.test(l))                          return 'bg-brand/5 border-brand/15 text-brand';
+  return 'bg-sky-50 border-sky-100 text-sky-700';
+}
+
 function KPICard({
   label, value, sub, accent = false, stripe,
 }: {
   label: string; value: string; sub?: string; accent?: boolean; stripe?: string;
 }) {
+  const tone = kpiTone(label);
+  const [bg, border, text] = tone.split(' ');
   return (
-    <div className={`rounded-xl border border-border bg-canvas px-5 py-4 ${stripe ? `border-l-4 ${stripe}` : ''}`}>
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink/40">
+    <div className={`rounded-xl border ${bg} ${border} px-5 py-4 ${stripe ? `border-l-4 ${stripe}` : ''}`}>
+      <p className={`text-xs font-semibold ${text}`}>
         {label}
       </p>
-      <p className={`mt-1 text-2xl font-bold tabular-nums ${accent ? 'text-brand' : 'text-ink'}`}>
+      <p className={`mt-1.5 text-2xl font-bold tabular-nums ${accent ? 'text-brand' : 'text-ink'}`}>
         {value}
       </p>
-      {sub && <p className="mt-0.5 text-xs text-ink/40">{sub}</p>}
+      {sub && <p className="mt-0.5 text-xs text-ink/50">{sub}</p>}
     </div>
   );
 }

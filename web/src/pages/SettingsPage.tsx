@@ -1509,35 +1509,35 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="flex h-full overflow-hidden bg-mist">
-      {/* Left nav */}
-      <nav className="flex w-44 shrink-0 flex-col border-r border-border bg-mist pt-5">
-        <p className="px-4 pb-3 text-[9px] font-bold uppercase tracking-widest text-ink/30">
-          Settings
-        </p>
-        <ul className="space-y-0.5 px-2">
-          {TABS.map(({ id, label, Icon }) => (
-            <li key={id}>
-              <button
-                onClick={() => setTab(id)}
-                aria-current={tab === id ? 'page' : undefined}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors ${
-                  tab === id
-                    ? 'bg-brand text-white'
-                    : 'text-ink/50 hover:bg-ink/5 hover:text-ink'
-                }`}
-              >
-                <Icon size={14} />
-                {label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
+    <div className="flex h-full flex-col overflow-hidden bg-mist">
+      {/* Title and section tabs across the top */}
+      <div className="shrink-0 border-b border-border bg-canvas px-6 pt-4">
+        <h1 className="text-xl font-semibold text-ink">Settings</h1>
+        <nav aria-label="Settings sections" className="-mb-px mt-2 overflow-x-auto">
+          <ul className="flex gap-1">
+            {TABS.map(({ id, label, Icon }) => (
+              <li key={id}>
+                <button
+                  onClick={() => setTab(id)}
+                  aria-current={tab === id ? 'page' : undefined}
+                  className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+                    tab === id
+                      ? 'border-brand text-brand'
+                      : 'border-transparent text-ink/55 hover:text-ink'
+                  }`}
+                >
+                  <Icon size={15} />
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
 
       {/* Content pane */}
       <div className="flex-1 overflow-y-auto p-6">
-        <div className="mx-auto max-w-2xl">
+        <div className="mx-auto max-w-4xl">
           {tab === 'profile'  && <ProfileSection  settings={settings} refresh={refresh} />}
           {tab === 'legal'    && <LegalSection    settings={settings} refresh={refresh} />}
           {tab === 'staff'    && <StaffSection />}
