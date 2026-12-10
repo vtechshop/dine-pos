@@ -17,7 +17,9 @@ async function findByPhone(phone: string): Promise<CustomerSummary | null> {
   return (res.customers ?? []).find(c => (c.phone ?? '').replace(/\D/g, '').endsWith(last10)) ?? null;
 }
 
-function QuickCreateForm({ onSuccess, onCancel, onOpenExisting }: {
+export function QuickCreateForm({ onSuccess, onCancel, onOpenExisting, bare }: {
+  /** In a side panel that has its own title: no card border or heading. */
+  bare?: boolean;
   onSuccess: (c: CustomerProfile) => void;
   onCancel: () => void;
   onOpenExisting: (c: CustomerSummary) => void;
@@ -58,11 +60,13 @@ function QuickCreateForm({ onSuccess, onCancel, onOpenExisting }: {
   const inputCls = 'block w-full rounded-lg border border-border px-3 py-2 text-sm text-ink outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/20';
 
   return (
-    <div className="rounded-xl border border-border bg-canvas p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-ink">New Customer</p>
-        <button type="button" onClick={onCancel} className="text-ink/40 hover:text-ink/70"><X size={14} /></button>
-      </div>
+    <div className={bare ? 'space-y-3' : 'rounded-xl border border-border bg-canvas p-4 space-y-3'}>
+      {!bare && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-semibold text-ink">New Customer</p>
+          <button type="button" onClick={onCancel} className="text-ink/40 hover:text-ink/70"><X size={14} /></button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         <div>

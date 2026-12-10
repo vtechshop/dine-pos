@@ -2,8 +2,9 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Search, RefreshCw, Users, Star, Award, TrendingUp, Download,
-  Layers, AlertTriangle, CheckCircle,
+  Layers, AlertTriangle, CheckCircle, UserPlus, X,
 } from 'lucide-react';
+import { QuickCreateForm } from '../components/cashier/CustomerPanel';
 import type { CustomerSummary, LoyaltyConfig, CustomerSegment, LoyaltyStats, LoyaltyActivityEntry } from '../types/customers';
 import {
   searchCustomers, fetchLoyaltyConfig, fetchLoyaltyStats,
@@ -112,6 +113,7 @@ export function CustomersPage() {
   const [listError, setListError]         = useState<string | null>(null);
   const [featureEnabled, setFeatureEnabled] = useState(true);
   const [selectedId, setSelectedId]       = useState<string | null>(null);
+  const [adding, setAdding]               = useState(false);   // Add customer side panel
 
   // Top-bar search links here as /customers?id=<customerId> — open that profile.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -387,6 +389,12 @@ export function CustomersPage() {
             {exportError && (
               <span className="text-xs text-red-600" title={exportError}>Export failed</span>
             )}
+            <button
+              onClick={() => setAdding(true)}
+              className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-brand/90 transition-colors"
+            >
+              <UserPlus size={12} />Add customer
+            </button>
             <div className="relative" ref={exportMenuRef}>
               <button
                 onClick={() => setShowExportMenu(v => !v)}
@@ -849,6 +857,31 @@ export function CustomersPage() {
                 )}
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {adding && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={() => setAdding(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Add customer"
+            className="flex h-full w-full max-w-md flex-col bg-canvas shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">
+              <div>
+                <h2 className="text-lg font-bold text-ink">Add customer</h2>
+                <p className="mt-0.5 text-sm text-ink/50">Save a customer so you can find them at the counter.</p>
+              </div>
+              <button type="button" onClick={() => setAdding(false)} aria-label="Close" className="rounded-lg p-1.5 text-ink/40 hover:bg-mist hover:text-ink">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5">
+              <QuickCreateForm
+                bare
+                onSuccess={c => { setAdding(false); void loadCustomers(search, 1, false); setSelectedId(c._id); }}
+                onCancel={() => setAdding(false)}
+                onOpenExisting={c => { setAdding(false); setSelectedId(c._id); }}
+              />
+            </div>
           </div>
         </div>
       )}

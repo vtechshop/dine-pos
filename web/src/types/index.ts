@@ -289,6 +289,10 @@ export interface KDSOrder {
     productName: string;
     quantity: number;
     selectedModifiers?: import('@dinepos/shared/types').SelectedModifier[];
+    /** Size / portion chosen (e.g. "Half"). */
+    variantName?: string;
+    /** The cashier's note for this dish (e.g. "extra crispy"). */
+    notes?: string;
   }[];
   createdAt: string;
 }

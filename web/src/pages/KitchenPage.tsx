@@ -165,113 +165,104 @@ const OrderCard = memo(function OrderCard({
   const needsAcceptance = isAggregator && isPending && !order.acceptedAt;
 
   const borderClass = isAggregator
-    ? order.orderSource === 'swiggy'
-      ? 'border-orange-400 bg-orange-50/30'
-      : 'border-red-400 bg-red-50/30'
-    : isReady
-      ? 'border-green-300 bg-green-50/40'
-      : isPending
-      ? 'border-amber-300 bg-amber-50/40'
-      : 'border-blue-300 bg-blue-50/40';
+    ? order.orderSource === 'swiggy' ? 'border-border border-l-4 border-l-orange-400' : 'border-border border-l-4 border-l-red-400'
+    : isDelayed ? 'border-red-300' : 'border-border';
 
-  const headerClass = isAggregator
-    ? order.orderSource === 'swiggy'
-      ? 'bg-orange-100/60'
-      : 'bg-red-100/60'
-    : isReady
-      ? 'bg-green-400/20'
-      : isPending
-      ? 'bg-amber-400/20'
-      : 'bg-blue-400/20';
+  const nItems = order.items.reduce((n, i) => n + (i.quantity || 0), 0);
+  const where  = isAggregator
+    ? (order.customerName || 'Online Customer')
+    : order.tableNumber ? `Table ${order.tableNumber}` : (order.isParcel ? 'Parcel' : 'Counter');
+  const stage  = isReady
+    ? { label: 'Ready',      cls: 'border-green-300 bg-green-50 text-green-700' }
+    : isPreparing
+    ? { label: 'In kitchen', cls: 'border-yellow-300 bg-yellow-50 text-yellow-800' }
+    : { label: 'New',        cls: 'border-amber-300 bg-amber-50 text-amber-800' };
 
   return (
-    <div className={`flex flex-col rounded-xl border-2 ${borderClass} overflow-hidden`}>
-      {/* Header */}
-      <div className={`px-4 py-2.5 ${headerClass}`}>
-        {/* Row 1: order number + elapsed time — never crowd each other */}
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-sm font-bold text-ink truncate">{order.orderNumber}</span>
-          <div
-            className="flex items-center gap-1 text-xs text-ink/50 shrink-0"
+    <div className={`flex flex-col overflow-hidden rounded-xl border bg-canvas shadow-sm ${borderClass}`}>
+      {/* Header: KOT number, where it goes, items, time, stage */}
+      <div className="space-y-1.5 px-4 pt-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="truncate text-base font-bold text-brand">KOT #{order.orderNumber}</span>
+          <span className="shrink-0 truncate text-sm font-semibold text-ink">{where}</span>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="font-medium text-ink/80">{nItems} item{nItems === 1 ? '' : 's'}</span>
+          <span
+            className="flex shrink-0 items-center gap-1 text-xs text-ink/50"
             title={`${new Date(order.createdAt).toLocaleString('en-IN')} (${elapsed(order.createdAt, now)})`}
           >
             <Clock size={11} />
             {orderTime(order.createdAt, now)}
-          </div>
+          </span>
         </div>
-        {/* Row 2: badges — only when present */}
-        {(isAggregator || order.isParcel || isDelayed || isOld) && (
-          <div className="mt-1 flex flex-wrap items-center gap-1">
-            {isAggregator && <PlatformBadge source={order.orderSource!} />}
-            {!isAggregator && order.isParcel && (
-              <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[10px] font-semibold text-brand leading-none">
-                Parcel
-              </span>
-            )}
-            {isDelayed && (
-              <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-600 leading-none">
-                DELAYED
-              </span>
-            )}
-            {isOld && (
-              <span
-                className="rounded bg-ink/10 px-1.5 py-0.5 text-[10px] font-bold text-ink/55 leading-none"
-                title="Placed more than a day ago and never closed — an admin can clear these with “Clear old orders”"
-              >
-                OLD
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Customer / delivery address */}
-      <div className="border-b border-black/10 px-4 py-2">
-        <p className="text-xs font-semibold text-ink">
-          {isAggregator ? (
-            <>
-              <Truck size={10} className="mr-1 inline text-ink/40" />
-              {order.customerName || 'Online Customer'}
-            </>
-          ) : (
-            <>Table {order.tableNumber}{order.customerName && <span className="ml-1.5 font-normal text-ink/40">· {order.customerName}</span>}</>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isAggregator && <PlatformBadge source={order.orderSource!} />}
+          {!isAggregator && order.customerName && order.tableNumber && (
+            <span className="truncate text-xs text-ink/50">{order.customerName}</span>
           )}
-        </p>
+          {!isAggregator && order.isParcel && (
+            <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-brand">Parcel</span>
+          )}
+          {isDelayed && (
+            <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold leading-none text-red-600">DELAYED</span>
+          )}
+          {isOld && (
+            <span
+              className="rounded bg-ink/10 px-1.5 py-0.5 text-[10px] font-bold leading-none text-ink/55"
+              title="Placed more than a day ago and never closed — an admin can clear these with “Clear old orders”"
+            >
+              OLD
+            </span>
+          )}
+          <span className={`ml-auto rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${stage.cls}`}>{stage.label}</span>
+        </div>
         {isAggregator && order.deliveryAddress && (
-          <p className="mt-0.5 flex items-start gap-1 text-[11px] text-ink/40 leading-tight">
-            <MapPin size={9} className="mt-0.5 shrink-0" />
+          <p className="flex items-start gap-1 text-[11px] leading-tight text-ink/45">
+            <MapPin size={10} className="mt-0.5 shrink-0" />
             <span className="line-clamp-2">{order.deliveryAddress}</span>
           </p>
         )}
       </div>
 
       {/* Items */}
-      <ul className="flex-1 space-y-1.5 px-4 py-3">
-        {order.items.map((item, i) => (
-          <li key={i} className="text-sm text-ink">
-            <div className={`flex items-baseline gap-2 ${query && dishMatches(item, query) ? '-mx-1.5 rounded bg-yellow-200/70 px-1.5 font-semibold' : ''}`}>
-              <span className="w-5 shrink-0 text-right font-bold text-brand">{item.quantity}×</span>
-              <span>{item.productName}{(item as { variantName?: string }).variantName ? ` (${(item as { variantName?: string }).variantName})` : ''}</span>
-            </div>
-            {(item.selectedModifiers ?? []).map((m, mi) => (
-              <div key={mi} className="ml-7 text-[11px] text-ink/50">+ {m.modifierOptionName}</div>
-            ))}
-            {/* Batch 3: the dish's note ("no onion") was stored nowhere and never reached the kitchen */}
-            {(item as { notes?: string }).notes && (
-              <div className="ml-7 text-[11px] font-semibold text-red-700">Note: {(item as { notes?: string }).notes}</div>
-            )}
-          </li>
-        ))}
-      </ul>
+      <div className="mx-3 mt-3 flex-1 overflow-hidden rounded-lg border border-border">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-mist/70 text-[10px] font-semibold uppercase tracking-wide text-ink/50">
+              <th className="px-3 py-2 text-left">Item name</th>
+              <th className="w-12 px-3 py-2 text-right">Qty</th>
+            </tr>
+          </thead>
+          <tbody>
+            {order.items.map((item, i) => {
+              const hit = query && dishMatches(item, query);
+              return (
+                <tr key={i} className={`border-t border-border ${hit ? 'bg-yellow-200/70 font-semibold' : ''}`}>
+                  <td className="px-3 py-2 text-ink">
+                    {item.productName}
+                    {item.variantName && <span className="font-normal text-ink/60"> ({item.variantName})</span>}
+                    {(item.selectedModifiers ?? []).map((m, mi) => (
+                      <div key={mi} className="text-[11px] font-normal text-ink/50">+ {m.modifierOptionName}</div>
+                    ))}
+                    {item.notes && (
+                      <div className="mt-0.5 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium italic text-amber-900">Note: {item.notes}</div>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right align-top font-bold tabular-nums text-ink">{item.quantity}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
 
       {order.notes && (
-        <div className="border-t border-black/10 px-4 py-2">
-          <p className="text-xs italic text-ink/50">{order.notes}</p>
-        </div>
+        <p className="mx-4 mt-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs italic text-amber-900">{order.notes}</p>
       )}
 
       {/* Actions */}
-      <div className="border-t border-black/10 px-4 py-3 space-y-2">
+      <div className="space-y-2 px-3 py-3">
         {showReject ? (
           <RejectForm
             loading={rejecting}
@@ -370,6 +361,7 @@ export function KitchenPage() {
   const [now,           setNow]           = useState(() => Date.now());
   const [lastRefreshed, setLastRefreshed] = useState<number | null>(null);
   const [search,        setSearch]        = useState('');
+  const [view,          setView]          = useState<'all' | 'pending' | 'preparing' | 'ready'>('all');   // stage tabs
 
   // ── Station filter ────────────────────────────────────────────────────────────
   const [stations,         setStations]         = useState<KitchenStation[]>([]);
@@ -564,7 +556,7 @@ export function KitchenPage() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-canvas px-5 py-3">
         <div className="flex items-center gap-3 min-w-0">
           <ChefHat size={18} className="text-brand shrink-0" />
-          <h1 className="text-base font-semibold text-ink">Kitchen Display</h1>
+          <h1 className="text-xl font-semibold text-ink">KOT</h1>
           <span className="flex items-center gap-1 text-xs text-ink/40">
             <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-green-500" />
             Live · {refreshedLabel}
@@ -722,94 +714,50 @@ export function KitchenPage() {
                   </>}
             </p>
           )}
-          <div className="grid gap-5 lg:grid-cols-3">
-            {/* Pending column */}
-            <div>
-              <div className="mb-3 flex items-center gap-2">
-                <div className="h-2.5 w-2.5 rounded-full bg-amber-400" />
-                <h2 className="text-xs font-bold uppercase tracking-widest text-ink/50">
-                  Pending ({pending.length})
-                </h2>
-              </div>
-              <div className="space-y-3">
-                {pending.length === 0 ? (
-                  <p className="text-xs text-ink/25">No pending orders</p>
-                ) : (
-                  pending.map(o => (
-                    <OrderCard
-                      key={o._id}
-                      order={o}
-                      now={now}
-                      onAction={handleAction}
-                      onAccept={handleAccept}
-                      onReject={handleReject}
-                      onDispatch={handleDispatch}
-                      acting={acting}
-                      query={q}
-                    />
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Preparing column */}
-            <div>
-              <div className="mb-3 flex items-center gap-2">
-                <div className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-                <h2 className="text-xs font-bold uppercase tracking-widest text-ink/50">
-                  Preparing ({preparing.length})
-                </h2>
-              </div>
-              <div className="space-y-3">
-                {preparing.length === 0 ? (
-                  <p className="text-xs text-ink/25">No orders in progress</p>
-                ) : (
-                  preparing.map(o => (
-                    <OrderCard
-                      key={o._id}
-                      order={o}
-                      now={now}
-                      onAction={handleAction}
-                      onAccept={handleAccept}
-                      onReject={handleReject}
-                      onDispatch={handleDispatch}
-                      acting={acting}
-                      query={q}
-                    />
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Ready column */}
-            <div>
-              <div className="mb-3 flex items-center gap-2">
-                <div className="h-2.5 w-2.5 rounded-full bg-green-500" />
-                <h2 className="text-xs font-bold uppercase tracking-widest text-ink/50">
-                  Ready ({ready.length})
-                </h2>
-              </div>
-              <div className="space-y-3">
-                {ready.length === 0 ? (
-                  <p className="text-xs text-ink/25">No orders ready</p>
-                ) : (
-                  ready.map(o => (
-                    <OrderCard
-                      key={o._id}
-                      order={o}
-                      now={now}
-                      onAction={handleAction}
-                      onAccept={handleAccept}
-                      onReject={handleReject}
-                      onDispatch={handleDispatch}
-                      acting={acting}
-                      query={q}
-                    />
-                  ))
-                )}
-              </div>
-            </div>
+          {/* Stage tabs */}
+          <div role="group" aria-label="Show" className="mb-4 flex flex-wrap gap-2">
+            {([
+              ['all',       'All',            pending.length + preparing.length + ready.length],
+              ['pending',   'New',            pending.length],
+              ['preparing', 'In Kitchen',     preparing.length],
+              ['ready',     'Food is Ready',  ready.length],
+            ] as const).map(([key, label, n]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={view === key}
+                onClick={() => setView(key)}
+                className={`h-9 rounded-lg border px-3.5 text-sm font-medium transition-colors ${
+                  view === key ? 'border-ink bg-canvas text-ink shadow-sm ring-1 ring-ink' : 'border-border bg-canvas text-ink/60 hover:bg-mist'
+                }`}
+              >
+                {label} ({n})
+              </button>
+            ))}
           </div>
+          {(() => {
+            const shown = view === 'all' ? [...pending, ...preparing, ...ready]
+              : view === 'pending' ? pending : view === 'preparing' ? preparing : ready;
+            return shown.length === 0 ? (
+              <p className="py-10 text-center text-sm text-ink/40">No orders here</p>
+            ) : (
+              <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                {shown.map(o => (
+                  <OrderCard
+                    key={o._id}
+                    order={o}
+                    now={now}
+                    onAction={handleAction}
+                    onAccept={handleAccept}
+                    onReject={handleReject}
+                    onDispatch={handleDispatch}
+                    acting={acting}
+                    query={q}
+                  />
+                ))}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
