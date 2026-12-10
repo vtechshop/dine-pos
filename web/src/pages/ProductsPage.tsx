@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { Plus, Search, RefreshCw, Download, Upload, Edit2, Trash2, FileText } from 'lucide-react';
+import { Plus, Search, RefreshCw, Download, Upload, Edit2, Trash2, FileText, UtensilsCrossed, LayoutGrid, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Product, Category } from '../types';
 import { useSettings } from '../context/SettingsContext';
 import {
@@ -17,6 +17,7 @@ import { useShortcut } from '../hooks/useShortcut';
 
 type Tab = 'products' | 'categories';
 type VegFilter = 'all' | 'veg' | 'nonveg';
+const PAGE_SIZE = 20;   // items per page in the menu list
 
 // ── CSV helpers ───────────────────────────────────────────────────────────────
 
@@ -67,7 +68,8 @@ function parseCSVRow(line: string): string[] {
 // ── Root page ─────────────────────────────────────────────────────────────────
 
 export function ProductsPage() {
-  const [tab, setTab] = useState<Tab>('products');
+  // ?tab=categories opens the Categories tab (the Get started steps link there)
+  const [tab, setTab] = useState<Tab>(() => new URLSearchParams(window.location.search).get('tab') === 'categories' ? 'categories' : 'products');
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [catLoading, setCatLoading] = useState(false);
@@ -92,7 +94,7 @@ export function ProductsPage() {
       {/* Page header + tabs */}
       <div className="flex shrink-0 flex-col border-b border-border bg-canvas">
         <div className="px-5 py-3">
-          <h1 className="text-xl font-semibold text-ink">Products</h1>
+          <h1 className="text-xl font-semibold text-ink">Menu</h1>
         </div>
         <div className="flex gap-0 px-5">
           {(['products', 'categories'] as Tab[]).map(t => (
@@ -105,7 +107,7 @@ export function ProductsPage() {
                   : 'border-transparent text-ink/50 hover:text-ink/70'
               }`}
             >
-              {t === 'products' ? 'Products' : 'Categories'}
+              {t === 'products' ? 'Items' : 'Categories'}
               {t === 'categories' && !catLoading && (
                 <span className="ml-1.5 rounded-full bg-border/40 px-2 py-0.5 text-xs text-ink/50">
                   {categories.length}
@@ -188,8 +190,9 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
     return ps;
   }, [products, catFilter, vegFilter, availFilter, search]);
 
-  const [visibleCount, setVisibleCount] = useState(50);
-  useEffect(() => { setVisibleCount(50); }, [visible]);
+  // Pages of the list; a new search / filter starts again at page 1
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [catFilter, vegFilter, availFilter, search]);
 
   async function toggleAvail(p: Product) {
     if (toggling.has(p._id)) return;
@@ -334,305 +337,323 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
 
   const hasFilter = catFilter || vegFilter !== 'all' || availFilter !== null || search;
 
+  // Item count per category for the cards (all items, whatever the other filters are)
+  const countByCat = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of products) if (p.category?._id) m.set(p.category._id, (m.get(p.category._id) ?? 0) + 1);
+    return m;
+  }, [products]);
+  const activeCat = categories.find(c => c._id === catFilter) ?? null;
+
+  const pages     = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const pageSafe  = Math.min(page, pages);
+  const firstRow  = (pageSafe - 1) * PAGE_SIZE;
+  const pageRows  = visible.slice(firstRow, firstRow + PAGE_SIZE);
+  const plural    = (n: number) => `${n} item${n !== 1 ? 's' : ''}`;
+
   return (
-    <div className="flex flex-1 min-h-0 flex-col">
-      {/* Toolbar */}
-      <div className="shrink-0 flex flex-wrap items-center gap-2 border-b border-border bg-canvas px-5 py-2.5">
-        <div className="relative">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink/40" />
-          <label htmlFor="products-search" className="sr-only">Search products</label>
-          <input
-            id="products-search"
-            ref={searchRef}
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search… (F1)"
-            className="search-input h-8 w-48 pl-8 pr-3 text-xs"
-          />
-        </div>
+    <div className="flex flex-1 min-h-0 flex-col overflow-y-auto bg-mist/40">
+      <div className="space-y-4 px-5 py-4">
+        {/* Search + actions */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[12rem] max-w-sm flex-1">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/40" />
+            <label htmlFor="products-search" className="sr-only">Search products</label>
+            <input
+              id="products-search"
+              ref={searchRef}
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search your menu… (F1)"
+              className="search-input h-9 w-full pl-9 pr-3 text-sm"
+            />
+          </div>
 
-        <select
-          value={catFilter}
-          onChange={e => setCatFilter(e.target.value)}
-          className="h-8 rounded-lg border border-border px-2 text-xs text-ink/60 outline-none focus:border-brand/50"
-        >
-          <option value="">All Categories</option>
-          {categories.map(c => (
-            <option key={c._id} value={c._id}>{c.name}</option>
-          ))}
-        </select>
+          {importMsg && <span className="text-xs text-ink/50">{importMsg}</span>}
 
-        {(['all', 'veg', 'nonveg'] as VegFilter[]).map(v => (
           <button
-            key={v}
-            onClick={() => setVegFilter(v)}
-            className={`h-8 rounded-lg border px-3 text-xs font-medium transition-colors ${
-              vegFilter === v
-                ? 'border-brand bg-brand text-white'
-                : 'border-border bg-canvas text-ink/50 hover:bg-mist'
+            onClick={() => void load()}
+            disabled={loading}
+            aria-label="Reload menu"
+            title="Reload"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-canvas text-ink/50 hover:bg-mist disabled:opacity-40"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          </button>
+          {/* Export: CSV, or PDF of everything / of the current filter */}
+          <div className="group relative">
+            <button className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 text-xs font-medium text-ink/70 hover:bg-mist">
+              <Download size={13} />Export
+            </button>
+            <div className="absolute right-0 top-full z-20 hidden w-52 whitespace-nowrap pt-1 group-hover:block group-focus-within:block">
+              <div className="rounded-xl border border-border bg-canvas py-1 shadow-lg">
+                <button onClick={handleExport} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-ink/70 hover:bg-mist">
+                  <Download size={12} />Export CSV
+                </button>
+                <button onClick={() => void handleExportPDF('all')} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-ink/70 hover:bg-mist">
+                  <FileText size={12} />PDF: All Products ({products.length})
+                </button>
+                <button onClick={() => void handleExportPDF('filtered')} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-ink/70 hover:bg-mist">
+                  <FileText size={12} />PDF: Current Filter ({visible.length})
+                </button>
+              </div>
+            </div>
+          </div>
+          <label
+            className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 text-xs font-medium text-ink/70 hover:bg-mist ${
+              importing ? 'pointer-events-none opacity-50' : ''
             }`}
           >
-            {v === 'all' ? 'All' : v === 'veg' ? '● Veg' : '● Non-veg'}
-          </button>
-        ))}
-
-        <button
-          onClick={() => setAvailFilter(availFilter === true ? null : true)}
-          className={`h-8 rounded-lg border px-3 text-xs font-medium transition-colors ${
-            availFilter === true
-              ? 'border-brand bg-brand text-white'
-              : 'border-border bg-canvas text-ink/50 hover:bg-mist'
-          }`}
-        >
-          Available only
-        </button>
-
-        <div className="flex-1" />
-
-        {importMsg && (
-          <span className="text-xs text-ink/40">{importMsg}</span>
-        )}
-
-        <button
-          onClick={() => void load()}
-          disabled={loading}
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs text-ink/50 hover:bg-mist disabled:opacity-40"
-        >
-          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-        </button>
-
-        <button
-          onClick={handleExport}
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs text-ink/60 hover:bg-mist"
-        >
-          <Download size={12} />Export CSV
-        </button>
-
-        {/* PDF export — All or filtered */}
-        <div className="relative group">
+            <Upload size={13} />
+            {importing ? 'Importing…' : 'Import CSV'}
+            <input ref={fileInputRef} type="file" accept=".csv" className="sr-only" onChange={e => { void handleImportFile(e); }} />
+          </label>
           <button
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs text-ink/60 hover:bg-mist"
+            onClick={() => setEditing('new')}
+            className="flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand/90"
           >
-            <FileText size={12} />Export PDF
+            <Plus size={15} />Add item (F2)
           </button>
-          <div className="absolute left-0 top-full z-20 mt-1 hidden w-48 whitespace-nowrap rounded-xl border border-border bg-canvas py-1 shadow-lg group-hover:block">
-            <button
-              onClick={() => void handleExportPDF('all')}
-              className="block w-full px-3 py-2 text-left text-xs text-ink/70 hover:bg-mist"
-            >
-              All Products ({products.length})
-            </button>
-            <button
-              onClick={() => void handleExportPDF('filtered')}
-              className="block w-full px-3 py-2 text-left text-xs text-ink/70 hover:bg-mist"
-            >
-              Current Filter ({visible.length})
-            </button>
-          </div>
         </div>
 
-        <label
-          className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-3 text-xs text-ink/60 hover:bg-mist ${
-            importing ? 'pointer-events-none opacity-50' : ''
-          }`}
-        >
-          <Upload size={12} />
-          {importing ? 'Importing…' : 'Import CSV'}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv"
-            className="sr-only"
-            onChange={e => { void handleImportFile(e); }}
-          />
-        </label>
+        {/* Category cards — pick one to see its items */}
+        <div role="group" aria-label="Categories" className="flex gap-3 overflow-x-auto pb-1 scrollbar-hide">
+          {[{ _id: '', name: 'All items', color: '' }, ...categories].map(c => {
+            const on = catFilter === c._id;
+            const n  = c._id ? (countByCat.get(c._id) ?? 0) : products.length;
+            return (
+              <button
+                key={c._id || 'all'}
+                type="button"
+                onClick={() => setCatFilter(c._id)}
+                aria-pressed={on}
+                className={`flex min-w-[11rem] shrink-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                  on ? 'border-brand bg-brand text-white shadow-sm' : 'border-border bg-canvas text-ink hover:border-brand/40'
+                }`}
+              >
+                <span
+                  aria-hidden
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${on ? 'bg-white/20' : 'bg-mist'}`}
+                  style={!on && c.color ? { backgroundColor: `${c.color}1f`, color: c.color } : undefined}
+                >
+                  {c._id ? <UtensilsCrossed size={16} /> : <LayoutGrid size={16} />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold">{c.name}</span>
+                  <span className={`block text-xs ${on ? 'text-white/80' : 'text-ink/50'}`}>{plural(n)}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-        <button
-          onClick={() => setEditing('new')}
-          className="flex h-8 items-center gap-1.5 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand/90"
-        >
-          <Plus size={13} />New (F2)
-        </button>
-      </div>
-
-      {/* Count + clear */}
-      <div className="shrink-0 flex items-center gap-2 border-b border-border bg-mist/60 px-5 py-1 text-xs text-ink/40">
-        <span>
-          {visible.length} of {products.length} product{products.length !== 1 ? 's' : ''}
-        </span>
-        {hasFilter && (
+        {/* Heading of the list + quick filters */}
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-lg font-semibold text-ink">{activeCat ? activeCat.name : 'All items'}</h2>
+          <span className="text-sm text-ink/50">
+            {visible.length} of {plural(products.length)}
+          </span>
+          {hasFilter && (
+            <button
+              onClick={() => { setSearch(''); setCatFilter(''); setVegFilter('all'); setAvailFilter(null); }}
+              className="text-xs font-medium text-brand hover:underline"
+            >
+              Clear filters
+            </button>
+          )}
+          <div className="flex-1" />
+          <div className="flex overflow-hidden rounded-lg border border-border bg-canvas">
+            {(['all', 'veg', 'nonveg'] as VegFilter[]).map(v => (
+              <button
+                key={v}
+                onClick={() => setVegFilter(v)}
+                aria-pressed={vegFilter === v}
+                className={`h-8 px-3 text-xs font-medium transition-colors ${
+                  vegFilter === v ? 'bg-ink text-white' : 'text-ink/60 hover:bg-mist'
+                }`}
+              >
+                {v === 'all' ? 'All' : v === 'veg' ? '● Veg' : '● Non-veg'}
+              </button>
+            ))}
+          </div>
           <button
-            onClick={() => {
-              setSearch(''); setCatFilter(''); setVegFilter('all'); setAvailFilter(null);
-            }}
-            className="text-brand hover:underline"
+            onClick={() => setAvailFilter(availFilter === true ? null : true)}
+            aria-pressed={availFilter === true}
+            className={`h-8 rounded-lg border px-3 text-xs font-medium transition-colors ${
+              availFilter === true ? 'border-ink bg-ink text-white' : 'border-border bg-canvas text-ink/60 hover:bg-mist'
+            }`}
           >
-            Clear filters
+            Available only
           </button>
-        )}
-      </div>
+        </div>
 
-      {/* Table */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto bg-canvas scrollbar-hide">
-        {alertMsg && <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700 flex justify-between"><span>{alertMsg}</span><button onClick={() => setAlertMsg(null)} className="ml-2 text-red-400 hover:text-red-600">✕</button></div>}
+        {alertMsg && (
+          <div className="flex justify-between rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            <span>{alertMsg}</span>
+            <button onClick={() => setAlertMsg(null)} className="ml-2 text-red-400 hover:text-red-600">✕</button>
+          </div>
+        )}
         {error && (
-          <div className="m-5 rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
-            {error}
-          </div>
+          <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>
         )}
 
-        {loading && products.length === 0 ? (
-          <div className="flex h-48 items-center justify-center">
-            <Spinner size="lg" />
-          </div>
-        ) : visible.length === 0 ? (
-          <div className="flex h-48 flex-col items-center justify-center text-ink/40">
-            <p className="text-sm">{hasFilter ? 'No products match the filters' : 'No products yet'}</p>
-            {!hasFilter && (
-              <button
-                onClick={() => setEditing('new')}
-                className="mt-3 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand/90"
-              >
-                Add First Product
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-          <table className="min-w-[640px] w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-border bg-mist text-left">
-                <th className="w-7 px-3 py-2.5" />
-                <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-ink/40">
-                  Name
-                </th>
-                <th className="w-36 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-ink/40">
-                  Category
-                </th>
-                <th className="w-24 px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-ink/40">
-                  Price
-                </th>
-                <th className="w-16 px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-ink/40">
-                  Tax%
-                </th>
-                <th className="w-20 px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-ink/40">
-                  Stock
-                </th>
-                <th className="w-24 px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-ink/40">
-                  Avail.
-                </th>
-                <th className="w-20 px-3 py-2.5" />
-              </tr>
-            </thead>
-            <tbody>
-              {visible.slice(0, visibleCount).map(p => {
-                const color = p.category?.color ?? '#888';
-                const name  = p.category?.name  ?? '—';
-                return (
-                  <tr key={p._id} className="border-b border-border hover:bg-mist">
-                    {/* Veg indicator */}
-                    <td className="px-3 py-2.5 text-center">
-                      <span
-                        aria-hidden="true"
-                        className={`inline-flex h-3 w-3 items-center justify-center rounded-sm border-2 ${
-                          p.isVeg ? 'border-green-600' : 'border-red-600'
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            p.isVeg ? 'bg-green-600' : 'bg-red-600'
-                          }`}
-                        />
-                      </span>
-                      <span className="sr-only">{p.isVeg ? 'Veg' : 'Non-veg'}</span>
-                    </td>
-                    {/* Name */}
-                    <td className="px-3 py-2.5 max-w-[12rem]">
-                      <div className="font-medium text-ink truncate">{p.name}</div>
-                      {p.shortCode && (
-                        <div className="font-mono text-[10px] text-ink/40">{p.shortCode}</div>
-                      )}
-                    </td>
-                    {/* Category badge */}
-                    <td className="px-3 py-2.5">
-                      <span
-                        className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium max-w-[8rem] truncate"
-                        style={{ backgroundColor: `${color}1a`, color }}
-                      >
-                        {name}
-                      </span>
-                    </td>
-                    {/* Price */}
-                    <td className="px-3 py-2.5 text-right font-mono font-semibold text-ink">
-                      {sym}{p.price.toFixed(2)}
-                    </td>
-                    {/* Tax */}
-                    <td className="px-3 py-2.5 text-center text-xs text-ink/50">
-                      {p.taxPercent}%
-                    </td>
-                    {/* Stock */}
-                    <td className="px-3 py-2.5 text-center text-xs">
-                      {p.stock === -1 ? (
-                        <span className="text-ink/25">—</span>
-                      ) : (
-                        <span className={p.stock <= 5 ? 'font-semibold text-orange-500' : 'text-ink/70'}>
-                          {p.stock}
-                        </span>
-                      )}
-                    </td>
-                    {/* Toggle */}
-                    <td className="px-3 py-2.5 text-center">
-                      <button
-                        onClick={() => { void toggleAvail(p); }}
-                        disabled={toggling.has(p._id)}
-                        className={`relative inline-flex h-5 w-9 rounded-full transition-colors ${
-                          p.isAvailable ? 'bg-brand' : 'bg-ink/20'
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                            p.isAvailable ? 'translate-x-4' : 'translate-x-0.5'
-                          }`}
-                        />
-                      </button>
-                    </td>
-                    {/* Actions */}
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => setEditing(p)}
-                          aria-label={`Edit ${p.name}`}
-                          className="rounded-lg p-1.5 text-ink/40 hover:bg-border/40 hover:text-ink/70"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          onClick={() => { void handleDelete(p); }}
-                          aria-label={`Delete ${p.name}`}
-                          className="rounded-lg p-1.5 text-ink/40 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </td>
+        {/* Item list */}
+        <div className="overflow-hidden rounded-xl border border-border bg-canvas">
+          {loading && products.length === 0 ? (
+            <div className="flex h-48 items-center justify-center"><Spinner size="lg" /></div>
+          ) : visible.length === 0 ? (
+            <div className="flex h-48 flex-col items-center justify-center text-ink/40">
+              <p className="text-sm">{hasFilter ? 'No products match the filters' : 'No products yet'}</p>
+              {!hasFilter && (
+                <button
+                  onClick={() => setEditing('new')}
+                  className="mt-3 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand/90"
+                >
+                  Add First Product
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-mist/70 text-left text-[11px] font-semibold uppercase tracking-wide text-ink/50">
+                    <th className="px-4 py-3">Item name</th>
+                    <th className="w-28 px-3 py-3 text-right">Price</th>
+                    <th className="w-40 px-3 py-3">Category</th>
+                    <th className="w-16 px-3 py-3 text-center">Tax</th>
+                    <th className="w-16 px-3 py-3 text-center">Stock</th>
+                    <th className="w-24 px-3 py-3 text-center">Available</th>
+                    <th className="w-36 px-4 py-3 text-right">Action</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {visible.length > visibleCount && (
-            <div className="flex items-center justify-center gap-3 py-4 text-xs">
-              <span className="text-ink/40">Showing {visibleCount} of {visible.length}</span>
-              <button
-                onClick={() => setVisibleCount(c => c + 50)}
-                className="rounded-lg border border-border px-3 py-1.5 text-ink/50 hover:bg-mist"
-              >
-                Load {Math.min(50, visible.length - visibleCount)} more
-              </button>
+                </thead>
+                <tbody>
+                  {pageRows.map(p => (
+                    <tr key={p._id} className={`border-b border-border last:border-b-0 ${p.isAvailable ? '' : 'bg-mist/40'}`}>
+                      {/* Photo, veg mark, name, description */}
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          {p.image ? (
+                            <img src={p.image} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                          ) : (
+                            <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-mist text-ink/25">
+                              <UtensilsCrossed size={18} />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border-2 ${p.isVeg ? 'border-green-600' : 'border-red-600'}`}
+                              >
+                                <span className={`h-1.5 w-1.5 rounded-full ${p.isVeg ? 'bg-green-600' : 'bg-red-600'}`} />
+                              </span>
+                              <span className="sr-only">{p.isVeg ? 'Veg' : 'Non-veg'}</span>
+                              <span className="truncate font-semibold text-ink">{p.name}</span>
+                              {p.shortCode && (
+                                <span className="shrink-0 rounded bg-mist px-1.5 py-0.5 font-mono text-[10px] text-ink/50">{p.shortCode}</span>
+                              )}
+                            </div>
+                            {p.description && (
+                              <p className="mt-0.5 line-clamp-2 max-w-md text-xs leading-snug text-ink/50">{p.description}</p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right font-semibold tabular-nums text-ink">{sym}{p.price.toFixed(2)}</td>
+                      <td className="px-3 py-3">
+                        <span className="inline-flex max-w-[9rem] items-center gap-1.5 text-xs text-ink/70">
+                          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: p.category?.color ?? '#999' }} />
+                          <span className="truncate">{p.category?.name ?? '—'}</span>
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-center text-xs text-ink/60">{p.taxPercent}%</td>
+                      <td className="px-3 py-3 text-center text-xs">
+                        {p.stock === -1 ? (
+                          <span className="text-ink/25">—</span>
+                        ) : (
+                          <span className={p.stock <= 5 ? 'font-semibold text-orange-600' : 'text-ink/70'}>{p.stock}</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={p.isAvailable}
+                          aria-label={`${p.name} available`}
+                          title={p.isAvailable ? 'Available — click to hide from the POS' : 'Hidden — click to make available'}
+                          onClick={() => { void toggleAvail(p); }}
+                          disabled={toggling.has(p._id)}
+                          className={`relative inline-flex h-5 w-9 rounded-full transition-colors ${p.isAvailable ? 'bg-green-600' : 'bg-ink/20'}`}
+                        >
+                          <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${p.isAvailable ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                        </button>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => setEditing(p)}
+                            aria-label={`Edit ${p.name}`}
+                            className="flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-ink/70 hover:bg-mist"
+                          >
+                            <Edit2 size={12} />Edit
+                          </button>
+                          <button
+                            onClick={() => { void handleDelete(p); }}
+                            aria-label={`Delete ${p.name}`}
+                            title="Delete"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
-          </>
-        )}
+
+          {/* Pages */}
+          {visible.length > PAGE_SIZE && (
+            <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-ink/60">
+              <span>
+                Showing <b className="text-ink">{firstRow + 1}</b> to <b className="text-ink">{Math.min(firstRow + PAGE_SIZE, visible.length)}</b> of <b className="text-ink">{visible.length}</b> results
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setPage(pageSafe - 1)}
+                  disabled={pageSafe === 1}
+                  aria-label="Previous page"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border hover:bg-mist disabled:opacity-40"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                {Array.from({ length: pages }, (_, i) => i + 1).map(n => (
+                  <button
+                    key={n}
+                    onClick={() => setPage(n)}
+                    aria-current={n === pageSafe ? 'page' : undefined}
+                    className={`h-8 min-w-[2rem] rounded-lg border px-2 font-medium ${
+                      n === pageSafe ? 'border-ink bg-ink text-white' : 'border-border hover:bg-mist'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+                <button
+                  onClick={() => setPage(pageSafe + 1)}
+                  disabled={pageSafe === pages}
+                  aria-label="Next page"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border hover:bg-mist disabled:opacity-40"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </nav>
+          )}
+        </div>
       </div>
 
       {editing !== null && (
@@ -667,8 +688,24 @@ function CategoriesPanel({
   const [editing, setEditing]   = useState<Category | 'new' | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [alertMsg, setAlertMsg] = useState<string | null>(null);
+  const [search, setSearch]     = useState('');
+  const [counts, setCounts]     = useState<Map<string, number> | null>(null);
 
   useShortcut('F2', () => setEditing('new'), editing === null);
+
+  // Item count per category (all items, available or not)
+  useEffect(() => {
+    let live = true;
+    fetchProducts()
+      .then(list => {
+        if (!live) return;
+        const m = new Map<string, number>();
+        for (const p of list) if (p.category?._id) m.set(p.category._id, (m.get(p.category._id) ?? 0) + 1);
+        setCounts(m);
+      })
+      .catch(() => { if (live) setCounts(null); });
+    return () => { live = false; };
+  }, [categories]);
 
   async function handleDelete(c: Category) {
     if (
@@ -688,22 +725,35 @@ function CategoriesPanel({
     }
   }
 
+  const q = search.trim().toLowerCase();
+  const shown = q ? categories.filter(c => c.name.toLowerCase().includes(q)) : categories;
+
   return (
     <div className="flex flex-1 min-h-0 flex-col">
       {/* Toolbar */}
-      <div className="shrink-0 flex items-center justify-between border-b border-border bg-canvas px-5 py-2.5">
+      <div className="shrink-0 flex flex-wrap items-center gap-3 border-b border-border bg-canvas px-5 py-3">
+        <div className="relative w-full max-w-sm">
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/35" />
+          <input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search categories…"
+            aria-label="Search categories"
+            className="w-full rounded-lg border border-border bg-canvas py-2 pl-9 pr-3 text-sm text-ink outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20"
+          />
+        </div>
         <span className="text-sm text-ink/50">{categories.length} categories</span>
         <button
           onClick={() => setEditing('new')}
-          className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand/90"
+          className="ml-auto flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand/90"
         >
-          <Plus size={13} />New (F2)
+          <Plus size={15} />Add category (F2)
         </button>
       </div>
 
-      {/* Grid */}
-      <div className="flex-1 min-h-0 overflow-y-auto bg-canvas scrollbar-hide p-5">
-        {alertMsg && <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700 flex justify-between"><span>{alertMsg}</span><button onClick={() => setAlertMsg(null)} className="ml-2 text-red-400 hover:text-red-600">✕</button></div>}
+      {/* Table */}
+      <div className="flex-1 min-h-0 overflow-y-auto bg-canvas scrollbar-hide">
+        {alertMsg && <div className="m-5 mb-0 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700 flex justify-between"><span>{alertMsg}</span><button onClick={() => setAlertMsg(null)} className="ml-2 text-red-400 hover:text-red-600">✕</button></div>}
         {categories.length === 0 ? (
           <div className="flex h-48 flex-col items-center justify-center text-ink/40">
             <p className="text-sm">No categories yet</p>
@@ -715,47 +765,61 @@ function CategoriesPanel({
             </button>
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {categories.map(c => (
-              <div
-                key={c._id}
-                className="flex items-center gap-3 rounded-xl border border-border bg-canvas px-4 py-3 shadow-sm"
-              >
-                <div
-                  className="h-10 w-10 shrink-0 rounded-lg"
-                  style={{ backgroundColor: c.color }}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-semibold text-ink">{c.name}</div>
-                  <div className="mt-0.5 flex items-center gap-2">
-                    <span className="text-[10px] text-ink/40">#{c.sortOrder}</span>
-                    <span
-                      className={`text-[10px] font-medium ${
-                        c.isActive ? 'text-green-600' : 'text-ink/40'
-                      }`}
-                    >
-                      {c.isActive ? '● Active' : '○ Inactive'}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    onClick={() => setEditing(c)}
-                    className="rounded-lg p-1.5 text-ink/40 hover:bg-border/40 hover:text-ink/70"
-                  >
-                    <Edit2 size={13} />
-                  </button>
-                  <button
-                    onClick={() => { void handleDelete(c); }}
-                    disabled={deleting === c._id}
-                    className="rounded-lg p-1.5 text-ink/40 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 z-10 bg-mist text-left text-xs font-semibold uppercase tracking-wide text-ink/50">
+              <tr>
+                <th scope="col" className="px-5 py-3">Category</th>
+                <th scope="col" className="px-3 py-3">Menu items</th>
+                <th scope="col" className="px-3 py-3">Order</th>
+                <th scope="col" className="px-3 py-3">Status</th>
+                <th scope="col" className="px-5 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {shown.map(c => {
+                const n = counts?.get(c._id);
+                return (
+                  <tr key={c._id} className="hover:bg-mist/50">
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        <span aria-hidden="true" className="h-8 w-8 shrink-0 rounded-lg" style={{ backgroundColor: c.color }} />
+                        <span className="font-semibold text-ink">{c.name}</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3 text-ink/70">{n === undefined ? (counts ? '0 items' : '—') : `${n} ${n === 1 ? 'item' : 'items'}`}</td>
+                    <td className="px-3 py-3 text-ink/50">#{c.sortOrder}</td>
+                    <td className="px-3 py-3">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${c.isActive ? 'bg-green-50 text-green-700' : 'bg-border/40 text-ink/50'}`}>
+                        {c.isActive ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => setEditing(c)}
+                          aria-label={`Edit ${c.name}`}
+                          className="flex items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-semibold text-ink/70 hover:bg-mist"
+                        >
+                          <Edit2 size={13} />Edit
+                        </button>
+                        <button
+                          onClick={() => { void handleDelete(c); }}
+                          disabled={deleting === c._id}
+                          aria-label={`Delete ${c.name}`}
+                          className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100 disabled:opacity-40"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {shown.length === 0 && (
+                <tr><td colSpan={5} className="px-5 py-10 text-center text-sm text-ink/40">No category matches “{search}”.</td></tr>
+              )}
+            </tbody>
+          </table>
         )}
       </div>
 

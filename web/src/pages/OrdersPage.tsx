@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCashier } from '../context/CashierContext';
-import { RefreshCw, Search, ChevronLeft, ChevronRight, Calendar, X, Banknote, CreditCard, Smartphone, CheckCircle2, Plus } from 'lucide-react';
+import { RefreshCw, Search, ChevronLeft, ChevronRight, Calendar, X, Banknote, CreditCard, Smartphone, CheckCircle2, Plus, ShoppingBag, Bike, QrCode, UtensilsCrossed } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import type { OrderListItem } from '../types';
 import { fetchOrders, updateOrderStatus } from '../api/orders';
@@ -112,6 +112,20 @@ const PAY_METHODS: { key: string; label: string; icon: React.ReactNode }[] = [
   { key: 'upi',  label: 'UPI',  icon: <Smartphone size={14} /> },
   { key: 'card', label: 'Card', icon: <CreditCard  size={14} /> },
 ];
+
+// ── Order card badge: the table, or what kind of order it is ─────────────────
+function OrderBadge({ order }: { order: OrderListItem }) {
+  const base = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-lg';
+  if (order.orderSource === 'dine-in' && order.tableNumber) {
+    const t = order.tableNumber.length <= 4 ? order.tableNumber : order.tableNumber.slice(0, 3);
+    return <span aria-hidden className={`${base} bg-brand/10 text-sm font-bold text-brand`}>{/^\d+$/.test(t) ? `T${t}` : t}</span>;
+  }
+  const Icon = order.orderSource === 'takeaway' ? ShoppingBag
+    : order.orderSource === 'qr' ? QrCode
+    : ['swiggy', 'zomato', 'admin'].includes(order.orderSource) ? Bike
+    : UtensilsCrossed;
+  return <span aria-hidden className={`${base} bg-amber-50 text-amber-600`}><Icon size={18} /></span>;
+}
 
 // ── OrderDetailDrawer ─────────────────────────────────────────────────────────
 
@@ -624,55 +638,85 @@ export function OrdersPage() {
   return (
     <div className="flex h-full flex-col">
 
-      {/* Topbar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-canvas px-5 py-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-base font-semibold text-ink">Orders</h1>
-          {!loading && (
-            <span className="rounded-full bg-ink/[0.08] px-2.5 py-0.5 text-xs font-medium text-ink/50">
-              {total}
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Header: title, filters, New Order */}
+      <div className="shrink-0 space-y-3 border-b border-border bg-canvas px-5 py-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-xl font-semibold text-ink">
+            Orders{!loading && <span className="ml-1.5 font-normal text-ink/50">({total})</span>}
+          </h1>
+          <div className="flex-1" />
+          <button
+            onClick={() => void load(1)}
+            disabled={loading}
+            aria-label="Refresh"
+            title="Refresh"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-ink/50 hover:bg-mist disabled:opacity-40"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          </button>
           <Link
             to="/cashier"
             onClick={() => setActiveTab('new-order')}   // open the New Order screen, not the POS home
             data-testid="new-order-btn"
-            className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand/90"
+            className="flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand/90"
           >
-            <Plus size={13} />
+            <Plus size={15} />
             New Order
           </Link>
-          <div className="flex overflow-hidden rounded-lg border border-border">
-            {RANGE_OPTIONS.map(r => (
-              <button
-                key={r.key}
-                onClick={() => { setRangeMode(r.key); setSelected(null); }}
-                className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                  rangeMode === r.key ? 'bg-brand text-white' : 'bg-canvas text-ink/50 hover:bg-ink/5'
-                }`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor="orders-range">Period</label>
+          <select
+            id="orders-range"
+            value={rangeMode}
+            onChange={e => { setRangeMode(e.target.value as RangeMode); setSelected(null); }}
+            className="h-9 rounded-lg border border-border bg-canvas px-3 text-sm text-ink outline-none focus:border-brand/50"
+          >
+            {RANGE_OPTIONS.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
+          </select>
 
           {rangeMode === 'today' && (
             <div className="relative flex items-center">
-              <Calendar size={13} className="pointer-events-none absolute left-2.5 text-ink/40" />
+              <Calendar size={14} className="pointer-events-none absolute left-3 text-ink/40" />
               <input
                 type="date"
+                aria-label="Day"
                 value={date}
                 max={todayStr()}
                 onChange={e => setDate(e.target.value)}
-                className="h-8 rounded-lg border border-border bg-mist pl-7 pr-3 text-xs text-ink outline-none focus:border-brand/50"
+                className="h-9 rounded-lg border border-border bg-canvas pl-9 pr-3 text-sm text-ink outline-none focus:border-brand/50"
               />
             </div>
           )}
 
-          <div className="relative">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink/30" />
+          <label className="sr-only" htmlFor="orders-status">Status</label>
+          <select
+            id="orders-status"
+            value={status}
+            onChange={e => { setStatus(e.target.value as StatusFilter); setSelected(null); }}
+            className="h-9 rounded-lg border border-border bg-canvas px-3 text-sm text-ink outline-none focus:border-brand/50"
+          >
+            {STATUSES.map(s => (
+              <option key={s} value={s}>
+                {s === 'all' ? 'All statuses' : (STATUS_CFG[s]?.label ?? s)}
+                {s !== 'all' && pageCounts[s] ? ` (${pageCounts[s]})` : ''}
+              </option>
+            ))}
+          </select>
+
+          <label className="sr-only" htmlFor="orders-source">Source</label>
+          <select
+            id="orders-source"
+            value={source}
+            onChange={e => { setSource(e.target.value as SourceFilter); setSelected(null); }}
+            className="h-9 rounded-lg border border-border bg-canvas px-3 text-sm text-ink outline-none focus:border-brand/50"
+          >
+            {SOURCE_FILTERS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+          </select>
+
+          <div className="relative ml-auto w-full max-w-xs">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/40" />
             <label htmlFor="orders-search" className="sr-only">Search orders</label>
             <input
               id="orders-search"
@@ -680,83 +724,14 @@ export function OrdersPage() {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Order # / table / customer"
-              className="search-input h-8 w-44 pl-7 pr-3 text-xs"
+              className="search-input h-9 w-full pl-9 pr-3 text-sm"
             />
           </div>
-
-          <button
-            onClick={() => void load(1)}
-            disabled={loading}
-            className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-ink/40 transition-colors hover:bg-ink/5 hover:text-ink/70 disabled:opacity-40"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            Refresh
-          </button>
         </div>
       </div>
 
-      {/* Status tabs */}
-      <div className="flex shrink-0 items-center overflow-x-auto border-b border-border bg-canvas px-4">
-        {STATUSES.map(s => {
-          const isActive  = status === s;
-          const cfg       = s !== 'all' ? STATUS_CFG[s] : null;
-          const cnt       = isActive ? total : (pageCounts[s] ?? 0);
-          const showBadge = isActive ? !loading : cnt > 0;
-          const tabLabel  = s === 'all' ? 'All Orders' : (STATUS_CFG[s]?.label ?? s);
-
-          return (
-            <button
-              key={s}
-              onClick={() => { setStatus(s); setSelected(null); }}
-              className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-xs font-medium transition-colors ${
-                isActive ? 'text-brand' : 'text-ink/50 hover:text-ink'
-              }`}
-            >
-              {cfg && <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${cfg.dot}`} />}
-              {tabLabel}
-              {showBadge && (
-                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                  isActive
-                    ? 'bg-brand/15 text-brand'
-                    : s === 'cancelled'
-                    ? 'bg-rose-50 text-rose-500'
-                    : 'bg-ink/[0.06] text-ink/40'
-                }`}>
-                  {cnt}
-                </span>
-              )}
-              {isActive && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-t bg-brand" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Source filter — Swiggy / Zomato / Dine In / … */}
-      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border bg-canvas px-5 py-2" role="group" aria-label="Filter by source">
-        <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-ink/35">Source</span>
-        {SOURCE_FILTERS.map(s => {
-          const on = source === s.key;
-          return (
-            <button
-              key={s.key}
-              type="button"
-              aria-pressed={on}
-              onClick={() => { setSource(s.key); setSelected(null); }}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                on ? 'border-coffee bg-coffee text-white' : 'border-border bg-canvas text-umber hover:bg-mist hover:text-coffee'
-              }`}
-            >
-              {s.label}
-              {on && !loading && s.key !== 'all' && <span className="ml-1.5 rounded-full bg-white/20 px-1.5 text-[10px] font-semibold">{total}</span>}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Order list */}
-      <div className="flex-1 overflow-y-auto">
+      {/* Order cards */}
+      <div className="flex-1 overflow-y-auto bg-mist/40">
         {error && (
           <div className="m-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             {error}
@@ -768,116 +743,50 @@ export function OrdersPage() {
         ) : filtered.length === 0 ? (
           <EmptyState status={status} rangeMode={rangeMode} search={search} source={source} />
         ) : (
-          <>
-            {/* Column headers — desktop */}
-            <div className="sticky top-0 z-10 hidden md:grid md:grid-cols-[2fr_1fr_80px_80px_100px_88px] items-center gap-2 border-b border-border/50 bg-canvas px-5 py-2 text-[10px] font-bold uppercase tracking-wider text-ink/30">
-              <span className="pl-4">Order</span>
-              <span>Table / Guest</span>
-              <span>Type</span>
-              <span>Time</span>
-              <span>Status</span>
-              <span className="text-right">Amount</span>
-            </div>
-
-            <div className="divide-y divide-border/40">
-              {filtered.map(order => {
-                const cfg   = STATUS_CFG[order.status];
-                const src   = SOURCE_BADGE[order.orderSource];
-                const isSel = selected?._id === order._id;
-
-                return (
-                  <div
-                    key={order._id}
+          <ul className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {filtered.map(order => {
+              const cfg    = STATUS_CFG[order.status];
+              const src    = SOURCE_BADGE[order.orderSource];
+              const isSel  = selected?._id === order._id;
+              const nItems = order.items.reduce((s, i) => s + (i.quantity ?? 1), 0) || order.items.length;
+              const amount = order.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+              const who    = order.customerName?.trim() || (order.tableNumber ? `Table ${order.tableNumber}` : (src?.label ?? 'Walk-in'));
+              return (
+                <li key={order._id}>
+                  <button
+                    type="button"
                     onClick={() => setSelected(isSel ? null : order)}
-                    className={`relative cursor-pointer px-5 py-3 transition-colors ${isSel ? 'bg-brand/[0.04]' : 'hover:bg-mist'}`}
+                    aria-label={`Order #${order.orderNumber}, ${who}, ${cfg?.label ?? order.status}, ${sym}${amount}`}
+                    className={`flex w-full flex-col rounded-xl border bg-canvas p-4 text-left transition-shadow hover:shadow-md ${
+                      isSel ? 'border-brand ring-1 ring-brand' : 'border-border'
+                    }`}
                   >
-                    <div className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-r ${cfg?.bar ?? 'bg-ink/10'}`} />
-
-                    {/* Desktop row */}
-                    <div className="hidden md:grid md:grid-cols-[2fr_1fr_80px_80px_100px_88px] items-center gap-2">
-
-                      <div className="min-w-0 pl-4">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-ink">#{order.orderNumber}</span>
-                          {order.isParcel && (
-                            <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand leading-none">Parcel</span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 truncate text-[11px] text-ink/40">
-                          {order.items.length} item{order.items.length !== 1 ? 's' : ''}
-                          {order.items.length > 0 && (
-                            <span className="ml-1 text-ink/30">
-                              · {order.items.slice(0, 2).map(i => i.productName).join(', ')}
-                              {order.items.length > 2 && ` +${order.items.length - 2}`}
-                            </span>
-                          )}
-                        </p>
+                    <div className="flex items-start gap-3">
+                      <OrderBadge order={order} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-ink">{who}</p>
+                        <p className="truncate text-sm text-ink/70" title={`Order #${order.orderNumber}`}>Order #{order.orderNumber}</p>
                       </div>
-
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-ink">{order.tableNumber || '—'}</p>
-                        {order.customerName && (
-                          <p className="truncate text-[11px] text-ink/45">{order.customerName}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none ${src?.cls ?? 'bg-ink/5 text-ink/50'}`}>
-                          {src?.label ?? order.orderSource}
-                        </span>
-                      </div>
-
-                      <div className="text-xs text-ink/50">
-                        <div>{fmtTime(order.createdAt)}</div>
-                        <div className="text-[10px] text-ink/30">{fmtDate(order.createdAt)}</div>
-                      </div>
-
-                      <div>
-                        <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize leading-none ${cfg?.pill ?? 'bg-ink/5 text-ink/40 border-ink/10'}`}>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${cfg?.pill ?? 'border-ink/10 bg-ink/5 text-ink/50'}`}>
                           {cfg?.label ?? order.status}
                         </span>
-                      </div>
-
-                      <div className="text-right">
-                        <span className="text-sm font-bold tabular-nums text-ink">
-                          {sym}{order.grandTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                        </span>
+                        {order.isParcel && <span className="text-[11px] font-medium text-brand">Parcel</span>}
                       </div>
                     </div>
-
-                    {/* Mobile card */}
-                    <div className="block md:hidden pl-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs font-bold text-ink">#{order.orderNumber}</span>
-                            {order.isParcel && (
-                              <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand leading-none">Parcel</span>
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-xs text-ink/60">
-                            {order.tableNumber || '—'}{order.customerName && ` · ${order.customerName}`}
-                          </p>
-                          <p className="text-[11px] text-ink/40">
-                            {order.items.length} item{order.items.length !== 1 ? 's' : ''} · {fmtTime(order.createdAt)}
-                          </p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <p className="text-sm font-bold tabular-nums text-ink">
-                            {sym}{order.grandTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                          </p>
-                          <span className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize leading-none ${cfg?.pill ?? 'bg-ink/5 text-ink/40 border-ink/10'}`}>
-                            {cfg?.label ?? order.status}
-                          </span>
-                        </div>
-                      </div>
+                    <div className="mt-3 flex items-center justify-between text-xs text-ink/55">
+                      <span>{fmtDate(order.createdAt)}, {fmtTime(order.createdAt)}</span>
+                      <span className="font-medium text-ink/70">{nItems} item{nItems !== 1 ? 's' : ''}</span>
                     </div>
-
-                  </div>
-                );
-              })}
-            </div>
-          </>
+                    <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
+                      <span className="text-lg font-bold tabular-nums text-ink">{sym}{amount}</span>
+                      <span className="text-xs font-medium text-ink/60">{src?.label ?? order.orderSource}</span>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
 

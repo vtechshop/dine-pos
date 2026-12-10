@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Search, ShoppingCart, X, Plus, Minus, Trash2,
   UtensilsCrossed, ShoppingBag, Truck, ChevronRight, ChevronLeft,
-  AlertCircle, Check, Loader2, Star, ScanBarcode,
+  AlertCircle, Check, Loader2, Star, ScanBarcode, ConciergeBell,
 } from 'lucide-react';
 import { useCashier, calcCartTotals, type CartItem, type HeldBill } from '../../context/CashierContext';
 import { ModifierDialog, type ModifierResult } from './ModifierDialog';
@@ -104,7 +104,7 @@ function ProductCard({
         ? 'border-border bg-ivory/60'
         : cartQty > 0
           ? 'border-brand/60 ring-1 ring-brand/25 hover:shadow-md'
-          : 'border-border hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md'
+          : 'border-border hover:border-brand/40 hover:shadow-md'
     }`}>
       <button
         type="button"
@@ -113,29 +113,31 @@ function ProductCard({
         aria-label={`Add ${product.name}`}
         className={`flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed ${product.isAvailable ? '' : 'opacity-55'}`}
       >
-        {/* Compact card: a thin strip for the stock dot and favourite star, then the dish. No banner —
-            most dishes have no photo, and a block of initials on every card was noise. A dish with a
-            photo shows it as a small thumbnail beside its name, so every card stays the same height. */}
-        <div aria-hidden className="h-7" />
+        {/* Photo first: the dish photo fills the top of the tile; dishes without a photo show a
+            plain cloche so every tile keeps the same shape. Name, veg mark and price sit below. */}
+        <div className="relative aspect-[4/3] w-full overflow-hidden bg-mist">
+          {showImg ? (
+            <img
+              src={product.image}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+            />
+          ) : (
+            <span aria-hidden className="flex h-full w-full items-center justify-center text-ink/20">
+              <ConciergeBell size={36} strokeWidth={1.25} />
+            </span>
+          )}
+        </div>
 
-        <div className="flex flex-1 flex-col gap-1 px-2.5 pb-2.5">
-          <div className="flex items-start gap-2">
-            {showImg && (
-              <img
-                src={product.image}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                onError={() => setImgFailed(true)}
-                className="h-10 w-10 shrink-0 rounded-md bg-paper object-cover"
-              />
-            )}
-            <div className="flex min-w-0 items-start gap-1.5">
-              <span title={isVeg ? 'Veg' : 'Non-veg'} className={`mt-0.5 h-3 w-3 shrink-0 rounded-sm border ${isVeg ? 'border-green-600' : 'border-red-600'}`}>
-                <span className={`m-[2px] block h-1.5 w-1.5 rounded-full ${isVeg ? 'bg-green-600' : 'bg-red-600'}`} />
-              </span>
-              <p className="line-clamp-2 text-[13px] font-medium leading-tight text-ink">{product.name}</p>
-            </div>
+        <div className="flex flex-1 flex-col gap-1 px-2.5 pb-2.5 pt-2">
+          <div className="flex min-w-0 items-start gap-1.5">
+            <span title={isVeg ? 'Veg' : 'Non-veg'} className={`mt-0.5 h-3 w-3 shrink-0 rounded-sm border ${isVeg ? 'border-green-600' : 'border-red-600'}`}>
+              <span className={`m-[2px] block h-1.5 w-1.5 rounded-full ${isVeg ? 'bg-green-600' : 'bg-red-600'}`} />
+            </span>
+            <p className="line-clamp-2 text-[13px] font-semibold leading-tight text-ink">{product.name}</p>
           </div>
           {variantCount > 0 && (
             <p className="text-[11px] text-ink/50">{variantCount} size{variantCount === 1 ? '' : 's'}</p>
@@ -143,16 +145,14 @@ function ProductCard({
           {product.stock !== undefined && product.stock >= 0 && product.stock <= 5 && (
             <p className="text-[11px] text-amber-600">Only {product.stock} left</p>
           )}
-          <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+          <div className="mt-auto flex items-center justify-between gap-2 pt-0.5">
             <span className="text-sm font-bold text-ink">
               {variantCount > 0 && <span className="text-[11px] font-normal text-ink/50">from </span>}
               {fmtINR(sym, product.price)}
             </span>
             {product.isAvailable && cartQty > 0 && <span aria-hidden className="h-[26px] w-[88px]" />}
-            {product.isAvailable && cartQty === 0 && (
-              <span className="rounded-md bg-action px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition duration-150 group-hover:bg-coffee group-hover:shadow-md group-active:bg-action-press group-active:shadow-none">
-                {options ? 'Choose' : 'Add'}
-              </span>
+            {product.isAvailable && cartQty === 0 && options && (
+              <span className="text-[11px] font-semibold text-brand">Choose</span>
             )}
           </div>
         </div>
@@ -167,7 +167,7 @@ function ProductCard({
         aria-label={product.isAvailable ? `Mark ${product.name} out of stock` : `Mark ${product.name} back in stock`}
         className={`absolute left-2 top-2 z-[1] flex items-center rounded-full ring-1 transition hover:ring-2 disabled:cursor-default disabled:hover:ring-1 ${
           product.isAvailable
-            ? 'h-5 w-5 justify-center bg-white/95 ring-green-200 hover:ring-green-300'
+            ? 'h-5 w-5 justify-center bg-white/95 shadow-sm ring-green-200 hover:ring-green-300'
             : 'bg-white px-2 py-0.5 text-[10px] font-semibold text-red-600 ring-red-200 hover:ring-red-300'
         }`}
       >
@@ -256,17 +256,10 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
   const total = unitPrice * item.quantity;
 
   return (
-    <div className="border-b border-border/60 py-2 last:border-0 last:pb-0">
-      <div className="flex items-start gap-2">
-        <div className="h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-mist">
-          {image && !imgFailed ? (
-            <img src={image} alt="" loading="lazy" onError={() => setImgFailed(true)} className="h-full w-full object-contain p-0.5" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center"><UtensilsCrossed size={13} className="text-ink/20" /></div>
-          )}
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-medium leading-tight text-ink truncate">{item.productName}</p>
+    <div className="border-b border-border/60 px-3 py-2 last:border-0">
+      <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_1.75rem] items-start gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-xs font-semibold leading-tight text-ink">{item.productName}</p>
           {item.variantName && (
             <p className="text-[10px] text-ink/50">{item.variantName}</p>
           )}
@@ -288,33 +281,35 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
             )}
           </p>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center justify-center overflow-hidden rounded-md border border-border">
           <button
             type="button"
             onClick={() => onQty(item.id, item.quantity - 1)}
-            className="flex h-6 w-6 items-center justify-center rounded-md border border-border text-ink/60 hover:bg-mist"
+            aria-label={`Decrease quantity of ${item.productName}`}
+            className="flex h-7 w-7 items-center justify-center text-ink/60 hover:bg-mist"
           >
             <Minus size={11} />
           </button>
-          <span className="w-5 text-center text-xs font-semibold text-ink">{item.quantity}</span>
+          <span className="w-6 text-center text-xs font-semibold tabular-nums text-ink">{item.quantity}</span>
           <button
             type="button"
             onClick={() => onQty(item.id, item.quantity + 1)}
-            className="flex h-6 w-6 items-center justify-center rounded-md border border-border text-ink/60 hover:bg-mist"
+            aria-label={`Increase quantity of ${item.productName}`}
+            className="flex h-7 w-7 items-center justify-center text-ink/60 hover:bg-mist"
           >
             <Plus size={11} />
           </button>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-xs font-semibold text-ink w-16 text-right">{fmtINR(sym, total)}</span>
-          <button
-            type="button"
-            onClick={() => onRemove(item.id)}
-            className="rounded-md p-1 text-ink/35 hover:bg-red-50 hover:text-red-500"
-          >
-            <Trash2 size={12} />
-          </button>
-        </div>
+        <span className="pt-1.5 text-right text-xs font-semibold tabular-nums text-ink">{fmtINR(sym, total)}</span>
+        <button
+          type="button"
+          onClick={() => onRemove(item.id)}
+          aria-label={`Delete ${item.productName} from the order`}
+          title="Remove"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-ink/35 hover:bg-red-50 hover:text-red-500"
+        >
+          <Trash2 size={12} />
+        </button>
       </div>
 
       {editNotes ? (
@@ -1158,49 +1153,12 @@ export function NewOrderPanel() {
 
   return (
     <div className="flex flex-col gap-4 lg:h-full lg:flex-row">
-      {/* ── Category rail (wide screens; phones use the pill row) ─────────────── */}
-      <nav aria-label="Categories" className={`hidden w-36 shrink-0 flex-col gap-1 overflow-y-auto rounded-xl border border-border bg-canvas p-1.5 xl:w-44 ${railOpen ? 'lg:flex' : ''}`}>
-        <button
-          type="button"
-          onClick={() => toggleRail(false)}
-          title="Hide categories"
-          className="mb-0.5 flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink/45 hover:bg-mist hover:text-ink/70"
-        >
-          Categories <ChevronLeft size={14} />
-        </button>
-        <CatButton active={!activeCat} onClick={() => { setSearch(''); setActiveCat(''); }}>
-          <span className="flex-1">All</span>
-          <span className="text-[10px] opacity-60">{products.length}</span>
-        </CatButton>
-        <CatButton active={activeCat === FAVS_CAT} onClick={() => { setSearch(''); setActiveCat(activeCat === FAVS_CAT ? '' : FAVS_CAT); }}>
-          <Star size={11} className={activeCat === FAVS_CAT ? 'fill-white' : 'fill-amber-400 text-amber-400'} />
-          <span className="flex-1">Favorites</span>
-          {favorites.length > 0 && <span className="text-[10px] opacity-70">{favorites.length}</span>}
-        </CatButton>
-        {categories.map(cat => (
-          <CatButton key={cat._id} active={activeCat === cat._id} onClick={() => { setSearch(''); setActiveCat(activeCat === cat._id ? '' : cat._id); }}>
-            <span className="min-w-0 flex-1 truncate" title={cat.name}>{catLabel(cat.name)}</span>
-            <span className="text-[10px] opacity-60">{categoryCounts.get(String(cat._id)) ?? 0}</span>
-          </CatButton>
-        ))}
-      </nav>
-
       {/* ── MIDDLE: menu (search + items) ─────────────────────────────────────── */}
       {/* Wide screens: this column scrolls on its own (search + categories pinned). Narrow: the page scrolls, cart below */}
       <div className="min-w-0 space-y-2.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
         <div className="sticky top-0 z-10 space-y-2 bg-mist pb-1">
         {/* Search */}
         <div className="flex items-center gap-2">
-        {!railOpen && (
-          <button
-            type="button"
-            onClick={() => toggleRail(true)}
-            title="Show categories"
-            className="hidden shrink-0 items-center gap-1 rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs font-semibold text-ink/65 hover:bg-mist lg:flex"
-          >
-            <ChevronRight size={14} /> Categories
-          </button>
-        )}
         <div className="relative min-w-0 flex-1">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/35" />
           <input
@@ -1221,15 +1179,15 @@ export function NewOrderPanel() {
 
         {/* Category tabs (with Favorites) */}
         {!search && (
-          <div ref={pillsRef} className={`flex gap-1.5 overflow-x-auto px-0.5 pb-1 scroll-smooth scrollbar-hide ${railOpen ? 'lg:hidden' : ''}`}>
+          <div ref={pillsRef} role="group" aria-label="Categories" className="flex flex-wrap gap-1.5 px-0.5 pb-1">
             <button
               type="button"
               onClick={() => { pillsRef.current?.scrollTo({ left: 0 }); setActiveCat(''); }}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                !activeCat ? 'border border-brand bg-brand text-white shadow-sm' : 'border border-border bg-canvas text-umber transition-colors duration-150 hover:bg-mist hover:text-coffee'
+                !activeCat ? 'border border-ink bg-ink text-white shadow-sm' : 'border border-border bg-canvas text-ink/75 transition-colors duration-150 hover:border-ink/30 hover:text-ink'
               }`}
             >
-              All
+              Show All
             </button>
             <button
               type="button"
@@ -1237,7 +1195,7 @@ export function NewOrderPanel() {
               className={`shrink-0 flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 activeCat === FAVS_CAT
                   ? 'bg-amber-400 text-white'
-                  : 'border border-border bg-canvas text-umber transition-colors duration-150 hover:bg-mist hover:text-coffee'
+                  : 'border border-border bg-canvas text-ink/75 transition-colors duration-150 hover:border-ink/30 hover:text-ink'
               }`}
             >
               <Star size={10} className={activeCat === FAVS_CAT ? 'fill-white' : 'fill-amber-400'} />
@@ -1254,7 +1212,7 @@ export function NewOrderPanel() {
                 type="button"
                 onClick={() => setActiveCat(activeCat === cat._id ? '' : cat._id)}
                 className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  activeCat === cat._id ? 'border border-brand bg-brand text-white shadow-sm' : 'border border-border bg-canvas text-umber transition-colors duration-150 hover:bg-mist hover:text-coffee'
+                  activeCat === cat._id ? 'border border-ink bg-ink text-white shadow-sm' : 'border border-border bg-canvas text-ink/75 transition-colors duration-150 hover:border-ink/30 hover:text-ink'
                 }`}
               >
                 {catLabel(cat.name)}
@@ -1318,7 +1276,7 @@ export function NewOrderPanel() {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2.5 pb-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 pb-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
             {visibleProducts.map(p => (
               <ProductCard
                 key={p._id}
@@ -1607,7 +1565,13 @@ export function NewOrderPanel() {
 
         {/* Cart items */}
         {cart.length > 0 && (
-          <div className="rounded-xl border border-border bg-canvas px-3 py-2 max-h-64 overflow-y-auto">
+          <div className="max-h-72 overflow-y-auto rounded-xl border border-border bg-canvas">
+            <div aria-hidden className="sticky top-0 z-[1] grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_1.75rem] items-center gap-2 border-b border-border bg-mist px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-ink/50">
+              <span>Item name</span>
+              <span className="text-center">Qty</span>
+              <span className="text-right">Amount</span>
+              <span />
+            </div>
             {cart.map(item => (
               <CartRow
                 key={item.id}
@@ -1829,7 +1793,7 @@ export function NewOrderPanel() {
                 type="button"
                 title="Save this cart for later without sending it anywhere"
                 onClick={handleHold}
-                className="flex flex-col items-center justify-center rounded-xl border border-border bg-ivory py-1.5 text-xs font-semibold text-ink transition hover:bg-beige"
+                className="flex flex-col items-center justify-center rounded-lg bg-amber-500 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-600"
               >
                 Hold
                 <span className="text-[10px] font-normal opacity-75 [@media(max-height:820px)]:hidden">save for later</span>
@@ -1840,7 +1804,7 @@ export function NewOrderPanel() {
                 onClick={() => void handleConfirmOrder({ pay: false, print: false })}
                 disabled={submitting || !canKot}
                 aria-busy={submitting}
-                className="flex flex-col items-center justify-center rounded-xl border border-border bg-beige py-1.5 text-xs font-semibold text-coffee transition hover:bg-beige/60 disabled:opacity-50"
+                className="flex flex-col items-center justify-center rounded-lg bg-slate-700 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
               >
                 KOT
                 <span className="text-[10px] font-normal opacity-75 [@media(max-height:820px)]:hidden">send to kitchen</span>
@@ -1851,7 +1815,7 @@ export function NewOrderPanel() {
                 onClick={() => void handleConfirmOrder({ pay: false, print: true })}
                 disabled={submitting || !canKot}
                 aria-busy={submitting}
-                className="flex flex-col items-center justify-center rounded-xl border border-border bg-beige py-1.5 text-xs font-semibold text-coffee transition hover:bg-beige/60 disabled:opacity-50"
+                className="flex flex-col items-center justify-center rounded-lg bg-slate-700 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
               >
                 KOT &amp; Print
                 <span className="text-[10px] font-normal opacity-75 [@media(max-height:820px)]:hidden">+ print bill</span>
@@ -1871,7 +1835,7 @@ export function NewOrderPanel() {
                     type="button"
                     title="Save this cart for later without sending it anywhere"
                     onClick={handleHold}
-                    className="flex flex-col items-center justify-center rounded-xl border border-border bg-ivory py-1.5 text-xs font-semibold text-ink transition hover:bg-beige"
+                    className="flex flex-col items-center justify-center rounded-lg bg-amber-500 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-600"
                   >
                     Hold
                     <span className="text-[10px] font-normal opacity-75 [@media(max-height:820px)]:hidden">save for later</span>
@@ -1882,7 +1846,7 @@ export function NewOrderPanel() {
                   onClick={() => void handleConfirmOrder({ pay: true, print: false })}
                   disabled={submitting || !canConfirm}
                   aria-busy={submitting}
-                  className="flex items-center justify-center gap-1.5 rounded-xl bg-action py-3 text-base font-bold text-white shadow-md transition duration-150 hover:bg-coffee hover:shadow-lg active:bg-action-press active:shadow-sm disabled:opacity-50"
+                  className="flex items-center justify-center gap-1.5 rounded-lg bg-green-600 py-3 text-base font-bold text-white shadow-md transition duration-150 hover:bg-green-700 hover:shadow-lg active:shadow-sm disabled:opacity-50"
                 >
                   {submitting ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
                   Pay {fmtINR(sym, grandTotal)}
@@ -1892,7 +1856,7 @@ export function NewOrderPanel() {
                   onClick={() => void handleConfirmOrder({ pay: true, print: true })}
                   disabled={submitting || !canConfirm}
                   aria-busy={submitting}
-                  className="rounded-xl bg-action py-2.5 text-sm font-semibold text-white shadow-sm transition duration-150 hover:bg-coffee hover:shadow-md active:bg-action-press active:shadow-none disabled:opacity-50"
+                  className="rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-150 hover:bg-blue-700 hover:shadow-md active:shadow-none disabled:opacity-50"
                 >
                   Pay &amp; Print
                 </button>

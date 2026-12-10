@@ -50,7 +50,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     heading: 'Menu & Catalog',
     items: [
-      { to: '/products',               icon: Package,    label: 'Products'   },
+      { to: '/products',               icon: Package,    label: 'Menu'       },
       { to: '/inventory',              icon: Archive,    label: 'Inventory'  },
       { to: '/inventory-intelligence', icon: TrendingUp, label: 'Stock Intel' },
     ],

@@ -135,96 +135,167 @@ interface ResFormProps {
   title: string;
 }
 
+type Meal = 'breakfast' | 'lunch' | 'dinner';
+const MEALS: { key: Meal; label: string }[] = [
+  { key: 'breakfast', label: 'Breakfast' },
+  { key: 'lunch',     label: 'Lunch' },
+  { key: 'dinner',    label: 'Dinner' },
+];
+
+/** '07:30 PM' → minutes after midnight */
+function slotMinutes(t: string): number {
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(t.trim());
+  if (!m) return -1;
+  let h = Number(m[1]) % 12;
+  if (m[3].toUpperCase() === 'PM') h += 12;
+  return h * 60 + Number(m[2]);
+}
+
+/** Breakfast before 11:30 AM, lunch until 4 PM, dinner after. */
+function mealOf(t: string): Meal {
+  const mins = slotMinutes(t);
+  if (mins < 0) return 'dinner';
+  if (mins < 11 * 60 + 30) return 'breakfast';
+  if (mins < 16 * 60) return 'lunch';
+  return 'dinner';
+}
+
 function ResForm({ initial, onSave, onCancel, saving, error, title }: ResFormProps) {
   const [form, setForm] = useState<ResFormState>(initial ?? BLANK_FORM);
+  const [meal, setMeal] = useState<Meal>(() => mealOf((initial ?? BLANK_FORM).time));
   const set = <K extends keyof ResFormState>(k: K, v: string) =>
     setForm(p => ({ ...p, [k]: v }));
 
   const inputCls =
     'block w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20';
+  const labelCls = 'mb-1.5 block text-sm font-medium text-ink/80';
 
   const valid = form.customerName.trim() && form.phone.trim() && form.partySize && form.date && form.time;
+  // A saved time that is not one of the half-hour slots still shows (and stays selected).
+  const slots = TIME_SLOTS.includes(form.time) ? TIME_SLOTS : [...TIME_SLOTS, form.time];
+  const mealSlots = slots.filter(t => mealOf(t) === meal);
 
   return (
-    <div className="space-y-4">
-      <p className="text-xs font-semibold uppercase tracking-widest text-ink/40">{title}</p>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40">
+      <div role="dialog" aria-modal="true" aria-label={title} className="flex h-full w-full max-w-2xl flex-col bg-canvas shadow-2xl">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-6 py-4">
+          <div>
+            <h2 className="text-lg font-bold text-ink">{title}</h2>
+            <p className="mt-0.5 text-sm text-ink/50">Pick the day, the number of guests and a time.</p>
+          </div>
+          <button type="button" onClick={onCancel} aria-label="Close" className="rounded-lg p-1.5 text-ink/40 hover:bg-mist hover:text-ink">
+            <X size={18} />
+          </button>
+        </div>
 
-      {error && (
-        <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-          <AlertCircle size={13} className="mt-0.5 shrink-0" />
-          {error}
-        </div>
-      )}
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {error && (
+            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <AlertCircle size={13} className="mt-0.5 shrink-0" />
+              {error}
+            </div>
+          )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Name *</label>
-          <input className={inputCls} value={form.customerName} onChange={e => set('customerName', e.target.value)} placeholder="Guest name" />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Phone *</label>
-          <input className={inputCls} type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="Mobile number" />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Email</label>
-          <input className={inputCls} type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="Optional" />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Party size *</label>
-          <input className={inputCls} type="number" min={1} max={200} value={form.partySize} onChange={e => set('partySize', e.target.value)} />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Date *</label>
-          <input className={inputCls} type="date" value={form.date} onChange={e => set('date', e.target.value)} />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Time *</label>
-          <select className={inputCls} value={form.time} onChange={e => set('time', e.target.value)}>
-            {TIME_SLOTS.map(t => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Duration (min)</label>
-          <select className={inputCls} value={form.durationMinutes} onChange={e => set('durationMinutes', e.target.value)}>
-            {[60,90,120,150,180].map(m => <option key={m} value={m}>{m} min</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Table #</label>
-          <input className={inputCls} type="number" value={form.tableNumber} onChange={e => set('tableNumber', e.target.value)} placeholder="Optional" />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Source</label>
-          <select className={inputCls} value={form.source} onChange={e => set('source', e.target.value)}>
-            {SOURCES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Occasion</label>
-          <input className={inputCls} value={form.occasion} onChange={e => set('occasion', e.target.value)} placeholder="Birthday, anniversary…" />
-        </div>
-        <div className="col-span-2">
-          <label className="mb-1 block text-xs font-semibold text-ink/50">Notes</label>
-          <input className={inputCls} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Dietary requirements, preferences…" />
-        </div>
-      </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div>
+              <label className={labelCls}>Date *</label>
+              <input className={inputCls} type="date" value={form.date} onChange={e => set('date', e.target.value)} />
+            </div>
+            <div>
+              <label className={labelCls}>Guests *</label>
+              <input className={inputCls} type="number" min={1} max={200} value={form.partySize} onChange={e => set('partySize', e.target.value)} />
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <span className={labelCls}>Meal</span>
+              <div role="group" aria-label="Meal" className="flex overflow-hidden rounded-lg border border-border">
+                {MEALS.map(m => (
+                  <button key={m.key} type="button" aria-pressed={meal === m.key} onClick={() => setMeal(m.key)}
+                    className={`flex-1 px-2 py-2 text-xs font-semibold transition-colors ${meal === m.key ? 'bg-brand text-white' : 'bg-canvas text-ink/60 hover:bg-mist'}`}>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
 
-      <div className="flex items-center gap-2 pt-1">
-        <button
-          onClick={() => onSave(form)}
-          disabled={saving || !valid}
-          className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand/90 disabled:opacity-50"
-        >
-          <Check size={13} />
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-        <button
-          onClick={onCancel}
-          className="flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-xs font-semibold text-ink/50 hover:bg-ink/5"
-        >
-          <X size={13} />
-          Cancel
-        </button>
+          <div>
+            <span className={labelCls}>Select time slot *</span>
+            <div role="group" aria-label="Time slot" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {mealSlots.map(t => {
+                const on = form.time === t;
+                return (
+                  <button key={t} type="button" aria-pressed={on} onClick={() => set('time', t)}
+                    className={`rounded-lg border px-2 py-2 text-sm font-medium transition-colors ${on ? 'border-brand bg-brand text-white' : 'border-border bg-canvas text-ink/70 hover:border-brand/40 hover:bg-brand/5'}`}>
+                    {t}
+                  </button>
+                );
+              })}
+            </div>
+            {mealOf(form.time) !== meal && (
+              <p className="mt-1.5 text-xs text-ink/50">Chosen: {form.time}</p>
+            )}
+          </div>
+
+          <div>
+            <label className={labelCls}>Any special request?</label>
+            <textarea className={`${inputCls} h-20 resize-none`} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Dietary requirements, preferences…" />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className={labelCls}>Name *</label>
+              <input className={inputCls} value={form.customerName} onChange={e => set('customerName', e.target.value)} placeholder="Guest name" />
+            </div>
+            <div>
+              <label className={labelCls}>Phone *</label>
+              <input className={inputCls} type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="Mobile number" />
+            </div>
+            <div>
+              <label className={labelCls}>Email</label>
+              <input className={inputCls} type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="Optional" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div>
+              <label className={labelCls}>Table #</label>
+              <input className={inputCls} type="number" value={form.tableNumber} onChange={e => set('tableNumber', e.target.value)} placeholder="Optional" />
+            </div>
+            <div>
+              <label className={labelCls}>Duration</label>
+              <select className={inputCls} value={form.durationMinutes} onChange={e => set('durationMinutes', e.target.value)}>
+                {[60,90,120,150,180].map(m => <option key={m} value={m}>{m} min</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Source</label>
+              <select className={inputCls} value={form.source} onChange={e => set('source', e.target.value)}>
+                {SOURCES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Occasion</label>
+              <input className={inputCls} value={form.occasion} onChange={e => set('occasion', e.target.value)} placeholder="Birthday…" />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2 border-t border-border bg-mist px-6 py-3">
+          <button
+            onClick={() => onSave(form)}
+            disabled={saving || !valid}
+            className="flex items-center gap-1.5 rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand/90 disabled:opacity-50"
+          >
+            <Check size={15} />
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+          <button
+            onClick={onCancel}
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-canvas px-4 py-2 text-sm font-semibold text-ink/60 hover:bg-ink/5"
+          >
+            Cancel
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -893,7 +964,7 @@ export function ReservationsPage() {
 
             {/* Create form */}
             {addOpen && (
-              <div className="mb-5 rounded-xl border border-border bg-mist p-5">
+              <>
                 <ResForm
                   title="New Reservation"
                   onSave={handleCreate}
@@ -901,12 +972,12 @@ export function ReservationsPage() {
                   saving={saving}
                   error={formError}
                 />
-              </div>
+              </>
             )}
 
             {/* Edit modal */}
             {editTarget && (
-              <div className="mb-5 rounded-xl border border-brand/20 bg-mist p-5">
+              <>
                 <ResForm
                   title={`Edit — ${editTarget.customerName}`}
                   initial={formFromReservation(editTarget)}
@@ -915,7 +986,7 @@ export function ReservationsPage() {
                   saving={saving}
                   error={formError}
                 />
-              </div>
+              </>
             )}
 
             {loading && reservations.length === 0 ? (
