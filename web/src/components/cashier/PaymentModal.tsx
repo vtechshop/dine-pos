@@ -367,6 +367,7 @@ export function PaymentModal({
 
   // Adjustments
   const [tip, setTip] = useState('');
+  const TIP_PRESETS = [0, 10, 20, 50, 100];
   const [addDiscount, setAddDiscount] = useState('');
   const [showAdj, setShowAdj] = useState(false);
 
@@ -784,6 +785,26 @@ export function PaymentModal({
                         placeholder="0"
                         className="w-full rounded-lg border border-border px-2.5 py-1.5 text-sm text-ink outline-none focus:border-brand/50"
                       />
+                      {/* Quick tip: only fills the box above (same tip rules, whole rupees) */}
+                      <div role="group" aria-label="Quick tip" className="mt-1.5 flex flex-wrap gap-1">
+                        {TIP_PRESETS.map(t => {
+                          const on = t === 0 ? tipAmt === 0 : tipAmt === t;
+                          return (
+                            <button
+                              key={t}
+                              type="button"
+                              aria-pressed={on}
+                              aria-label={t === 0 ? 'No tip' : `Tip ${sym}${t}`}
+                              onClick={() => setTip(t === 0 ? '' : String(t))}
+                              className={`rounded-md border px-2 py-1 text-xs font-semibold transition ${
+                                on ? 'border-brand bg-brand/10 text-brand' : 'border-border bg-canvas text-ink/60 hover:bg-mist'
+                              }`}
+                            >
+                              {t === 0 ? 'None' : `${sym}${t}`}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 )}

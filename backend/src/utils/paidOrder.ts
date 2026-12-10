@@ -9,6 +9,18 @@
  */
 export const PAID_ORDER = { $or: [{ status: 'completed' }, { paymentTime: { $ne: null } }] };
 
+/**
+ * Expression form of "counts as a sale" — not cancelled, and PAID_ORDER — for use inside
+ * $cond / $group when one pipeline splits sales from unpaid and cancelled orders. Must give the
+ * same answer as salesMatch() (financeDefinitions.ts) for every order; a test checks that.
+ */
+export const IS_SALE_ORDER = {
+  $and: [
+    { $ne: ['$status', 'cancelled'] },
+    { $or: [{ $eq: ['$status', 'completed'] }, { $ne: [{ $ifNull: ['$paymentTime', null] }, null] }] },
+  ],
+};
+
 /** Amount refunded on an order (0 when never refunded). */
 export const REFUND_AMOUNT = { $ifNull: ['$refundAmount', 0] };
 

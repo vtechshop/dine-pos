@@ -467,77 +467,110 @@ interface StaffTableProps {
   onDeleteCancel: () => void;
 }
 
+function initialsOf(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
+}
+
+// Rows are grid <div>s with table roles (not <table>): each row stays the innermost box that
+// holds that person's Edit and Active buttons, which the Staff tests rely on.
 function StaffTable({ members, role, confirmDelId, onAdd, onEdit, onToggle, onDeleteRequest, onDeleteConfirm, onDeleteCancel }: StaffTableProps) {
+  const showTables = role === 'waiter' && members.some(m => m.tablesToday !== undefined);
+  const cols = showTables
+    ? 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_auto_auto]'
+    : 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto_auto]';
+  const label = role === 'cashier' ? 'Cashiers' : 'Waiters';
   return (
-    <div className="rounded-xl border border-border bg-canvas">
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h4 className="text-xs font-semibold text-ink">
-          {role === 'cashier' ? 'Cashiers' : 'Waiters'}
-          <span className="ml-2 rounded-full bg-border/60 px-1.5 py-0.5 text-[10px] text-ink/50">
+    <div className="overflow-hidden rounded-xl border border-border bg-canvas">
+      <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+        <h4 className="text-sm font-semibold text-ink">
+          {label}
+          <span className="ml-2 rounded-full bg-border/60 px-2 py-0.5 text-[11px] font-medium text-ink/55">
             {members.length}
           </span>
         </h4>
         <button
           onClick={onAdd}
-          className="flex items-center gap-1 rounded-lg bg-brand/10 px-2.5 py-1.5 text-[11px] font-semibold text-brand hover:bg-brand/20"
+          className="flex items-center gap-1.5 rounded-lg bg-action px-3 py-2 text-xs font-semibold text-white hover:bg-coffee"
         >
-          <Plus size={12} /> Add {role === 'cashier' ? 'Cashier' : 'Waiter'}
+          <Plus size={13} /> Add {role === 'cashier' ? 'Cashier' : 'Waiter'}
         </button>
       </div>
       {members.length === 0 ? (
-        <p className="px-4 py-6 text-center text-xs text-ink/30">No {role}s added yet.</p>
+        <p className="px-4 py-8 text-center text-sm text-ink/35">No {role}s added yet.</p>
       ) : (
-        <div className="divide-y divide-border/60">
+        <div role="table" aria-label={label}>
+          <div role="row" className={`grid ${cols} items-center gap-3 border-b border-border bg-mist/50 px-5 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink/45`}>
+            <div role="columnheader">Name</div>
+            <div role="columnheader">Code</div>
+            <div role="columnheader">Phone</div>
+            {showTables && <div role="columnheader">Tables served</div>}
+            <div role="columnheader" className="w-[4.5rem] text-center">Status</div>
+            <div role="columnheader" className="w-[5.5rem] text-right">Action</div>
+          </div>
           {members.map(m => (
-            <div key={m._id} className="flex items-center gap-3 px-4 py-3">
-              <span className="w-14 shrink-0 rounded-md bg-ink/5 px-1.5 py-0.5 text-center font-mono text-[10px] font-semibold text-ink/60">
-                {m.employeeCode}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-ink">{m.name}</p>
-                {m.mobile && <p className="text-[10px] text-ink/40">{m.mobile}</p>}
+            <div key={m._id} role="row" className={`grid ${cols} items-center gap-3 border-b border-border/60 px-5 py-3 last:border-b-0 hover:bg-mist/30`}>
+              <div role="cell" className="flex min-w-0 items-center gap-2.5">
+                <div aria-hidden="true" className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                  m.isActive ? 'bg-brand/10 text-brand' : 'bg-ink/5 text-ink/35'
+                }`}>
+                  {initialsOf(m.name)}
+                </div>
+                <p className={`truncate text-sm font-medium ${m.isActive ? 'text-ink' : 'text-ink/45'}`}>{m.name}</p>
               </div>
-              {m.tablesToday !== undefined && (
-                <div
-                  className="shrink-0 text-right"
-                  title="Tables this waiter opened or served an order at"
+              <div role="cell">
+                <span className="rounded-md bg-ink/5 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink/60">
+                  {m.employeeCode}
+                </span>
+              </div>
+              <div role="cell" className="truncate text-xs tabular-nums text-ink/60">{m.mobile || '—'}</div>
+              {showTables && (
+                <div role="cell" title="Tables this waiter opened or served an order at">
+                  {m.tablesToday !== undefined ? (
+                    <>
+                      <p className="text-sm font-semibold tabular-nums text-ink">
+                        {m.tablesToday} <span className="text-[10px] font-normal text-ink/50">{m.tablesToday === 1 ? 'table' : 'tables'} today</span>
+                      </p>
+                      <p className="text-[10px] tabular-nums text-ink/40">{m.tables30d ?? 0} in last 30 days</p>
+                    </>
+                  ) : <span className="text-xs text-ink/30">—</span>}
+                </div>
+              )}
+              <div role="cell" className="w-[4.5rem] text-center">
+                <button
+                  onClick={() => onToggle(m._id)}
+                  title={m.isActive ? 'Click to make inactive' : 'Click to make active'}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    m.isActive
+                      ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                      : 'bg-red-100 text-red-600 hover:bg-red-200'
+                  }`}
                 >
-                  <p className="text-sm font-semibold tabular-nums text-ink">
-                    {m.tablesToday} <span className="text-[10px] font-normal text-ink/50">{m.tablesToday === 1 ? 'table' : 'tables'} today</span>
-                  </p>
-                  <p className="text-[10px] tabular-nums text-ink/40">{m.tables30d ?? 0} in last 30 days</p>
-                </div>
-              )}
-              <button
-                onClick={() => onToggle(m._id)}
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                  m.isActive
-                    ? 'bg-green-100 text-green-700 hover:bg-green-200'
-                    : 'bg-red-100 text-red-600 hover:bg-red-200'
-                }`}
-              >
-                {m.isActive ? 'Active' : 'Inactive'}
-              </button>
-              {confirmDelId === m._id ? (
-                <div className="flex shrink-0 items-center gap-1">
-                  <span className="text-[10px] text-red-500">Delete?</span>
-                  <button onClick={onDeleteConfirm} className="rounded bg-red-500 px-2 py-0.5 text-[10px] text-white">
-                    Yes
-                  </button>
-                  <button onClick={onDeleteCancel} className="rounded border border-border px-2 py-0.5 text-[10px] text-ink/50">
-                    No
-                  </button>
-                </div>
-              ) : (
-                <div className="flex shrink-0 items-center gap-1">
-                  <button onClick={() => onEdit(m)} aria-label={`Edit ${m.name}`} className="rounded-lg p-1.5 text-ink/40 hover:bg-ink/5">
-                    <Pencil size={12} />
-                  </button>
-                  <button onClick={() => onDeleteRequest(m._id)} aria-label={`Delete ${m.name}`} className="rounded-lg p-1.5 text-red-400 hover:bg-red-50">
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              )}
+                  {m.isActive ? 'Active' : 'Inactive'}
+                </button>
+              </div>
+              <div role="cell" className="flex w-[5.5rem] justify-end">
+                {confirmDelId === m._id ? (
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-red-500">Delete?</span>
+                    <button onClick={onDeleteConfirm} className="rounded bg-red-500 px-2 py-0.5 text-[10px] text-white">
+                      Yes
+                    </button>
+                    <button onClick={onDeleteCancel} className="rounded border border-border px-2 py-0.5 text-[10px] text-ink/50">
+                      No
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => onEdit(m)} aria-label={`Edit ${m.name}`} className="rounded-lg border border-border p-1.5 text-ink/55 hover:bg-ink/5">
+                      <Pencil size={13} />
+                    </button>
+                    <button onClick={() => onDeleteRequest(m._id)} aria-label={`Delete ${m.name}`} className="rounded-lg border border-red-200 p-1.5 text-red-500 hover:bg-red-50">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           ))}
         </div>

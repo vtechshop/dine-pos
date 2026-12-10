@@ -214,3 +214,47 @@ export interface VendorProcurementReport {
   vendorReturns:  { count: number; totalValue:  number };
   outstanding:    { totalOutstanding: number; vendorCount: number };
 }
+
+// ── Cancelled orders report (/reports/cancellations) ─────────────────────────
+export interface CancellationReport {
+  from: string;
+  to: string;
+  count: number;
+  value: number;
+  avgValue: number;
+  bySource: Array<{ source: string; count: number; value: number }>;
+  byReason: Array<{ reason: string; count: number; value: number }>;
+  byDay:    Array<{ date: string; count: number; value: number }>;
+  orders: Array<{
+    _id: string; orderNumber: string; orderSource: string; tableNumber: string | null; customerName: string;
+    createdAt: string; cancelledAt: string | null; reason: string; cancelledBy: string; itemCount: number; value: number;
+  }>;
+  truncated: boolean;
+}
+
+// ── Delivery apps report (/reports/delivery-apps) ────────────────────────────
+export interface DeliveryAppFigures {
+  placed: number;
+  salesCount: number;
+  sales: number;
+  commission: number;
+  salesLessCommission: number;
+  refunds: number;
+  avgOrderValue: number;
+  unpaidCount: number;
+  unpaidValue: number;
+  cancelledCount: number;
+  cancelledValue: number;
+}
+export interface DeliveryAppReport {
+  from: string;
+  to: string;
+  totals: DeliveryAppFigures;
+  platforms: Array<DeliveryAppFigures & { platform: 'swiggy' | 'zomato' }>;
+  byDay: Array<{ date: string; platform: 'swiggy' | 'zomato'; count: number; sales: number; commission: number }>;
+  orders: Array<{
+    _id: string; orderNumber: string; platformOrderId: string; platform: 'swiggy' | 'zomato'; status: string;
+    createdAt: string; customerName: string; isSale: boolean; value: number; commission: number; refund: number; reason: string;
+  }>;
+  truncated: boolean;
+}
