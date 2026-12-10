@@ -20,6 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLiveOrders } from '../context/LiveOrdersContext';
 import { useShortcut } from '../hooks/useShortcut';
 import { MorningBriefCard } from '../components/ai/MorningBriefCard';
+import { GetStartedCard } from '../components/dashboard/GetStartedCard';
 import { fetchLatestBrief } from '../api/morningBrief';
 import type { MorningBrief } from '../api/morningBrief';
 import { PALETTE } from '../theme/palette';
@@ -651,6 +652,8 @@ export function DashboardPage() {
 
       {/* ── Scrollable body ──────────────────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto">
+        {/* New hotel: the setup steps until they are all done */}
+        {role === 'admin' && <GetStartedCard />}
 
         {/* ── KPI Strip ──────────────────────────────────────────────────────── */}
         <div className="border-b border-border bg-mist px-5 py-4">

@@ -1391,7 +1391,11 @@ const TABS: TabDef[] = [
 
 export function SettingsPage() {
   const { settings, loading, refresh } = useSettings();
-  const [tab, setTab] = useState<Tab>('profile');
+  // ?tab=staff (etc.) opens that tab (the Get started steps link there)
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    return TABS.some(x => x.id === t) ? (t as Tab) : 'profile';
+  });
 
   if (loading || !settings) {
     return (

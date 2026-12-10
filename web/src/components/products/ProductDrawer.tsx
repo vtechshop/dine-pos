@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Plus, Trash2, Loader2, ImageIcon, CheckCircle2, FlaskConical } from 'lucide-react';
+import { X, Plus, Trash2, Loader2, ImageIcon, CheckCircle2, FlaskConical, Info, Tag } from 'lucide-react';
 import type { Product, Category, ModifierGroup } from '../../types';
 import type { ProductInput, RecipeItemInput } from '../../api/products';
 import { createProduct, updateProduct, updateProductRecipe } from '../../api/products';
@@ -324,33 +324,108 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
   const field =
     'block w-full rounded-lg border border-border px-3 py-2 text-sm text-ink outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20';
   const sectionLabel =
-    'mb-1 block text-xs font-semibold uppercase tracking-wide text-ink/50';
+    'mb-1.5 block text-sm font-medium text-ink/80';
+  const card = 'space-y-4 rounded-xl border border-border bg-canvas p-4 sm:p-5';
+  const cardTitle = 'flex items-center gap-2 text-base font-semibold text-ink';
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
       <div
-        className="flex h-full w-full max-w-md flex-col bg-canvas shadow-2xl"
+        className="flex h-full w-full max-w-md flex-col bg-canvas shadow-2xl lg:max-w-5xl"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-border bg-ink px-5 py-3 text-white">
-          <h2 className="text-sm font-semibold">{product ? 'Edit Product' : 'New Product'}</h2>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-white/40 hover:bg-white/10">
-            <X size={16} />
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border bg-canvas px-5 py-4 sm:px-6">
+          <div>
+            <h2 className="text-lg font-bold text-ink">{product ? 'Edit menu item' : 'Add menu item'}</h2>
+            <p className="mt-0.5 text-sm text-ink/50">
+              {product ? 'Change the details below and press Update.' : 'Fill in the details below to add a new item to your menu.'}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-ink/40 hover:bg-mist hover:text-ink">
+            <X size={18} />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="flex-1 overflow-y-auto bg-mist/50 px-4 py-4 sm:px-6">
           <ErrorPopup message={error} onClose={() => setError(null)} />
 
-          {/* ── Image ──────────────────────────────────────────────────────── */}
+          <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+          <section aria-labelledby="pd-info-title" className={card}>
+            <h3 id="pd-info-title" className={cardTitle}><Info size={17} className="text-brand" /> Item details</h3>
+
           <div>
-            <label className={sectionLabel}>Product Image</label>
+            <label htmlFor="pd-name" className={sectionLabel}>Item name *</label>
+            <input id="pd-name" className={field} value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Paneer Butter Masala" autoFocus />
+          </div>
+
+          <div>
+            <label htmlFor="pd-desc" className={sectionLabel}>Description</label>
+            <textarea id="pd-desc" className={`${field} h-20 resize-none`} value={form.description} onChange={e => set('description', e.target.value)} placeholder="e.g. Soft paneer cubes in a rich tomato and butter gravy." maxLength={500} />
+          </div>
+
+          <div>
+            <label className={sectionLabel}>Category *</label>
+            <select className={field} value={form.category} onChange={e => set('category', e.target.value)}>
+              <option value="">Select category…</option>
+              {categories.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <span className={sectionLabel}>Item type</span>
+            <div role="group" aria-label="Item type" className="grid grid-cols-2 gap-2">
+              {([true, false] as const).map(veg => {
+                const on = form.isVeg === veg;
+                const tone = veg ? 'green' : 'red';
+                return (
+                  <button key={String(veg)} type="button" aria-pressed={on} onClick={() => set('isVeg', veg)}
+                    className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors ${
+                      on
+                        ? (veg ? 'border-green-600 bg-green-50 text-green-700 ring-1 ring-green-600' : 'border-red-600 bg-red-50 text-red-700 ring-1 ring-red-600')
+                        : 'border-border bg-canvas text-ink/60 hover:bg-mist'}`}>
+                    <span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded-sm border-2 ${tone === 'green' ? 'border-green-600' : 'border-red-600'}`}>
+                      <span className={`h-2 w-2 rounded-full ${tone === 'green' ? 'bg-green-600' : 'bg-red-600'}`} />
+                    </span>
+                    {veg ? 'Veg' : 'Non-veg'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="pd-avail" className={sectionLabel}>Is available</label>
+              <select id="pd-avail" className={field} value={form.isAvailable ? 'yes' : 'no'} onChange={e => set('isAvailable', e.target.value === 'yes')}>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            </div>
+            <div>
+              <label className={sectionLabel}>Kitchen station</label>
+              {stationsLoading ? (
+                <div className="flex items-center gap-2 text-xs text-ink/40"><Loader2 size={12} className="animate-spin" /> Loading…</div>
+              ) : stations.length === 0 ? (
+                <p className="text-xs text-ink/40">No stations configured. Add them in Settings → Kitchen Stations.</p>
+              ) : (
+                <select className={field} value={form.kitchenStation ?? ''} onChange={e => set('kitchenStation', e.target.value || null)}>
+                  <option value="">Not assigned</option>
+                  {stations.filter(s => s.isActive).map(s => (
+                    <option key={s._id} value={s._id}>{s.name}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label className={sectionLabel}>Item image</label>
 
             {imageUrl ? (
               <div className="relative overflow-hidden rounded-lg border border-border">
-                <img src={imageUrl} alt="Product" className="h-40 w-full object-cover" onError={() => setImageUrl('')} />
+                <img src={imageUrl} alt="Item" className="h-40 w-full object-cover" onError={() => setImageUrl('')} />
                 <div className="absolute right-2 top-2 flex gap-1.5">
                   <button
                     type="button"
@@ -393,23 +468,11 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
               onChange={e => { void handleImageFile(e); }}
             />
           </div>
+          </section>
 
-          {/* ── Name ───────────────────────────────────────────────────────── */}
-          <div>
-            <label className={sectionLabel}>Name *</label>
-            <input className={field} value={form.name} onChange={e => set('name', e.target.value)} placeholder="Product name" autoFocus />
-          </div>
+          <section aria-labelledby="pd-price-title" className={card}>
+            <h3 id="pd-price-title" className={cardTitle}><Tag size={17} className="text-brand" /> Price and stock</h3>
 
-          {/* ── Category ───────────────────────────────────────────────────── */}
-          <div>
-            <label className={sectionLabel}>Category *</label>
-            <select className={field} value={form.category} onChange={e => set('category', e.target.value)}>
-              <option value="">Select category…</option>
-              {categories.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
-            </select>
-          </div>
-
-          {/* ── Price + Tax ─────────────────────────────────────────────────── */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={sectionLabel}>Price ({sym}) *</label>
@@ -421,89 +484,11 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
             </div>
           </div>
 
-          {/* ── Veg + Available ─────────────────────────────────────────────── */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={sectionLabel}>Type</label>
-              <div className="flex overflow-hidden rounded-lg border border-border">
-                <button type="button" onClick={() => set('isVeg', true)}
-                  className={`flex-1 py-2 text-xs font-semibold transition-colors ${form.isVeg ? 'bg-green-600 text-white' : 'bg-canvas text-ink/50 hover:bg-mist'}`}>
-                  ● Veg
-                </button>
-                <button type="button" onClick={() => set('isVeg', false)}
-                  className={`flex-1 py-2 text-xs font-semibold transition-colors ${!form.isVeg ? 'bg-red-600 text-white' : 'bg-canvas text-ink/50 hover:bg-mist'}`}>
-                  ● Non-veg
-                </button>
-              </div>
-            </div>
-            <div>
-              <label className={sectionLabel}>Available</label>
-              <button type="button" onClick={() => set('isAvailable', !form.isAvailable)}
-                className={`w-full rounded-lg border py-2 text-xs font-semibold transition-colors ${form.isAvailable ? 'border-green-200 bg-green-50 text-green-700' : 'border-border bg-mist text-ink/40'}`}>
-                {form.isAvailable ? '✓ Available' : '✗ Unavailable'}
-              </button>
-            </div>
-          </div>
-
-          {/* ── Short Code + HSN ────────────────────────────────────────────── */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={sectionLabel}>Short Code</label>
-              <input className={field} value={form.shortCode} onChange={e => set('shortCode', e.target.value)} placeholder="e.g. CB" maxLength={8} />
-            </div>
-            <div>
-              <label className={sectionLabel}>HSN Code</label>
-              <input className={field} value={form.hsnCode} onChange={e => set('hsnCode', e.target.value)} placeholder="HSN" />
-            </div>
-          </div>
-
-          {/* ── Kitchen Station ──────────────────────────────────────────────── */}
-          <div>
-            <label className={sectionLabel}>Kitchen Station</label>
-            {stationsLoading ? (
-              <div className="flex items-center gap-2 text-xs text-ink/40"><Loader2 size={12} className="animate-spin" /> Loading…</div>
-            ) : stations.length === 0 ? (
-              <p className="text-xs text-ink/40">No stations configured. Add them in Settings → Kitchen Stations.</p>
-            ) : (
-              <select className={field} value={form.kitchenStation ?? ''} onChange={e => set('kitchenStation', e.target.value || null)}>
-                <option value="">Not assigned</option>
-                {stations.filter(s => s.isActive).map(s => (
-                  <option key={s._id} value={s._id}>{s.name}</option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          {/* ── Stock ───────────────────────────────────────────────────────── */}
-          <div>
-            <label className={sectionLabel}>Stock</label>
-            <div className="mb-2 flex gap-2">
-              <button type="button" onClick={() => set('stock', -1)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${(form.stock ?? -1) === -1 ? 'border-brand bg-brand/5 text-brand' : 'border-border bg-canvas text-ink/50 hover:bg-mist'}`}>
-                Not tracked
-              </button>
-              <button type="button" onClick={() => set('stock', (form.stock ?? -1) < 0 ? 0 : (form.stock ?? 0))}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${(form.stock ?? -1) >= 0 ? 'border-brand bg-brand/5 text-brand' : 'border-border bg-canvas text-ink/50 hover:bg-mist'}`}>
-                Track stock
-              </button>
-            </div>
-            {(form.stock ?? -1) >= 0 && (
-              <NumberInput className={field} min={0} step={1} value={form.stock ?? 0} onValueChange={n => set('stock', Math.trunc(n))} placeholder="Current quantity" />
-            )}
-          </div>
-
-          {/* ── Description ─────────────────────────────────────────────────── */}
-          <div>
-            <label className={sectionLabel}>Description</label>
-            <textarea className={`${field} h-20 resize-none`} value={form.description} onChange={e => set('description', e.target.value)} placeholder="Optional description" maxLength={500} />
-          </div>
-
-          {/* ── Variants ────────────────────────────────────────────────────── */}
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <label className="text-xs font-semibold uppercase tracking-wide text-ink/50">
+              <label className="text-sm font-medium text-ink/80">
                 Variants
-                <span className="ml-1 font-normal normal-case tracking-normal text-ink/30">(e.g. Small, Medium, Large)</span>
+                <span className="ml-1 text-xs font-normal text-ink/40">(e.g. Small, Medium, Large)</span>
               </label>
               <button type="button" onClick={() => setVariants(prev => [...prev, { name: '', price: 0 }])}
                 className="flex items-center gap-1 rounded-md border border-brand/30 bg-brand/5 px-2 py-1 text-xs font-semibold text-brand hover:bg-brand/10">
@@ -527,12 +512,43 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
             </div>
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={sectionLabel}>Short code</label>
+              <input className={field} value={form.shortCode} onChange={e => set('shortCode', e.target.value)} placeholder="e.g. CB" maxLength={8} />
+            </div>
+            <div>
+              <label className={sectionLabel}>HSN code</label>
+              <input className={field} value={form.hsnCode} onChange={e => set('hsnCode', e.target.value)} placeholder="HSN" />
+            </div>
+          </div>
+
+          <div>
+            <label className={sectionLabel}>Stock</label>
+            <div className="mb-2 flex gap-2">
+              <button type="button" onClick={() => set('stock', -1)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${(form.stock ?? -1) === -1 ? 'border-brand bg-brand/5 text-brand' : 'border-border bg-canvas text-ink/50 hover:bg-mist'}`}>
+                Not tracked
+              </button>
+              <button type="button" onClick={() => set('stock', (form.stock ?? -1) < 0 ? 0 : (form.stock ?? 0))}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${(form.stock ?? -1) >= 0 ? 'border-brand bg-brand/5 text-brand' : 'border-border bg-canvas text-ink/50 hover:bg-mist'}`}>
+                Track stock
+              </button>
+            </div>
+            {(form.stock ?? -1) >= 0 && (
+              <NumberInput className={field} min={0} step={1} value={form.stock ?? 0} onValueChange={n => set('stock', Math.trunc(n))} placeholder="Current quantity" />
+            )}
+          </div>
+          </section>
+          </div>
+
+          <div className="mt-4 space-y-4 [&>div]:rounded-xl [&>div]:border [&>div]:border-border [&>div]:bg-canvas [&>div]:p-4">
           {/* ── Recipe (edit mode only) ──────────────────────────────────────── */}
           {product && (
             <div>
               <div className="mb-2 flex items-center gap-2">
                 <FlaskConical size={13} className="text-ink/40" />
-                <label className="text-xs font-semibold uppercase tracking-wide text-ink/50">
+                <label className="text-sm font-medium text-ink/80">
                   Recipe / Ingredients
                 </label>
               </div>
@@ -656,7 +672,7 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
           {/* ── Modifier Groups (edit mode only) ────────────────────────────── */}
           {SHOW_MODIFIERS && product && (
             <div>
-              <label className="mb-2 block text-xs font-semibold uppercase tracking-wide text-ink/50">
+              <label className="mb-2 block text-sm font-medium text-ink/80">
                 Modifier Groups
                 <span className="ml-1 font-normal normal-case tracking-normal text-ink/30">(add-ons, extras)</span>
               </label>
@@ -703,6 +719,7 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
               {mgSearch && filteredAvailable.length === 0 && <p className="mt-1 text-xs text-ink/35">No matching groups.</p>}
             </div>
           )}
+          </div>
         </div>
 
         {/* Footer */}
@@ -712,7 +729,7 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
           </button>
           <button onClick={() => { void handleSave(); }} disabled={saving || imgUploading}
             className="flex-1 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand/90 disabled:opacity-40">
-            {saving ? 'Saving…' : product ? 'Update' : 'Create Product'}
+            {saving ? 'Saving…' : product ? 'Update' : 'Save item'}
           </button>
         </div>
       </div>
