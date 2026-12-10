@@ -32,8 +32,16 @@ export class OrdersPage {
   }
 
   async filterByStatus(status: string): Promise<void> {
+    // The Orders page picks the status from a dropdown (it used to be a row of buttons).
+    const select = this.page.locator('select#orders-status');
     const filter = this.page.locator(`button:has-text("${status}"), [data-status="${status}"]`).first();
-    await filter.click();
+    await expect(select.or(filter).first()).toBeVisible({ timeout: 8000 });
+    if (await select.count()) {
+      await select.selectOption(status);
+      await expect(select).toHaveValue(status);
+    } else {
+      await filter.click();
+    }
     await this.page.waitForLoadState('networkidle');
   }
 
