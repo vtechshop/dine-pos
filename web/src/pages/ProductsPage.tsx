@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { ScrollRow } from '../components/ui/ScrollRow';
 import { Plus, Search, RefreshCw, Download, Upload, Edit2, Trash2, FileText, UtensilsCrossed, LayoutGrid, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Product, Category } from '../types';
 import { useSettings } from '../context/SettingsContext';
@@ -419,7 +420,7 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
         </div>
 
         {/* Category cards — pick one to see its items */}
-        <div role="group" aria-label="Categories" className="flex gap-3 overflow-x-auto pb-1 scrollbar-hide">
+        <ScrollRow label="Categories" className="gap-3 p-0.5 pb-1">
           {[{ _id: '', name: 'All items', color: '' }, ...categories].map(c => {
             const on = catFilter === c._id;
             const n  = c._id ? (countByCat.get(c._id) ?? 0) : products.length;
@@ -447,7 +448,7 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
               </button>
             );
           })}
-        </div>
+        </ScrollRow>
 
         {/* Heading of the list + quick filters */}
         <div className="flex flex-wrap items-center gap-3">
