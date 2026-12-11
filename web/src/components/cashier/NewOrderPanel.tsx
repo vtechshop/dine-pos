@@ -19,6 +19,7 @@ import { lookupCustomer } from '../../api/loyalty';
 import type { LoyaltyLookupResult } from '../../api/loyalty';
 import { enqueueOrder, newOfflineId, afterCreateFor } from '../../utils/offlineQueue';
 import { printBill } from '../../utils/printBill';
+import { categoryEmoji } from '../../utils/categoryEmoji';
 import { useIsOnline } from './OfflineBanner';
 import { classifySyncError } from '../../sync/syncEngine';
 import {
@@ -1038,12 +1039,6 @@ export function NewOrderPanel() {
     return m;
   }, [cart]);
   const productImages = useMemo(() => new Map(products.map(p => [p._id, p.image])), [products]);
-  // Category tile picture: the photo of a dish in that category (categories have no photo of their own)
-  const categoryPhoto = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const p of products) { const c = categoryIdOf(p); if (p.image && !m.has(c)) m.set(c, p.image); }
-    return m;
-  }, [products]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Derived: top today product objects (the Bestsellers button) ────────────
 
@@ -1584,9 +1579,9 @@ export function NewOrderPanel() {
                 key={cat._id}
                 active={activeCat === cat._id}
                 label={catLabel(cat.name)}
-                image={categoryPhoto.get(cat._id)}
+                image={cat.image || undefined}
                 onClick={e => pickCat(cat._id, e.currentTarget)}
-                icon={<UtensilsCrossed size={18} />}
+                icon={<span aria-hidden="true" className="text-[1.6rem] leading-none text-black">{categoryEmoji(cat.name)}</span>}
               />
             ))}
           </div>

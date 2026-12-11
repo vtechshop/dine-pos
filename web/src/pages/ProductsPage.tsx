@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { ScrollRow } from '../components/ui/ScrollRow';
+import { categoryEmoji } from '../utils/categoryEmoji';
 import { Plus, Search, RefreshCw, Download, Upload, Edit2, Trash2, FileText, UtensilsCrossed, LayoutGrid, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Product, Category } from '../types';
 import { useSettings } from '../context/SettingsContext';
@@ -434,10 +435,14 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
               >
                 <span
                   aria-hidden
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${on ? 'bg-white/20' : 'bg-mist'}`}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg ${on ? 'bg-white/20' : 'bg-mist'}`}
                   style={!on && c.color ? { backgroundColor: `${c.color}1f`, color: c.color } : undefined}
                 >
-                  {c._id ? <UtensilsCrossed size={16} /> : <LayoutGrid size={16} />}
+                  {!c._id
+                    ? <LayoutGrid size={16} />
+                    : (c as Partial<Category>).image
+                      ? <img src={(c as Partial<Category>).image} alt="" className="h-full w-full object-cover" />
+                      : <span className="text-xl leading-none text-black">{categoryEmoji(c.name)}</span>}
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold">{c.name}</span>
@@ -783,7 +788,11 @@ function CategoriesPanel({
                   <tr key={c._id} className="hover:bg-mist/50">
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
-                        <span aria-hidden="true" className="h-8 w-8 shrink-0 rounded-lg" style={{ backgroundColor: c.color }} />
+                        <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg" style={{ backgroundColor: `${c.color}26`, boxShadow: `inset 0 0 0 2px ${c.color}` }}>
+                          {c.image
+                            ? <img src={c.image} alt="" className="h-full w-full object-cover" />
+                            : <span className="text-base leading-none text-black">{categoryEmoji(c.name)}</span>}
+                        </span>
                         <span className="font-semibold text-ink">{c.name}</span>
                       </div>
                     </td>

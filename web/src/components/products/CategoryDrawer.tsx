@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { X, Loader2, ImageIcon } from 'lucide-react';
 import type { Category } from '../../types';
 import type { CategoryInput } from '../../api/products';
 import { createCategory, updateCategory } from '../../api/products';
+import { apiFetch } from '../../api/client';
 import { useShortcut } from '../../hooks/useShortcut';
 import { ErrorPopup } from '../ui/ErrorPopup';
 
@@ -16,6 +17,7 @@ const BLANK: CategoryInput = {
   name:      '',
   color:     '#805A3B',
   icon:      'restaurant',
+  image:     '',
   isActive:  true,
   sortOrder: 0,
 };
@@ -24,6 +26,8 @@ export function CategoryDrawer({ category, onSave, onClose }: Props) {
   const [form, setForm]     = useState<CategoryInput>(BLANK);
   const [saving, setSaving] = useState(false);
   const [error, setError]   = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (category) {
@@ -31,6 +35,7 @@ export function CategoryDrawer({ category, onSave, onClose }: Props) {
         name:      category.name,
         color:     category.color,
         icon:      category.icon,
+        image:     category.image ?? '',
         isActive:  category.isActive,
         sortOrder: category.sortOrder,
       });
@@ -44,6 +49,24 @@ export function CategoryDrawer({ category, onSave, onClose }: Props) {
 
   function set<K extends keyof CategoryInput>(key: K, val: CategoryInput[K]) {
     setForm(prev => ({ ...prev, [key]: val }));
+  }
+
+  async function handlePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('image', file);
+      const { url } = await apiFetch<{ url: string }>('/uploads/image', { method: 'POST', body: fd });
+      set('image', url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Photo upload failed');
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
   }
 
   async function handleSave() {
@@ -110,6 +133,43 @@ export function CategoryDrawer({ category, onSave, onClose }: Props) {
               onChange={e => set('name', e.target.value)}
               placeholder="Category name"
               autoFocus
+            />
+          </div>
+
+          <div>
+            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink/50">
+              Photo <span className="font-normal normal-case tracking-normal text-ink/40">(shown on the POS category tile)</span>
+            </span>
+            <div className="flex items-center gap-3">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-mist">
+                {form.image
+                  ? <img src={form.image} alt="Category photo" className="h-full w-full object-cover" />
+                  : <ImageIcon size={20} className="text-ink/30" />}
+              </span>
+              <div className="flex flex-col items-start gap-1.5">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-semibold text-ink/70 transition-colors hover:border-brand/40 disabled:opacity-50"
+                >
+                  {uploading ? <><Loader2 size={13} className="animate-spin" /> Uploading…</> : form.image ? 'Change photo' : 'Upload photo'}
+                </button>
+                {form.image && !uploading && (
+                  <button type="button" onClick={() => set('image', '')} className="text-xs font-medium text-red-500 hover:underline">
+                    Remove photo
+                  </button>
+                )}
+                {!form.image && <span className="text-[10px] text-ink/40">JPG, PNG, WEBP · max 5 MB</span>}
+              </div>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              aria-label="Category photo file"
+              className="hidden"
+              onChange={e => { void handlePhoto(e); }}
             />
           </div>
 
@@ -188,7 +248,7 @@ export function CategoryDrawer({ category, onSave, onClose }: Props) {
           </button>
           <button
             onClick={() => { void handleSave(); }}
-            disabled={saving}
+            disabled={saving || uploading}
             className="flex-1 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand/90 disabled:opacity-40"
           >
             {saving ? 'Saving…' : category ? 'Update' : 'Create'}
