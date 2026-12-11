@@ -62,6 +62,8 @@ export interface Category {
   _id:       string;
   name:      string;
   icon:      string;
+  /** Optional photo for the POS category tile. */
+  image?:    string;
   color:     string;
   isActive:  boolean;
   sortOrder: number;

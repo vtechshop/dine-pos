@@ -90,13 +90,14 @@ const duplicateName = (res: Response, name: string) => res.status(409).json({
 // POST create category — admin only
 router.post('/', requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
-    const { name, color, icon, sortOrder, isActive } = req.body ?? {};
+    const { name, color, icon, image, sortOrder, isActive } = req.body ?? {};
     const cleanName = typeof name === 'string' ? name.trim() : '';
     if (!cleanName) return res.status(400).json({ message: 'Category name is required' });
     if (await nameTaken(req.hotelId!, cleanName)) return duplicateName(res, cleanName);
     const fields: Record<string, unknown> = { name: cleanName };
     if (color     !== undefined) fields.color     = color;
     if (icon      !== undefined) fields.icon      = icon;
+    if (image     !== undefined) fields.image     = typeof image === 'string' ? image : '';
     if (sortOrder !== undefined) fields.sortOrder = sortOrder;
     fields.isActive = isActive !== undefined ? isActive : true;
 
@@ -122,7 +123,7 @@ router.post('/', requireAdmin, async (req: AuthRequest, res: Response) => {
 // PUT update category — admin only
 router.put('/:id', requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
-    const { name, color, icon, sortOrder, isActive } = req.body;
+    const { name, color, icon, image, sortOrder, isActive } = req.body;
     if (typeof name === 'string' && name.trim() && await nameTaken(req.hotelId!, name, req.params.id)) {
       return duplicateName(res, name);
     }
@@ -130,6 +131,7 @@ router.put('/:id', requireAdmin, async (req: AuthRequest, res: Response) => {
     if (name      !== undefined) update.name      = name;
     if (color     !== undefined) update.color     = color;
     if (icon      !== undefined) update.icon      = icon;
+    if (image     !== undefined) update.image     = typeof image === 'string' ? image : '';
     if (sortOrder !== undefined) update.sortOrder = sortOrder;
     if (isActive  !== undefined) update.isActive  = isActive;
     const category = await Category.findOneAndUpdate(
