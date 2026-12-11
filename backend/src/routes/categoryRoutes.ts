@@ -90,11 +90,12 @@ router.post('/', requireAdmin, async (req: AuthRequest, res: Response) => {
 // PUT update category — admin only
 router.put('/:id', requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
-    const { name, color, icon, sortOrder, isActive } = req.body;
+    const { name, color, icon, image, sortOrder, isActive } = req.body;
     const update: Record<string, unknown> = {};
     if (name      !== undefined) update.name      = name;
     if (color     !== undefined) update.color     = color;
     if (icon      !== undefined) update.icon      = icon;
+    if (image     !== undefined) update.image     = typeof image === 'string' ? image : '';
     if (sortOrder !== undefined) update.sortOrder = sortOrder;
     if (isActive  !== undefined) update.isActive  = isActive;
     const category = await Category.findOneAndUpdate(

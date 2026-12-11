@@ -119,6 +119,7 @@ export async function fetchLowStockProducts(
 export interface CategoryInput {
   name: string;
   icon?: string;
+  image?: string;
   color?: string;
   isActive?: boolean;
   sortOrder?: number;
