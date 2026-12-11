@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Hotel, LogOut, User, Menu } from 'lucide-react';
+import { Hotel, LogOut, User, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
 import { useSettings } from '../../context/SettingsContext';
@@ -13,7 +13,12 @@ import { BroadcastBell } from '../ui/BroadcastBell';
 import { LiveBadge } from '../ui/LiveBadge';
 import { TrialBanner } from './TrialBanner';
 
-export function TopBar({ onMenuClick, onRefresh }: { onMenuClick?: () => void; onRefresh?: () => void }) {
+export function TopBar({ onMenuClick, onRefresh, sidebarCollapsed = false, onToggleSidebar }: {
+  onMenuClick?: () => void;
+  onRefresh?: () => void;
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
+}) {
   const { hotelName, logout, role } = useAuth();
   const { connected, reconnecting } = useSocket();
   const { settings } = useSettings();
@@ -38,6 +43,19 @@ export function TopBar({ onMenuClick, onRefresh }: { onMenuClick?: () => void; o
           >
             <Menu size={18} />
           </button>
+          {/* Computer screens: fold the side menu to icons / open it again */}
+          {onToggleSidebar && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              aria-label={sidebarCollapsed ? 'Show menu' : 'Hide menu'}
+              aria-expanded={!sidebarCollapsed}
+              title={sidebarCollapsed ? 'Show menu' : 'Hide menu'}
+              className="hidden rounded-lg p-1.5 text-ink/50 hover:bg-mist hover:text-ink md:inline-flex"
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            </button>
+          )}
 
           {/* Brand → dashboard. "/" redirects to each role's start page (admin: Dashboard; cashier:
               the cashier screen). The cashier screen keeps its last panel (New Order, Pending Bills…),

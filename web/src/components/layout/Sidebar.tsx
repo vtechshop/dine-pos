@@ -152,18 +152,22 @@ const WAITER_NAV: NavItem[] = [
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
+  /** Computer screens: show only the icons (names on hover). Phones always get the full slide-out menu. */
+  collapsed?: boolean;
 }
 
 // ── Shared NavLink row ─────────────────────────────────────────────────────────
 
-function NavItemRow({ item }: { item: NavItem }) {
+function NavItemRow({ item, collapsed = false }: { item: NavItem; collapsed?: boolean }) {
   const { to, icon: Icon, label, hint, end } = item;
   return (
     <NavLink
       to={to}
       end={end}
+      title={collapsed ? (hint ? `${label} (${hint})` : label) : undefined}
+      aria-label={collapsed ? label : undefined}
       className={({ isActive }) =>
-        `group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${
+        `group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${collapsed ? 'md:justify-center md:px-0' : ''} ${
           isActive
             ? 'bg-beige font-semibold text-brand before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-brand'
             : 'text-umber hover:bg-beige/60 hover:text-coffee'
@@ -173,9 +177,9 @@ function NavItemRow({ item }: { item: NavItem }) {
       {({ isActive }) => (
         <>
           <Icon size={16} className={`shrink-0 transition-colors ${isActive ? 'text-brand' : 'text-clay group-hover:text-coffee'}`} />
-          <span className="flex-1">{label}</span>
+          <span className={`flex-1 ${collapsed ? 'md:hidden' : ''}`}>{label}</span>
           {hint && (
-            <span className={`text-[9px] font-mono font-semibold ${isActive ? 'text-brand/70' : 'text-clay/70'}`}>
+            <span className={`text-[9px] font-mono font-semibold ${collapsed ? 'md:hidden' : ''} ${isActive ? 'text-brand/70' : 'text-clay/70'}`}>
               {hint}
             </span>
           )}
@@ -187,7 +191,8 @@ function NavItemRow({ item }: { item: NavItem }) {
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
-export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
+export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarProps) {
+  const hideMd = collapsed ? 'md:hidden' : '';
   const { role }                    = useAuth();
   const navigate                    = useNavigate();
   const { activeTab, setActiveTab } = useCashier();
@@ -210,8 +215,9 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
               <button
                 key={item.key}
                 onClick={() => { setActiveTab(item.key); navigate('/cashier'); }}
-                title={item.hint ? `${item.label} (${item.hint})` : undefined}
-                className={`group relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
+                title={item.hint ? `${item.label} (${item.hint})` : (collapsed ? item.label : undefined)}
+                aria-label={collapsed ? item.label : undefined}
+                className={`group relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${collapsed ? 'md:justify-center md:px-0' : ''} ${
                   isActive
                     ? 'bg-beige font-semibold text-brand before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-brand'
                     : 'text-umber hover:bg-beige/60 hover:text-coffee'
@@ -219,11 +225,11 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
               >
                 <Icon size={16} className={`shrink-0 transition-colors ${isActive ? 'text-brand' : 'text-clay group-hover:text-coffee'}`} />
                 {/* One line per item: names like "Kitchen Queue" used to wrap beside the shortcut */}
-                <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">{item.label}</span>
+                <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-left ${hideMd}`}>{item.label}</span>
                 {/* Shortcut as a small key cap on hover / keyboard focus (also in the tooltip). It floats
                     over the end of the row, so showing it never pushes the name around. */}
                 {item.hint && (
-                  <kbd aria-hidden="true" className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-canvas px-1 py-px font-mono text-[9px] font-semibold opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${isActive ? 'text-brand/80' : 'text-clay'}`}>
+                  <kbd aria-hidden="true" className={`${hideMd} pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-canvas px-1 py-px font-mono text-[9px] font-semibold opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${isActive ? 'text-brand/80' : 'text-clay'}`}>
                     {item.hint}
                   </kbd>
                 )}
@@ -240,7 +246,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         <nav className="flex-1 overflow-y-auto px-2 py-3" onClick={onClose}>
           <ul className="space-y-0.5">
             {KITCHEN_NAV.map(item => (
-              <li key={item.to}><NavItemRow item={item} /></li>
+              <li key={item.to}><NavItemRow item={item} collapsed={collapsed} /></li>
             ))}
           </ul>
         </nav>
@@ -253,7 +259,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         <nav className="flex-1 overflow-y-auto px-2 py-3" onClick={onClose}>
           <ul className="space-y-0.5">
             {WAITER_NAV.map(item => (
-              <li key={item.to}><NavItemRow item={item} /></li>
+              <li key={item.to}><NavItemRow item={item} collapsed={collapsed} /></li>
             ))}
           </ul>
         </nav>
@@ -262,17 +268,19 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
     // Admin → full nav
     return (
-      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4" onClick={onClose}>
+      <nav className={`flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 space-y-4 ${collapsed ? 'md:space-y-2' : ''}`} onClick={onClose}>
         {NAV_GROUPS.map((group, gi) => (
           <div key={gi}>
             {group.heading && (
-              <p className="mb-1 px-3 text-[9px] font-semibold uppercase tracking-widest text-muted">
+              <p className={`mb-1 px-3 text-[9px] font-semibold uppercase tracking-widest text-muted ${hideMd}`}>
                 {group.heading}
               </p>
             )}
+            {/* Folded menu: a thin line instead of the group name */}
+            {group.heading && collapsed && <div aria-hidden="true" className="mx-2 mb-2 hidden border-t border-border md:block" />}
             <ul className="space-y-0.5">
               {group.items.map(item => (
-                <li key={item.to}><NavItemRow item={item} /></li>
+                <li key={item.to}><NavItemRow item={item} collapsed={collapsed} /></li>
               ))}
             </ul>
           </div>
@@ -293,7 +301,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-52 flex-col border-r border-border bg-mist transition-transform duration-200 ease-in-out md:static md:h-full md:shrink-0 md:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-52 flex-col border-r border-border bg-mist transition-[transform,width] duration-200 ease-in-out ${collapsed ? 'md:w-14' : ''} md:static md:h-full md:shrink-0 md:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         {/* Mobile close header */}
         <div className="flex items-center justify-between border-b border-border px-3 py-2 md:hidden">
@@ -310,7 +318,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         </div>
 
         {/* Branch context switcher — only visible when multi-branch is active */}
-        {role === 'admin' && <div className="pt-2"><BranchSwitcher /></div>}
+        {role === 'admin' && <div className={`pt-2 ${hideMd}`}><BranchSwitcher /></div>}
 
         {navContent}
 
@@ -320,12 +328,13 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             to="/help"
             onClick={onClose}
             title={'Call or WhatsApp ' + SUPPORT_PHONE_DISPLAY}
-            className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-medium text-umber transition hover:bg-beige hover:text-coffee"
+            aria-label={collapsed ? 'Help & Support' : undefined}
+            className={`flex items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-medium text-umber transition hover:bg-beige hover:text-coffee ${collapsed ? 'md:justify-center md:px-0' : ''}`}
           >
             <LifeBuoy size={15} className="shrink-0" />
-            Help &amp; Support
+            <span className={hideMd}>Help &amp; Support</span>
           </NavLink>
-          <p className="px-2 pt-1 text-[10px] text-ink/35">Dine POS Web · v1.0</p>
+          <p className={`px-2 pt-1 text-[10px] text-ink/35 ${hideMd}`}>Dine POS Web · v1.0</p>
         </div>
       </aside>
     </>
