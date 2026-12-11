@@ -1,7 +1,7 @@
 // Get started steps tick themselves from the hotel's own data.
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('../../../api/client', () => ({ apiFetch: vi.fn() }));
-import { setupSteps } from '../GetStartedCard';
+import { setupSteps, showGetStarted } from '../GetStartedCard';
 
 const zero = { tables: 0, categories: 0, items: 0, cashiers: 0, orders: 0 };
 
@@ -28,5 +28,22 @@ describe('Get started steps', () => {
       details: '/settings', tables: '/tables', categories: '/products?tab=categories',
       items: '/products', cashier: '/settings?tab=staff', order: '/cashier',
     });
+  });
+});
+
+describe('Get started shows only for a hotel still setting up', () => {
+  const setUp = { tables: 3, categories: 2, items: 10, cashiers: 1 };
+  it('new hotel with no orders and steps left: shown', () => {
+    const c = { ...setUp, orders: 0 };
+    expect(showGetStarted(setupSteps({ hotelName: 'Malu' }, c), c)).toBe(true);
+  });
+  it('a running hotel (has orders) never sees it, even with hotel details missing', () => {
+    const c = { ...setUp, orders: 1 };
+    expect(showGetStarted(setupSteps({ hotelName: 'Malu' }, c), c)).toBe(false);
+  });
+  it('all steps done: hidden', () => {
+    const c = { ...setUp, orders: 0 };
+    const steps = setupSteps({ hotelName: 'Malu', address: 'Main Rd', phone: '9876500000' }, c).map(s => ({ ...s, done: true }));
+    expect(showGetStarted(steps, c)).toBe(false);
   });
 });
