@@ -1,6 +1,7 @@
-// "Get started" checklist for a new hotel, on the admin Dashboard. Every step ticks itself from the
-// hotel's own data (nothing is stored for it); the card hides once every step is done, or when the
-// admin dismisses it on this device.
+// "Get started" checklist for a NEW hotel, on the admin Dashboard. Every step ticks itself from the
+// hotel's own data (nothing is stored for it). Only for hotels still setting up: once the hotel has
+// taken any order it is up and running and the card never shows again (owner, 10 Dec 2026). It also
+// hides once every step is done, or when the admin dismisses it on this device.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, X, ArrowRight } from 'lucide-react';
@@ -69,6 +70,12 @@ export function setupSteps(
   ];
 }
 
+/** Show the card only while the hotel is still setting up: no order yet, and a step left to do. */
+export function showGetStarted(steps: SetupStep[], c: SetupCounts): boolean {
+  if (c.orders > 0) return false;            // already taking orders = up and running
+  return steps.some(s => !s.done);
+}
+
 const dismissKey = (hotelId: string | null) => `pos_getstarted_dismissed_${hotelId ?? 'x'}`;
 
 export function GetStartedCard() {
@@ -98,8 +105,8 @@ export function GetStartedCard() {
 
   if (dismissed || !counts) return null;
   const steps = setupSteps(settings, counts);
+  if (!showGetStarted(steps, counts)) return null;
   const doneCount = steps.filter(s => s.done).length;
-  if (doneCount === steps.length) return null;
   const next = steps.find(s => !s.done)!;
   const who = settings?.ownerName?.trim() || settings?.hotelName?.trim() || 'there';
 
