@@ -3,6 +3,8 @@ import {
   Search, ShoppingCart, X, Plus, Minus, Trash2,
   UtensilsCrossed, ShoppingBag, Truck, ChevronRight, ChevronLeft,
   AlertCircle, Check, Loader2, Star, ScanBarcode, ConciergeBell,
+  Ban, Pencil, MoreHorizontal, Banknote, Smartphone, CreditCard, SplitSquareHorizontal, Heart,
+  LayoutGrid, List, Tag, User, Phone, FileText, MapPin, Users, Bike, ChefHat,
 } from 'lucide-react';
 import { useCashier, calcCartTotals, type CartItem, type HeldBill } from '../../context/CashierContext';
 import { ModifierDialog, type ModifierResult } from './ModifierDialog';
@@ -78,8 +80,16 @@ const phoneCls = (v: string, base: string) =>
 
 // ── Product card ──────────────────────────────────────────────────────────────
 
+function VegMark({ isVeg, className = '' }: { isVeg: boolean; className?: string }) {
+  return (
+    <span title={isVeg ? 'Veg' : 'Non-veg'} className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border bg-white ${isVeg ? 'border-green-600' : 'border-red-600'} ${className}`}>
+      <span className={`block h-1.5 w-1.5 rounded-full ${isVeg ? 'bg-green-600' : 'bg-red-600'}`} />
+    </span>
+  );
+}
+
 function ProductCard({
-  product, onAdd, onToggleFav, isFav, sym, cartQty = 0, onDec, onToggleStock,
+  product, onAdd, onToggleFav, isFav, sym, cartQty = 0, onDec, onToggleStock, layout = 'grid',
 }: {
   /** Mark the dish in / out of stock (cashier, kitchen, admin) */
   onToggleStock?: (p: Product) => void;
@@ -92,15 +102,142 @@ function ProductCard({
   onToggleFav: (id: string) => void;
   isFav: boolean;
   sym: string;
+  layout?: 'grid' | 'list';
 }) {
   const isVeg = product.isVeg !== false;
   const [imgFailed, setImgFailed] = useState(false);
   const showImg = !!product.image && !imgFailed;
   const variantCount = (product.variants ?? []).length;
   const options = variantCount > 0 || (product.modifierGroups ?? []).length > 0;
+  const out = !product.isAvailable;
+  const list = layout === 'list';
+
+  const photo = (
+    showImg ? (
+      <img
+        src={product.image}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onError={() => setImgFailed(true)}
+        className={`h-full w-full object-cover transition duration-300 ${out ? 'grayscale' : 'group-hover:scale-[1.03]'}`}
+      />
+    ) : (
+      <span aria-hidden className="flex h-full w-full items-center justify-center text-ink/20">
+        <ConciergeBell size={list ? 18 : 34} strokeWidth={1.25} />
+      </span>
+    )
+  );
+
+  // − qty + once the dish is in the order; otherwise a small "+" (part of the card's Add button)
+  const stepper = (
+    <div className="flex items-center overflow-hidden rounded-md bg-action text-white shadow-sm">
+      <button
+        type="button"
+        onClick={onDec}
+        disabled={!onDec}
+        aria-label={`Remove one ${product.name}`}
+        title={onDec ? 'Remove one' : 'This dish has different sizes / add-ons in the order — change them in Order Summary'}
+        className="flex h-7 w-7 items-center justify-center transition-colors hover:bg-coffee active:bg-action-press disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <Minus size={13} />
+      </button>
+      <span aria-label={`${cartQty} in order`} className="min-w-[1.5rem] text-center text-xs font-bold tabular-nums">{cartQty}</span>
+      <button
+        type="button"
+        onClick={() => onAdd(product)}
+        aria-label={`Add one more ${product.name}`}
+        title={options ? 'Add another (choose size / add-ons)' : 'Add one more'}
+        className="flex h-7 w-7 items-center justify-center transition-colors hover:bg-coffee active:bg-action-press"
+      >
+        <Plus size={13} />
+      </button>
+    </div>
+  );
+  const plusMark = (
+    <span aria-hidden className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md shadow-sm ${out ? 'bg-ink/15 text-white' : 'bg-action text-white group-hover:bg-coffee'}`}>
+      <Plus size={15} strokeWidth={2.5} />
+    </span>
+  );
+
+  // Favourite + "mark out of stock": small round buttons on the photo (always shown on touch screens)
+  const cornerButtons = (
+    <div className={list ? 'flex shrink-0 flex-row gap-1' : 'absolute right-1.5 top-1.5 z-[1] flex flex-col gap-1'}>
+      <button
+        type="button"
+        onClick={() => onToggleFav(product._id)}
+        className={`flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-ink/40 shadow-sm transition hover:text-red-500 ${isFav ? '' : 'opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'}`}
+        aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
+      >
+        <Heart size={12} className={isFav ? 'fill-red-500 text-red-500' : ''} />
+      </button>
+      {!out && onToggleStock && (
+        <button
+          type="button"
+          onClick={() => onToggleStock(product)}
+          title="In stock — tap to mark out of stock"
+          aria-label={`Mark ${product.name} out of stock`}
+          className="flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-ink/40 opacity-0 shadow-sm transition hover:text-red-500 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+        >
+          <Ban size={12} />
+        </button>
+      )}
+    </div>
+  );
+  // Out of stock: red label where the veg mark sits; tap it to bring the dish back
+  const outBadge = out && (
+    <button
+      type="button"
+      onClick={() => onToggleStock?.(product)}
+      disabled={!onToggleStock}
+      title="Out of stock — tap to mark back in stock"
+      aria-label={`Mark ${product.name} back in stock`}
+      className={`${list ? '' : 'absolute left-1.5 top-1.5 z-[1]'} rounded-md bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm disabled:cursor-default`}
+    >
+      Out of Stock
+    </button>
+  );
+
+  if (list) {
+    return (
+      <div className={`group relative flex items-center gap-3 rounded-xl border bg-canvas px-2.5 py-2 shadow-sm transition ${
+        out ? 'border-border bg-ivory/60' : cartQty > 0 ? 'border-brand/60 ring-1 ring-brand/25' : 'border-border hover:border-brand/40'
+      }`}>
+        <button
+          type="button"
+          onClick={() => onAdd(product)}
+          disabled={out}
+          aria-label={`Add ${product.name}`}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed"
+        >
+          <span className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-mist ${out ? 'opacity-60' : ''}`}>{photo}</span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <VegMark isVeg={isVeg} />
+              <span className="truncate text-[13px] font-semibold text-ink">{product.name}</span>
+            </span>
+            <span className="text-[11px] text-ink/50">
+              {variantCount > 0 && `${variantCount} size${variantCount === 1 ? '' : 's'} · `}
+              {product.stock !== undefined && product.stock >= 0 && product.stock <= 5 && !out && <span className="text-amber-600">Only {product.stock} left · </span>}
+              {options && !out && 'Choose options'}
+            </span>
+          </span>
+          <span className="shrink-0 text-sm font-bold text-ink">
+            {variantCount > 0 && <span className="text-[11px] font-normal text-ink/50">from </span>}
+            {fmtINR(sym, product.price)}
+          </span>
+          {!(cartQty > 0 && !out) && plusMark}
+        </button>
+        {outBadge}
+        {!out && cartQty > 0 && stepper}
+        {cornerButtons}
+      </div>
+    );
+  }
+
   return (
     <div className={`group relative flex flex-col overflow-hidden rounded-xl border bg-canvas shadow-sm transition ${
-      !product.isAvailable
+      out
         ? 'border-border bg-ivory/60'
         : cartQty > 0
           ? 'border-brand/60 ring-1 ring-brand/25 hover:shadow-md'
@@ -109,105 +246,36 @@ function ProductCard({
       <button
         type="button"
         onClick={() => onAdd(product)}
-        disabled={!product.isAvailable}
+        disabled={out}
         aria-label={`Add ${product.name}`}
-        className={`flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed ${product.isAvailable ? '' : 'opacity-55'}`}
+        className="flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:cursor-not-allowed"
       >
-        {/* Photo first: the dish photo fills the top of the tile; dishes without a photo show a
-            plain cloche so every tile keeps the same shape. Name, veg mark and price sit below. */}
-        <div className="relative aspect-[4/3] w-full overflow-hidden bg-mist">
-          {showImg ? (
-            <img
-              src={product.image}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onError={() => setImgFailed(true)}
-              className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-            />
-          ) : (
-            <span aria-hidden className="flex h-full w-full items-center justify-center text-ink/20">
-              <ConciergeBell size={36} strokeWidth={1.25} />
-            </span>
-          )}
+        {/* Photo on top (dishes without a photo show a plain cloche); veg mark on the photo */}
+        <div className={`relative aspect-[4/3] w-full overflow-hidden bg-mist ${out ? 'opacity-60' : ''}`}>
+          {photo}
+          {!out && <VegMark isVeg={isVeg} className="absolute left-1.5 top-1.5 shadow-sm" />}
         </div>
 
-        <div className="flex flex-1 flex-col gap-1 px-2.5 pb-2.5 pt-2">
-          <div className="flex min-w-0 items-start gap-1.5">
-            <span title={isVeg ? 'Veg' : 'Non-veg'} className={`mt-0.5 h-3 w-3 shrink-0 rounded-sm border ${isVeg ? 'border-green-600' : 'border-red-600'}`}>
-              <span className={`m-[2px] block h-1.5 w-1.5 rounded-full ${isVeg ? 'bg-green-600' : 'bg-red-600'}`} />
-            </span>
-            <p className="line-clamp-2 text-[13px] font-semibold leading-tight text-ink">{product.name}</p>
-          </div>
+        <div className="flex flex-1 flex-col gap-0.5 px-2.5 pb-2.5 pt-2">
+          <p className={`line-clamp-2 text-[13px] font-semibold leading-tight ${out ? 'text-ink/50' : 'text-ink'}`}>{product.name}</p>
           {variantCount > 0 && (
             <p className="text-[11px] text-ink/50">{variantCount} size{variantCount === 1 ? '' : 's'}</p>
           )}
-          {product.stock !== undefined && product.stock >= 0 && product.stock <= 5 && (
+          {!out && product.stock !== undefined && product.stock >= 0 && product.stock <= 5 && (
             <p className="text-[11px] text-amber-600">Only {product.stock} left</p>
           )}
-          <div className="mt-auto flex items-center justify-between gap-2 pt-0.5">
-            <span className="text-sm font-bold text-ink">
+          <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+            <span className={`text-sm font-bold ${out ? 'text-ink/45' : 'text-ink'}`}>
               {variantCount > 0 && <span className="text-[11px] font-normal text-ink/50">from </span>}
               {fmtINR(sym, product.price)}
             </span>
-            {product.isAvailable && cartQty > 0 && <span aria-hidden className="h-[26px] w-[88px]" />}
-            {product.isAvailable && cartQty === 0 && options && (
-              <span className="text-[11px] font-semibold text-brand">Choose</span>
-            )}
+            {cartQty > 0 && !out ? <span aria-hidden className="h-7 w-[5.5rem]" /> : plusMark}
           </div>
         </div>
       </button>
-      {/* Stock status — tap to mark out of stock / back in stock. In stock is the normal case, so it
-          is a small green dot (a label on every card was noise); "Out of stock" stays spelled out. */}
-      <button
-        type="button"
-        onClick={() => onToggleStock?.(product)}
-        disabled={!onToggleStock}
-        title={product.isAvailable ? 'In stock — tap to mark out of stock' : 'Out of stock — tap to mark back in stock'}
-        aria-label={product.isAvailable ? `Mark ${product.name} out of stock` : `Mark ${product.name} back in stock`}
-        className={`absolute left-2 top-2 z-[1] flex items-center rounded-full ring-1 transition hover:ring-2 disabled:cursor-default disabled:hover:ring-1 ${
-          product.isAvailable
-            ? 'h-5 w-5 justify-center bg-white/95 shadow-sm ring-green-200 hover:ring-green-300'
-            : 'bg-white px-2 py-0.5 text-[10px] font-semibold text-red-600 ring-red-200 hover:ring-red-300'
-        }`}
-      >
-        {product.isAvailable
-          ? <span aria-hidden className="block h-2 w-2 rounded-full bg-green-600" />
-          : 'Out of stock'}
-      </button>
-      {/* In the order: − qty + in place of Add */}
-      {product.isAvailable && cartQty > 0 && (
-        <div className="absolute bottom-2.5 right-2.5 flex items-center overflow-hidden rounded-md bg-action text-white shadow-sm">
-          <button
-            type="button"
-            onClick={onDec}
-            disabled={!onDec}
-            aria-label={`Remove one ${product.name}`}
-            title={onDec ? 'Remove one' : 'This dish has different sizes / add-ons in the order — change them in Order Summary'}
-            className="flex h-[26px] w-7 items-center justify-center transition-colors hover:bg-coffee active:bg-action-press disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Minus size={13} />
-          </button>
-          <span aria-label={`${cartQty} in order`} className="min-w-[1.75rem] text-center text-xs font-bold tabular-nums">{cartQty}</span>
-          <button
-            type="button"
-            onClick={() => onAdd(product)}
-            aria-label={`Add one more ${product.name}`}
-            title={options ? 'Add another (choose size / add-ons)' : 'Add one more'}
-            className="flex h-[26px] w-7 items-center justify-center transition-colors hover:bg-coffee active:bg-action-press"
-          >
-            <Plus size={13} />
-          </button>
-        </div>
-      )}
-      <button
-        type="button"
-        onClick={() => onToggleFav(product._id)}
-        className="absolute right-2 top-2 rounded-full bg-white/85 p-1 text-ink/35 shadow-sm transition hover:text-amber-500"
-        aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
-      >
-        <Star size={12} className={isFav ? 'fill-amber-400 text-amber-400' : ''} />
-      </button>
+      {outBadge}
+      {cornerButtons}
+      {!out && cartQty > 0 && <div className="absolute bottom-2.5 right-2.5">{stepper}</div>}
     </div>
   );
 }
@@ -221,6 +289,33 @@ function catLabel(name: string): string {
   const letters = name.replace(/[^\p{L}]/gu, '');
   if (letters.length < 4 || letters !== letters.toUpperCase()) return name;
   return name.toLowerCase().replace(/(^|[\s/&(-])(\p{L})/gu, (_m, sep: string, ch: string) => sep + ch.toUpperCase());
+}
+
+// ── Category tile (picture + name) ──────────────────────────────────────────
+
+function CatTile({ active, label, image, icon, onClick }: {
+  active: boolean; label: string; image?: string; icon: React.ReactNode;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      title={label}
+      className={`flex w-[5rem] shrink-0 flex-col items-center gap-1 rounded-xl border px-1 pb-1.5 pt-1.5 text-center transition ${
+        active ? 'border-brand bg-brand text-white shadow-sm' : 'border-border bg-canvas text-ink/80 hover:border-brand/40 hover:shadow-sm'
+      }`}
+    >
+      <span className={`flex h-11 w-11 items-center justify-center overflow-hidden rounded-lg ${active && !(image && !failed) ? 'bg-white/15 text-white' : 'bg-mist text-ink/45'}`}>
+        {image && !failed
+          ? <img src={image} alt="" loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+          : icon}
+      </span>
+      <span className="line-clamp-2 w-full text-[11px] font-semibold leading-tight">{label}</span>
+    </button>
+  );
 }
 
 // ── Category rail button ──────────────────────────────────────────────────────
@@ -250,75 +345,256 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
   image?: string;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [editNote, setEditNote] = useState(false);
   const unitPrice = item.price + (item.modifierTotal ?? 0);
   const total = unitPrice * item.quantity;
   const showImg = !!image && !imgFailed;
 
-  // Each selected dish: photo, name and price each, quantity, amount; its own note box and delete below
+  // Photo · name and price each · − qty + · amount. A small pencil adds a note for the kitchen.
   return (
-    <div className="border-b border-border/60 px-3 py-2.5 last:border-0">
-      <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem] items-center gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-mist">
-            {showImg ? (
-              <img src={image} alt="" loading="lazy" onError={() => setImgFailed(true)} className="h-full w-full object-cover" />
-            ) : (
-              <ConciergeBell size={16} className="text-ink/25" aria-hidden="true" />
-            )}
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-xs font-semibold leading-tight text-ink" title={item.productName}>{item.productName}</p>
-            {item.variantName && (
-              <p className="truncate text-[10px] text-ink/50">{item.variantName}</p>
-            )}
-            {(item.selectedModifiers ?? []).map(m => (
-              <p key={m.modifierOptionId} className="truncate text-[10px] text-ink/45">
-                + {m.modifierOptionName}{m.modifierPrice > 0 ? ` (+${sym}${m.modifierPrice})` : ''}
-              </p>
-            ))}
-            <p className="text-[10px] text-ink/45">{fmtINR(sym, unitPrice)} each</p>
+    <div className="border-b border-border/60 py-2.5 last:border-0">
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-mist">
+          {showImg ? (
+            <img src={image} alt="" loading="lazy" onError={() => setImgFailed(true)} className="h-full w-full object-cover" />
+          ) : (
+            <ConciergeBell size={16} className="text-ink/25" aria-hidden="true" />
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-semibold leading-tight text-ink" title={item.productName}>{item.productName}</p>
+          {item.variantName && <p className="truncate text-[10px] text-ink/50">{item.variantName}</p>}
+          {(item.selectedModifiers ?? []).map(m => (
+            <p key={m.modifierOptionId} className="truncate text-[10px] text-ink/45">
+              + {m.modifierOptionName}{m.modifierPrice > 0 ? ` (+${sym}${m.modifierPrice})` : ''}
+            </p>
+          ))}
+          <div className="mt-0.5 flex items-center gap-1">
+            <p className="text-[11px] text-ink/50">{fmtINR(sym, unitPrice)}</p>
+            <button
+              type="button"
+              onClick={() => setEditNote(v => !v)}
+              aria-label={item.notes ? `Edit note for ${item.productName}` : `Add note for ${item.productName}`}
+              aria-expanded={editNote}
+              title={item.notes ? 'Edit note' : 'Add a note for the kitchen'}
+              className={`flex h-5 w-5 items-center justify-center rounded transition hover:bg-mist ${item.notes ? 'text-brand' : 'text-ink/35 hover:text-ink/70'}`}
+            >
+              <Pencil size={11} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onRemove(item.id)}
+              aria-label={`Delete ${item.productName} from the order`}
+              title="Remove"
+              className="flex h-5 w-5 items-center justify-center rounded text-ink/30 transition hover:bg-red-50 hover:text-red-500"
+            >
+              <Trash2 size={11} />
+            </button>
           </div>
         </div>
-        <div className="flex items-center justify-center overflow-hidden rounded-lg border border-border bg-canvas">
+        <div className="flex shrink-0 items-center overflow-hidden rounded-lg border border-border bg-canvas">
           <button
             type="button"
             onClick={() => onQty(item.id, item.quantity - 1)}
             aria-label={`Decrease quantity of ${item.productName}`}
-            className="flex h-8 w-7 items-center justify-center text-ink/60 hover:bg-mist"
+            className="flex h-7 w-7 items-center justify-center text-ink/60 hover:bg-mist"
           >
-            <Minus size={11} />
+            <Minus size={12} />
           </button>
           <span className="w-6 text-center text-xs font-semibold tabular-nums text-ink">{item.quantity}</span>
           <button
             type="button"
             onClick={() => onQty(item.id, item.quantity + 1)}
             aria-label={`Increase quantity of ${item.productName}`}
-            className="flex h-8 w-7 items-center justify-center text-ink/60 hover:bg-mist"
+            className="flex h-7 w-7 items-center justify-center text-ink/60 hover:bg-mist"
           >
-            <Plus size={11} />
+            <Plus size={12} />
           </button>
         </div>
-        <span className="text-right text-xs font-semibold tabular-nums text-ink">{fmtINR(sym, total)}</span>
+        <span className="w-[4.25rem] shrink-0 text-right text-[13px] font-semibold tabular-nums text-ink">{fmtINR(sym, total)}</span>
       </div>
 
-      <div className="mt-2 flex items-center gap-2">
-        <input
-          type="text"
-          value={item.notes}
-          onChange={e => onNotes(item.id, e.target.value)}
-          placeholder="Order note…"
-          aria-label={`Note for ${item.productName}`}
-          className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-mist/60 px-2.5 text-[11px] text-ink outline-none placeholder:text-ink/35 focus:border-brand/40 focus:bg-canvas"
-        />
+      {editNote ? (
+        <div className="mt-2 flex gap-1.5 pl-[3.375rem]">
+          <input
+            type="text"
+            value={item.notes}
+            onChange={e => onNotes(item.id, e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') setEditNote(false); }}
+            placeholder="Item note (e.g. no onion)…"
+            aria-label={`Note for ${item.productName}`}
+            autoFocus
+            className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-mist/60 px-2.5 text-[11px] text-ink outline-none focus:border-brand/40 focus:bg-canvas"
+          />
+          <button
+            type="button"
+            onClick={() => setEditNote(false)}
+            className="h-8 rounded-lg border border-border px-2.5 text-[11px] font-semibold text-ink/70 hover:bg-mist"
+          >
+            Done
+          </button>
+        </div>
+      ) : item.notes ? (
         <button
           type="button"
-          onClick={() => onRemove(item.id)}
-          aria-label={`Delete ${item.productName} from the order`}
-          title="Remove"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-200 text-red-500 transition hover:bg-red-50"
+          onClick={() => setEditNote(true)}
+          title="Edit note"
+          className="mt-1 block max-w-full truncate pl-[3.375rem] text-left text-[11px] italic text-brand hover:underline"
         >
-          <Trash2 size={13} />
+          {item.notes}
         </button>
+      ) : null}
+    </div>
+  );
+}
+
+// ── "•••" menu: the less-used bill actions ────────────────────────────────────
+
+interface MoreItem { key: string; label: string; hint?: string; onClick: () => void; disabled?: boolean }
+
+function MoreMenu({ items }: { items: MoreItem[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <button
+        type="button"
+        aria-label="More actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Hold, KOT & Print, Pay & Print"
+        onClick={() => setOpen(o => !o)}
+        className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-canvas text-ink/70 shadow-sm transition hover:bg-mist hover:text-ink"
+      >
+        <MoreHorizontal size={20} />
+      </button>
+      {open && (
+        <div role="menu" aria-label="More actions" className="absolute bottom-full left-0 z-30 mb-2 w-60 overflow-hidden rounded-xl border border-border bg-canvas py-1 shadow-xl">
+          {items.map(it => (
+            <button
+              key={it.key}
+              type="button"
+              role="menuitem"
+              disabled={it.disabled}
+              onClick={() => { setOpen(false); it.onClick(); }}
+              className="flex w-full flex-col items-start px-3.5 py-2 text-left transition hover:bg-mist disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <span className="text-sm font-semibold text-ink">{it.label}</span>
+              {it.hint && <span className="text-[11px] text-ink/50">{it.hint}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Payment window (opens from the Pay button) ───────────────────────────────
+
+function PayDialog({
+  grandTotal, sym, method, setMethod,
+  splitCash, setSplitCash, splitUpi, setSplitUpi, splitCard, setSplitCard,
+  cashGiven, setCashGiven, canPay, submitting, error, onPay, onClose,
+}: {
+  grandTotal: number; sym: string;
+  method: PayMethod; setMethod: (m: PayMethod) => void;
+  splitCash: string; setSplitCash: (v: string) => void;
+  splitUpi: string; setSplitUpi: (v: string) => void;
+  splitCard: string; setSplitCard: (v: string) => void;
+  cashGiven: string; setCashGiven: (v: string) => void;
+  canPay: boolean; submitting: boolean; error: string | null;
+  onPay: (print: boolean) => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !submitting) onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, submitting]);
+  const METHODS: { key: PayMethod; label: string; icon: React.ReactNode }[] = [
+    { key: 'cash', label: 'Cash', icon: <Banknote size={15} /> },
+    { key: 'upi', label: 'UPI', icon: <Smartphone size={15} /> },
+    { key: 'card', label: 'Card', icon: <CreditCard size={15} /> },
+    { key: 'split', label: 'Split', icon: <SplitSquareHorizontal size={15} /> },
+  ];
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
+      onMouseDown={e => { if (e.target === e.currentTarget && !submitting) onClose(); }}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby="pos-pay-title" className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-border bg-canvas p-5 shadow-2xl sm:rounded-2xl">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="pos-pay-title" className="text-base font-bold text-ink">Take payment</h2>
+          <button type="button" onClick={onClose} disabled={submitting} aria-label="Close" className="rounded-lg p-1.5 text-ink/45 hover:bg-mist hover:text-ink">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="mb-4 flex items-end justify-between rounded-xl border border-border bg-paper px-4 py-3">
+          <span className="text-sm font-medium text-umber">Amount to collect</span>
+          <span className="text-[1.9rem] font-extrabold leading-none tracking-tight text-coffee">{fmtINR(sym, grandTotal)}</span>
+        </div>
+        <div role="group" aria-label="Payment method" className="mb-3 grid grid-cols-4 gap-1.5">
+          {METHODS.map(m => (
+            <button
+              key={m.key}
+              type="button"
+              aria-pressed={method === m.key}
+              onClick={() => setMethod(m.key)}
+              className={`flex flex-col items-center gap-1 rounded-xl border py-2.5 text-xs font-semibold transition ${
+                method === m.key ? 'border-brand bg-ivory text-brand shadow-sm' : 'border-border bg-canvas text-ink/65 hover:border-mocha/50 hover:bg-ivory'
+              }`}
+            >
+              {m.icon}
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <PaymentPanel
+          grandTotal={grandTotal}
+          sym={sym}
+          method={method}
+          setMethod={setMethod}
+          splitCash={splitCash} setSplitCash={setSplitCash}
+          splitUpi={splitUpi}   setSplitUpi={setSplitUpi}
+          splitCard={splitCard} setSplitCard={setSplitCard}
+          cashGiven={cashGiven} setCashGiven={setCashGiven}
+          showMethods={false}
+        />
+        {error && (
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 px-3 py-2">
+            <AlertCircle size={13} className="text-red-500" />
+            <p className="text-xs text-red-600">{error}</p>
+          </div>
+        )}
+        <div className="mt-4 grid grid-cols-[1fr_1.5fr] gap-2">
+          <button
+            type="button"
+            onClick={() => onPay(true)}
+            disabled={submitting || !canPay}
+            aria-busy={submitting}
+            className="rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50"
+          >
+            Pay &amp; Print
+          </button>
+          <button
+            type="button"
+            onClick={() => onPay(false)}
+            disabled={submitting || !canPay}
+            aria-busy={submitting}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-green-600 py-3 text-base font-bold text-white shadow-md transition hover:bg-green-700 disabled:opacity-50"
+          >
+            {submitting ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
+            Pay {fmtINR(sym, grandTotal)}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -459,6 +735,8 @@ function PaymentPanel({
 // ── Main component ────────────────────────────────────────────────────────────
 
 const FAVS_CAT = '__favs__';
+const BEST_CAT = '__best__';
+type SortBy = 'default' | 'name' | 'price-asc' | 'price-desc';
 
 export function NewOrderPanel() {
   const {
@@ -501,6 +779,16 @@ export function NewOrderPanel() {
     try { localStorage.setItem('pos_cat_rail', open ? 'open' : 'closed'); } catch { /* private mode */ }
   };
   const [search, setSearch]         = useState('');
+  // Dishes as photo cards or a compact list (remembered on this device), and their order
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+    try { return localStorage.getItem('pos_view') === 'list' ? 'list' : 'grid'; } catch { return 'grid'; }
+  });
+  const changeView = (v: 'grid' | 'list') => {
+    setViewMode(v);
+    try { localStorage.setItem('pos_view', v); } catch { /* private mode */ }
+  };
+  const [sortBy, setSortBy] = useState<SortBy>('default');
+  const [showOffers, setShowOffers] = useState(false);
 
   // Category row: one line that scrolls sideways; arrows show only when more categories are hidden
   const [pillScroll, setPillScroll] = useState({ left: false, right: false });
@@ -750,21 +1038,38 @@ export function NewOrderPanel() {
     return m;
   }, [cart]);
   const productImages = useMemo(() => new Map(products.map(p => [p._id, p.image])), [products]);
+  // Category tile picture: the photo of a dish in that category (categories have no photo of their own)
+  const categoryPhoto = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of products) { const c = categoryIdOf(p); if (p.image && !m.has(c)) m.set(c, p.image); }
+    return m;
+  }, [products]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const visibleProducts = products.filter(p => {
+  // ── Derived: top today product objects (the Bestsellers button) ────────────
+
+  const topProducts = topToday
+    .map(row => ({ row, product: products.find(p => p.name === row.productName) }))
+    .filter((x): x is { row: ProductSalesRow; product: Product } => !!x.product && x.product.isAvailable);
+  const bestIds = topProducts.map(x => x.product._id);
+
+  const filteredProducts = products.filter(p => {
     if (activeCat === FAVS_CAT) return favorites.includes(p._id);
+    if (activeCat === BEST_CAT) return bestIds.includes(p._id);
     const inCat = !activeCat || categoryIdOf(p) === activeCat;
     const inSearch = !search ||
       p.name.toLowerCase().includes(search.toLowerCase()) ||
       (p.shortCode ?? '').toLowerCase().includes(search.toLowerCase());
     return inCat && inSearch;
   });
-
-  // ── Derived: top today product objects ─────────────────────────────────────
-
-  const topProducts = topToday
-    .map(row => ({ row, product: products.find(p => p.name === row.productName) }))
-    .filter((x): x is { row: ProductSalesRow; product: Product } => !!x.product && x.product.isAvailable);
+  const visibleProducts = sortBy === 'name'
+    ? [...filteredProducts].sort((a, b) => a.name.localeCompare(b.name))
+    : sortBy === 'price-asc'
+      ? [...filteredProducts].sort((a, b) => a.price - b.price)
+      : sortBy === 'price-desc'
+        ? [...filteredProducts].sort((a, b) => b.price - a.price)
+        : activeCat === BEST_CAT
+          ? [...filteredProducts].sort((a, b) => bestIds.indexOf(a._id) - bestIds.indexOf(b._id))
+          : filteredProducts;
 
   // ── Cart totals ────────────────────────────────────────────────────────────
   const discountAmt = parseFloat(discount) || 0;
@@ -1135,6 +1440,10 @@ export function NewOrderPanel() {
   const customerOk = activeCustomer.customerName.trim() !== '' && phoneOk;
   const canConfirm = cart.length > 0 && splitOk && cashOk && customerOk;
   const canKot     = cart.length > 0 && customerOk;
+  const offersOpen = showOffers || showCodes || !!appliedCoupon || !!appliedVoucher || !!couponInput || !!voucherInput || discount !== '';
+  // "GST (5%)" when the hotel has a GSTIN and every dish has the same rate; otherwise "Tax"
+  const taxRates = [...new Set(cart.map(i => i.taxPercent))];
+  const taxLabel = `${settings?.gstNumber ? 'GST' : 'Tax'}${taxRates.length === 1 && (taxRates[0] ?? 0) > 0 ? ` (${taxRates[0]}%)` : ''}`;
 
   // ── Success overlay ────────────────────────────────────────────────────────
   if (successOrder) {
@@ -1160,84 +1469,125 @@ export function NewOrderPanel() {
     );
   }
 
+  const fieldCls = 'block w-full min-w-0 rounded-lg border border-border bg-canvas py-2 pl-9 pr-3 text-[13px] text-ink outline-none placeholder:text-ink/40 focus:border-brand/50';
+  const fieldIcon = (icon: React.ReactNode) => (
+    <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/40">{icon}</span>
+  );
+  const itemCount = cart.reduce((s, i) => s + i.quantity, 0);
+  const listHeading = search
+    ? `Results for “${search}”`
+    : activeCat === FAVS_CAT ? 'Favorites'
+    : activeCat === BEST_CAT ? 'Bestsellers'
+    : activeCat ? catLabel(categories.find(c => c._id === activeCat)?.name ?? 'Items')
+    : 'All Items';
+  const canPayOpen = cart.length > 0 && customerOk;
+  const payAllowed = orderType !== 'dine-in' || payFirst;
+  const moreItems: MoreItem[] = [
+    { key: 'hold', label: 'Hold', hint: 'save for later', onClick: handleHold },
+    ...(!payFirst && orderType !== 'dine-in' ? [{
+      key: 'kot', label: 'KOT', hint: 'send to kitchen, pay later', disabled: submitting || !canKot,
+      onClick: () => void handleConfirmOrder({ pay: false, print: false }),
+    }] : []),
+    ...(!payFirst ? [{
+      key: 'kot-print', label: 'KOT & Print', hint: 'send to kitchen + print bill', disabled: submitting || !canKot,
+      onClick: () => void handleConfirmOrder({ pay: false, print: true }),
+    }] : []),
+    ...(payAllowed ? [{
+      key: 'pay-print', label: 'Pay & Print', hint: 'take payment, then print the bill', disabled: submitting || !canPayOpen,
+      onClick: () => setShowPayment(true),
+    }] : []),
+  ];
+
   return (
-    <div className="flex flex-col gap-4 lg:h-full lg:flex-row">
-      {/* ── MIDDLE: menu (search + items) ─────────────────────────────────────── */}
+    <>
+    <div aria-hidden={showPayment || undefined} className="flex flex-col gap-4 lg:h-full lg:flex-row">
+      {/* ── MIDDLE: menu (search + categories + dishes) ───────────────────────── */}
       {/* Wide screens: this column scrolls on its own (search + categories pinned). Narrow: the page scrolls, cart below */}
-      <div className="min-w-0 space-y-2.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-        <div className="sticky top-0 z-10 space-y-2 bg-mist pb-1">
-        {/* Search */}
+      <div className="min-w-0 space-y-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+        <div className="sticky top-0 z-10 space-y-3 bg-mist pb-1">
+        {/* Search · Favorites · Bestsellers */}
         <div className="flex items-center gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/35" />
-          <input
-            id="cashier-bill-search"
-            type="text"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search products…"
-            className="search-input w-full py-2 pl-8 pr-3 text-sm"
-          />
-          {search && (
-            <button type="button" onClick={() => setSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink/35 hover:text-ink/60">
-              <X size={14} />
-            </button>
+          <div className="relative min-w-0 flex-1">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/35" />
+            <input
+              id="cashier-bill-search"
+              type="text"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search products…"
+              className="search-input w-full py-2.5 pl-9 pr-9 text-sm"
+            />
+            {search ? (
+              <button type="button" onClick={() => setSearch('')} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink/35 hover:text-ink/60">
+                <X size={14} />
+              </button>
+            ) : (
+              <span title="Barcode scanner ready: scan a dish's short code" className="absolute right-3 top-1/2 -translate-y-1/2 text-ink/35">
+                <ScanBarcode size={16} aria-hidden="true" />
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-pressed={activeCat === FAVS_CAT}
+            onClick={() => { setSearch(''); setActiveCat(activeCat === FAVS_CAT ? '' : FAVS_CAT); }}
+            className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-semibold transition ${
+              activeCat === FAVS_CAT ? 'border-brand bg-brand text-white' : 'border-border bg-canvas text-ink/75 hover:border-brand/40'
+            }`}
+          >
+            <Heart size={14} className={activeCat === FAVS_CAT ? 'fill-white' : ''} />
+            Favorites
+            {favorites.length > 0 && (
+              <span className={`rounded-full px-1.5 text-[10px] font-bold ${activeCat === FAVS_CAT ? 'bg-white/25 text-white' : 'bg-mist text-ink/60'}`}>{favorites.length}</span>
+            )}
+          </button>
+          {/* Today's top sellers come from an admin-only report, so cashiers don't get this button */}
+          {role === 'admin' && (
+          <button
+            type="button"
+            aria-pressed={activeCat === BEST_CAT}
+            title="Today's top-selling dishes"
+            onClick={() => { setSearch(''); setActiveCat(activeCat === BEST_CAT ? '' : BEST_CAT); }}
+            className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-semibold transition ${
+              activeCat === BEST_CAT ? 'border-brand bg-brand text-white' : 'border-border bg-canvas text-ink/75 hover:border-brand/40'
+            }`}
+          >
+            <Star size={14} className={activeCat === BEST_CAT ? 'fill-white' : 'fill-amber-400 text-amber-400'} />
+            Bestsellers
+          </button>
           )}
         </div>
-        </div>
 
-        {/* Category tabs (with Favorites) */}
+        {/* Category tiles: one line that scrolls sideways; arrows when some are hidden */}
         {!search && (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
           {(pillScroll.left || pillScroll.right) && (
             <button
               type="button"
               aria-label="Scroll categories left"
               disabled={!pillScroll.left}
               onClick={() => scrollPills(-1)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-canvas text-ink/70 transition hover:text-ink disabled:opacity-30"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-canvas text-ink/70 shadow-sm transition hover:text-ink disabled:opacity-30"
             >
-              <ChevronLeft size={14} />
+              <ChevronLeft size={15} />
             </button>
           )}
-          <div ref={pillsCbRef} onScroll={updatePillScroll} role="group" aria-label="Categories" className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto scroll-smooth scrollbar-hide px-0.5 py-0.5">
-            <button
-              type="button"
+          <div ref={pillsCbRef} onScroll={updatePillScroll} role="group" aria-label="Categories" className="flex min-w-0 flex-1 gap-2 overflow-x-auto scroll-smooth scrollbar-hide p-0.5">
+            <CatTile
+              active={!activeCat}
+              label="All Items"
               onClick={() => { pillsRef.current?.scrollTo({ left: 0 }); setActiveCat(''); }}
-              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                !activeCat ? 'border border-ink bg-ink text-white shadow-sm' : 'border border-border bg-canvas text-ink/75 transition-colors duration-150 hover:border-ink/30 hover:text-ink'
-              }`}
-            >
-              Show All
-            </button>
-            <button
-              type="button"
-              onClick={() => { pillsRef.current?.scrollTo({ left: 0 }); setActiveCat(activeCat === FAVS_CAT ? '' : FAVS_CAT); }}
-              className={`shrink-0 flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                activeCat === FAVS_CAT
-                  ? 'bg-amber-400 text-white'
-                  : 'border border-border bg-canvas text-ink/75 transition-colors duration-150 hover:border-ink/30 hover:text-ink'
-              }`}
-            >
-              <Star size={10} className={activeCat === FAVS_CAT ? 'fill-white' : 'fill-amber-400'} />
-              Favorites
-              {favorites.length > 0 && (
-                <span className={`rounded-full px-1 text-[9px] font-bold ${activeCat === FAVS_CAT ? 'bg-white/30 text-white' : 'bg-amber-200 text-amber-800'}`}>
-                  {favorites.length}
-                </span>
-              )}
-            </button>
+              icon={<LayoutGrid size={20} />}
+            />
             {categories.map(cat => (
-              <button
+              <CatTile
                 key={cat._id}
-                type="button"
+                active={activeCat === cat._id}
+                label={catLabel(cat.name)}
+                image={categoryPhoto.get(cat._id)}
                 onClick={e => pickCat(cat._id, e.currentTarget)}
-                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  activeCat === cat._id ? 'border border-ink bg-ink text-white shadow-sm' : 'border border-border bg-canvas text-ink/75 transition-colors duration-150 hover:border-ink/30 hover:text-ink'
-                }`}
-              >
-                {catLabel(cat.name)}
-              </button>
+                icon={<UtensilsCrossed size={18} />}
+              />
             ))}
           </div>
           {(pillScroll.left || pillScroll.right) && (
@@ -1246,37 +1596,55 @@ export function NewOrderPanel() {
               aria-label="Scroll categories right"
               disabled={!pillScroll.right}
               onClick={() => scrollPills(1)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-canvas text-ink/70 transition hover:text-ink disabled:opacity-30"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-canvas text-ink/70 shadow-sm transition hover:text-ink disabled:opacity-30"
             >
-              <ChevronRight size={14} />
+              <ChevronRight size={15} />
             </button>
           )}
           </div>
         )}
         </div>
 
-
-        {/* Top today strip */}
-        {!search && activeCat !== FAVS_CAT && topProducts.length > 0 && (
+        {/* Heading · grid / list · sort */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-ink">
+            {listHeading} <span className="font-medium text-ink/45">({visibleProducts.length})</span>
+          </h2>
           <div className="flex items-center gap-2">
-            <p className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-ink/35">Top Today</p>
-            <div className="flex min-w-0 gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
-              {topProducts.map(({ row, product }) => (
-                <button
-                  key={product._id}
-                  type="button"
-                  onClick={() => handleAddProduct(product)}
-                  className="shrink-0 flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/60 px-2.5 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-100"
-                >
-                  {product.name}
-                  <span className="text-[10px] font-bold text-amber-600">{row.totalQuantity}×</span>
-                </button>
-              ))}
+            <div role="group" aria-label="Layout" className="flex rounded-lg border border-border bg-canvas p-0.5">
+              <button
+                type="button"
+                aria-label="Grid view"
+                aria-pressed={viewMode === 'grid'}
+                onClick={() => changeView('grid')}
+                className={`flex h-7 w-8 items-center justify-center rounded-md transition ${viewMode === 'grid' ? 'bg-brand/10 text-brand' : 'text-ink/45 hover:text-ink'}`}
+              >
+                <LayoutGrid size={15} />
+              </button>
+              <button
+                type="button"
+                aria-label="List view"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => changeView('list')}
+                className={`flex h-7 w-8 items-center justify-center rounded-md transition ${viewMode === 'list' ? 'bg-brand/10 text-brand' : 'text-ink/45 hover:text-ink'}`}
+              >
+                <List size={15} />
+              </button>
             </div>
+            <select
+              aria-label="Sort dishes"
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value as SortBy)}
+              className="rounded-lg border border-border bg-canvas py-1.5 pl-2.5 pr-7 text-xs font-medium text-ink outline-none focus:border-brand/50"
+            >
+              <option value="default">Sort: Default</option>
+              <option value="name">Sort: Name A–Z</option>
+              <option value="price-asc">Sort: Price low to high</option>
+              <option value="price-desc">Sort: Price high to low</option>
+            </select>
           </div>
-        )}
+        </div>
 
-        {/* Product grid */}
         {servedFromCache && !prodLoading && (
           <div className="flex items-center gap-2 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2">
             <AlertCircle size={13} className="text-amber-500" />
@@ -1300,20 +1668,29 @@ export function NewOrderPanel() {
           <div className="py-10 text-center">
             {activeCat === FAVS_CAT ? (
               <>
-                <Star size={20} className="mx-auto mb-2 text-ink/20" />
+                <Heart size={20} className="mx-auto mb-2 text-ink/20" />
                 <p className="text-sm text-ink/40">No favorites yet</p>
-                <p className="text-xs text-ink/30 mt-0.5">Tap the ★ on any product to add it here</p>
+                <p className="text-xs text-ink/30 mt-0.5">Tap the ♥ on any dish to add it here</p>
+              </>
+            ) : activeCat === BEST_CAT ? (
+              <>
+                <Star size={20} className="mx-auto mb-2 text-ink/20" />
+                <p className="text-sm text-ink/40">No sales yet today</p>
+                <p className="text-xs text-ink/30 mt-0.5">Today's top-selling dishes show here</p>
               </>
             ) : (
               <p className="text-sm text-ink/40">No products found</p>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 pb-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          <div className={viewMode === 'list'
+            ? 'grid grid-cols-1 gap-2 pb-2 xl:grid-cols-2'
+            : 'grid grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] gap-3 pb-2'}>
             {visibleProducts.map(p => (
               <ProductCard
                 key={p._id}
                 product={p}
+                layout={viewMode}
                 onAdd={handleAddProduct}
                 onToggleFav={toggleFav}
                 isFav={favorites.includes(p._id)}
@@ -1337,161 +1714,132 @@ export function NewOrderPanel() {
               onClick={() => billRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
               className="flex w-full items-center justify-between rounded-xl bg-coffee px-4 py-3 text-sm font-semibold text-white shadow-lg"
             >
-              <span>View order · {cart.reduce((s, i) => s + i.quantity, 0)} item{cart.reduce((s, i) => s + i.quantity, 0) === 1 ? '' : 's'}</span>
+              <span>View order · {itemCount} item{itemCount === 1 ? '' : 's'}</span>
               <span>{fmtINR(sym, grandTotal)}</span>
             </button>
           </div>
         )}
       </div>
 
-      {/* ── RIGHT: cart + payment ────────────────────────────────────────────── */}
+      {/* ── RIGHT: order panel ──────────────────────────────────────────────── */}
       {/* Scrolls on its own on wide screens so the page itself never scrolls */}
-      <div ref={billRef} className="w-full shrink-0 scroll-mt-4 space-y-3 lg:min-h-0 lg:w-96 lg:overflow-y-auto lg:rounded-xl lg:border lg:border-border lg:bg-canvas lg:p-3 lg:shadow-sm xl:w-[26rem] 2xl:w-[30rem]">
+      <div ref={billRef} className="w-full shrink-0 scroll-mt-4 space-y-3 lg:min-h-0 lg:w-96 lg:overflow-y-auto lg:rounded-xl lg:border lg:border-border lg:bg-canvas lg:p-3 lg:pb-0 lg:shadow-sm xl:w-[26rem] 2xl:w-[30rem]">
         {/* Order type */}
         <div className="flex gap-1 rounded-xl border border-border bg-canvas p-1">
-          <TypeTab active={orderType === 'dine-in'}  icon={<UtensilsCrossed size={13} />} label="Dine In"   onClick={() => setOrderType('dine-in')} />
-          <TypeTab active={orderType === 'takeaway'} icon={<ShoppingBag size={13} />}     label="Takeaway"  onClick={() => setOrderType('takeaway')} />
-          <TypeTab active={orderType === 'delivery'} icon={<Truck size={13} />}            label="Delivery"  onClick={() => setOrderType('delivery')} />
+          <TypeTab active={orderType === 'dine-in'}  icon={<UtensilsCrossed size={14} />} label="Dine In"   onClick={() => setOrderType('dine-in')} />
+          <TypeTab active={orderType === 'takeaway'} icon={<ShoppingBag size={14} />}     label="Takeaway"  onClick={() => setOrderType('takeaway')} />
+          <TypeTab active={orderType === 'delivery'} icon={<Bike size={14} />}            label="Delivery"  onClick={() => setOrderType('delivery')} />
         </div>
 
-        {/* Order meta form — Dine In */}
+        {/* Customer details — Dine In */}
         {orderType === 'dine-in' && (
-          // Table · guests / name · phone, notes below
-          <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-canvas p-2">
-            <select
-              aria-label="Table"
-              value={dineIn.tableId}
-              onChange={e => {
-                const t = tables.find(x => x._id === e.target.value);
-                setDineIn(d => ({ ...d, tableId: e.target.value, tableNumber: t ? String(t.number) : '' }));
-              }}
-              className="min-w-0 rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50"
-            >
-              <option value="">Walk-in / No table</option>
-              {/* Free tables, plus one picked from a table screen (it may already be occupied) */}
-              {tables.filter(t => t.status === 'available' || t._id === dineIn.tableId).map(t => (
-                <option key={t._id} value={t._id}>
-                  T{t.number} ({t.capacity} pax){t.status === 'available' ? '' : ' · occupied'}
-                </option>
-              ))}
-            </select>
-            <div className="relative min-w-0">
-              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-ink/45">Guests</span>
-              <input
-                type="number"
-                min="1"
-                aria-label="Guests"
-                value={dineIn.guestCount}
-                onChange={e => setDineIn(d => ({ ...d, guestCount: e.target.value }))}
-                className="block w-full rounded-lg border border-border py-1.5 pl-14 pr-2 text-xs text-ink outline-none focus:border-brand/50"
-              />
+          <div className="space-y-2">
+            <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2">
+              <select
+                aria-label="Table"
+                value={dineIn.tableId}
+                onChange={e => {
+                  const t = tables.find(x => x._id === e.target.value);
+                  setDineIn(d => ({ ...d, tableId: e.target.value, tableNumber: t ? String(t.number) : '' }));
+                }}
+                className="min-w-0 rounded-lg border border-border bg-canvas px-2.5 py-2 text-[13px] text-ink outline-none focus:border-brand/50"
+              >
+                <option value="">Walk-in / No table</option>
+                {/* Free tables, plus one picked from a table screen (it may already be occupied) */}
+                {tables.filter(t => t.status === 'available' || t._id === dineIn.tableId).map(t => (
+                  <option key={t._id} value={t._id}>
+                    T{t.number} ({t.capacity} pax){t.status === 'available' ? '' : ' · occupied'}
+                  </option>
+                ))}
+              </select>
+              <div className="relative min-w-0">
+                {fieldIcon(<Users size={14} />)}
+                <input
+                  type="number"
+                  min="1"
+                  aria-label="Guests"
+                  title="Guests"
+                  value={dineIn.guestCount}
+                  onChange={e => setDineIn(d => ({ ...d, guestCount: e.target.value }))}
+                  className={fieldCls}
+                />
+              </div>
             </div>
-            <input
-              type="text"
-              aria-label="Customer name"
-              value={dineIn.customerName}
-              onChange={e => setDineIn(d => ({ ...d, customerName: e.target.value }))}
-              placeholder="Customer name *"
-              className="min-w-0 rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50"
-            />
-            <input
-              type="tel"
-              aria-label="Phone"
-              value={dineIn.phone}
-              onChange={e => setDineIn(d => ({ ...d, phone: cleanPhone(e.target.value) }))}
-              inputMode="numeric"
-              placeholder="10-digit mobile *"
-              title="10-digit mobile number"
-              className={phoneCls(dineIn.phone, 'min-w-0 rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50')}
-            />
-            <input
-              type="text"
-              aria-label="Order notes"
-              value={dineIn.notes}
-              onChange={e => setDineIn(d => ({ ...d, notes: e.target.value }))}
-              placeholder="Order notes…"
-              className="col-span-2 min-w-0 rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50"
-            />
+            <div className="relative">
+              {fieldIcon(<User size={14} />)}
+              <input type="text" aria-label="Customer name" value={dineIn.customerName}
+                onChange={e => setDineIn(d => ({ ...d, customerName: e.target.value }))}
+                placeholder="Customer name *" className={fieldCls} />
+            </div>
+            <div className="relative">
+              {fieldIcon(<Phone size={14} />)}
+              <input type="tel" aria-label="Phone" value={dineIn.phone} inputMode="numeric" title="10-digit mobile number"
+                onChange={e => setDineIn(d => ({ ...d, phone: cleanPhone(e.target.value) }))}
+                placeholder="10-digit mobile *" className={phoneCls(dineIn.phone, fieldCls)} />
+            </div>
+            <div className="relative">
+              {fieldIcon(<FileText size={14} />)}
+              <input type="text" aria-label="Order notes" value={dineIn.notes}
+                onChange={e => setDineIn(d => ({ ...d, notes: e.target.value }))}
+                placeholder="Order notes…" className={fieldCls} />
+            </div>
           </div>
         )}
 
-        {/* Order meta form — Takeaway */}
+        {/* Customer details — Takeaway */}
         {orderType === 'takeaway' && (
-          // Name · phone, notes below
-          <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-canvas p-2">
-            <input
-              type="text"
-              aria-label="Customer name"
-              value={takeAway.customerName}
-              onChange={e => setTakeAway(d => ({ ...d, customerName: e.target.value }))}
-              placeholder="Customer name *"
-              className="min-w-0 rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50"
-            />
-            <input
-              type="tel"
-              aria-label="Phone"
-              value={takeAway.phone}
-              onChange={e => setTakeAway(d => ({ ...d, phone: cleanPhone(e.target.value) }))}
-              inputMode="numeric"
-              placeholder="10-digit mobile *"
-              title="10-digit mobile number"
-              className={phoneCls(takeAway.phone, 'min-w-0 rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50')}
-            />
-            <input
-              type="text"
-              aria-label="Order notes"
-              value={takeAway.notes}
-              onChange={e => setTakeAway(d => ({ ...d, notes: e.target.value }))}
-              placeholder="Order notes…"
-              className="col-span-2 min-w-0 rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50"
-            />
+          <div className="space-y-2">
+            <div className="relative">
+              {fieldIcon(<User size={14} />)}
+              <input type="text" aria-label="Customer name" value={takeAway.customerName}
+                onChange={e => setTakeAway(d => ({ ...d, customerName: e.target.value }))}
+                placeholder="Customer name *" className={fieldCls} />
+            </div>
+            <div className="relative">
+              {fieldIcon(<Phone size={14} />)}
+              <input type="tel" aria-label="Phone" value={takeAway.phone} inputMode="numeric" title="10-digit mobile number"
+                onChange={e => setTakeAway(d => ({ ...d, phone: cleanPhone(e.target.value) }))}
+                placeholder="10-digit mobile *" className={phoneCls(takeAway.phone, fieldCls)} />
+            </div>
+            <div className="relative">
+              {fieldIcon(<FileText size={14} />)}
+              <input type="text" aria-label="Order notes" value={takeAway.notes}
+                onChange={e => setTakeAway(d => ({ ...d, notes: e.target.value }))}
+                placeholder="Order notes…" className={fieldCls} />
+            </div>
           </div>
         )}
 
-        {/* Order meta form — Delivery */}
+        {/* Customer details — Delivery */}
         {orderType === 'delivery' && (
-          <div className="rounded-xl border border-border bg-canvas p-2 space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={delivery.customerName}
+          <div className="space-y-2">
+            <div className="relative">
+              {fieldIcon(<User size={14} />)}
+              <input type="text" aria-label="Customer name" value={delivery.customerName}
                 onChange={e => setDelivery(d => ({ ...d, customerName: e.target.value }))}
-                placeholder="Customer name *"
-                className="rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50"
-              />
-              <input
-                type="tel"
-                value={delivery.phone}
-                onChange={e => setDelivery(d => ({ ...d, phone: cleanPhone(e.target.value) }))}
-                inputMode="numeric"
-                placeholder="10-digit mobile *"
-                title="10-digit mobile number"
-                className={phoneCls(delivery.phone, 'rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50')}
-              />
+                placeholder="Customer name *" className={fieldCls} />
             </div>
-            <input
-              type="text"
-              value={delivery.address}
-              onChange={e => setDelivery(d => ({ ...d, address: e.target.value }))}
-              placeholder="Delivery address *"
-              className="block w-full rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50"
-            />
+            <div className="relative">
+              {fieldIcon(<Phone size={14} />)}
+              <input type="tel" aria-label="Phone" value={delivery.phone} inputMode="numeric" title="10-digit mobile number"
+                onChange={e => setDelivery(d => ({ ...d, phone: cleanPhone(e.target.value) }))}
+                placeholder="10-digit mobile *" className={phoneCls(delivery.phone, fieldCls)} />
+            </div>
+            <div className="relative">
+              {fieldIcon(<MapPin size={14} />)}
+              <input type="text" aria-label="Delivery address" value={delivery.address}
+                onChange={e => setDelivery(d => ({ ...d, address: e.target.value }))}
+                placeholder="Delivery address *" className={fieldCls} />
+            </div>
             <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={delivery.deliveryPartner}
+              <input type="text" aria-label="Delivery partner" value={delivery.deliveryPartner}
                 onChange={e => setDelivery(d => ({ ...d, deliveryPartner: e.target.value }))}
                 placeholder="Delivery partner"
-                className="rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50"
-              />
-              <input
-                type="number"
-                min="0"
-                value={delivery.deliveryCharge}
+                className="min-w-0 rounded-lg border border-border bg-canvas px-3 py-2 text-[13px] text-ink outline-none placeholder:text-ink/40 focus:border-brand/50" />
+              <input type="number" min="0" aria-label="Delivery charge" value={delivery.deliveryCharge}
                 onChange={e => setDelivery(d => ({ ...d, deliveryCharge: e.target.value }))}
                 placeholder="Delivery charge"
-                className="rounded-lg border border-border px-2 py-1.5 text-xs text-ink outline-none focus:border-brand/50"
-              />
+                className="min-w-0 rounded-lg border border-border bg-canvas px-3 py-2 text-[13px] text-ink outline-none placeholder:text-ink/40 focus:border-brand/50" />
             </div>
           </div>
         )}
@@ -1566,29 +1914,25 @@ export function NewOrderPanel() {
           ) : null
         )}
 
-        {/* Cart header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShoppingCart size={16} className="text-ink/40" />
-            <span className="text-sm font-semibold text-ink">Order Summary</span>
-            {cart.length > 0 && (
-              <span className="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">
-                {cart.reduce((s, i) => s + i.quantity, 0)}
-              </span>
-            )}
-          </div>
+        {/* Order Summary header */}
+        <div className="flex items-center justify-between pt-1">
+          <p className="text-[15px] font-bold text-ink">
+            Order Summary
+            {cart.length > 0 && <span className="ml-1.5 text-xs font-medium text-ink/50">({itemCount} {itemCount === 1 ? 'Item' : 'Items'})</span>}
+          </p>
           {cart.length > 0 && (
             <button
               type="button"
               onClick={clearCart}
-              className="text-[11px] font-medium text-red-400 hover:text-red-600"
+              className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold text-red-500 transition hover:bg-red-50 hover:text-red-600"
             >
-              Clear all
+              <Trash2 size={13} />
+              Clear
             </button>
           )}
         </div>
 
-        {/* Empty cart */}
+        {/* Empty order */}
         {cart.length === 0 && (
           <div className="rounded-xl border border-dashed border-border py-8 text-center">
             <ShoppingCart size={20} className="mx-auto mb-2 text-ink/20" />
@@ -1596,14 +1940,9 @@ export function NewOrderPanel() {
           </div>
         )}
 
-        {/* Cart items */}
+        {/* Selected dishes */}
         {cart.length > 0 && (
-          <div className="max-h-72 overflow-y-auto rounded-xl border border-border bg-canvas">
-            <div aria-hidden className="sticky top-0 z-[1] grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem] items-center gap-2 border-b border-border bg-mist px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-ink/50">
-              <span>Item name</span>
-              <span className="text-center">Qty</span>
-              <span className="text-right">Amount</span>
-            </div>
+          <div>
             {cart.map(item => (
               <CartRow
                 key={item.id}
@@ -1618,10 +1957,15 @@ export function NewOrderPanel() {
           </div>
         )}
 
-        {/* Discounts & offers (the bill breakdown and total sit in the footer) */}
-        {cart.length > 0 && (
-          <div className="rounded-xl border border-border bg-canvas p-3 space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/45">Discounts &amp; offers</p>
+        {/* Discount, coupon, gift voucher: opens from the Discount line of the bill */}
+        {cart.length > 0 && offersOpen && (
+          <div role="group" aria-label="Discounts & offers" className="rounded-xl border border-border bg-canvas p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/45">Discounts &amp; offers</p>
+              <button type="button" onClick={() => { setShowOffers(false); setShowCodes(false); }} aria-label="Close discounts" className="rounded p-0.5 text-ink/35 hover:bg-mist hover:text-ink/70">
+                <X size={13} />
+              </button>
+            </div>
 
             <div className="flex items-center gap-2">
               <span className="text-xs text-ink/55 shrink-0">Discount</span>
@@ -1630,6 +1974,7 @@ export function NewOrderPanel() {
                   type="number"
                   min="0"
                   step="0.01"
+                  aria-label="Discount amount"
                   value={discount}
                   onChange={e => setDiscount(e.target.value)}
                   placeholder="0"
@@ -1739,160 +2084,81 @@ export function NewOrderPanel() {
         )}
 
         {/* Error */}
-        {submitError && (
+        {submitError && !showPayment && (
           <div className="flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 px-3 py-2">
             <AlertCircle size={13} className="text-red-500" />
             <p className="text-xs text-red-600">{submitError}</p>
           </div>
         )}
 
-        {/* Bill footer: payment choice + actions, always visible at the bottom */}
+        {/* Bill footer: totals + actions, always in view at the bottom */}
         {cart.length > 0 && (
-          <div className="sticky bottom-0 space-y-2 rounded-t-xl border border-b-0 border-border bg-canvas px-2.5 pb-1 pt-2 shadow-[0_-4px_12px_-6px_rgb(100_30_50/0.12)] [@media(max-height:820px)]:space-y-1.5">
-            {/* Bill breakdown + total payable — always in view. Same preview figures as before;
-                the server recalculates authoritatively. */}
-            <div className="rounded-xl border border-border bg-paper px-3 py-2">
-              <div className="space-y-0.5 text-xs text-muted">
-                {/* Short screens: subtotal and tax share one line so the ordered items stay visible */}
-                <div className="flex justify-between [@media(max-height:820px)]:hidden"><span>Subtotal</span><span className="font-medium text-umber">{fmtINR(sym, subtotal)}</span></div>
-                <div className="flex justify-between [@media(max-height:820px)]:hidden"><span>Tax</span><span className="font-medium text-umber">{fmtINR(sym, taxTotal)}</span></div>
-                <div className="hidden justify-between [@media(max-height:820px)]:flex">
-                  <span>Subtotal <span className="font-medium text-umber">{fmtINR(sym, subtotal)}</span></span>
-                  <span>Tax <span className="font-medium text-umber">{fmtINR(sym, taxTotal)}</span></span>
-                </div>
-                {deliveryChargeAmt > 0 && (
-                  <div className="flex justify-between"><span>Delivery charge</span><span className="font-medium text-umber">{fmtINR(sym, deliveryChargeAmt)}</span></div>
-                )}
-                {subtotal + taxTotal + deliveryChargeAmt - grandTotal > 0.005 && (
-                  <div className="flex justify-between text-green-700">
-                    <span>Discounts</span>
-                    <span className="font-semibold">−{fmtINR(sym, subtotal + taxTotal + deliveryChargeAmt - grandTotal)}</span>
-                  </div>
-                )}
+          <div className="sticky bottom-0 -mx-3 space-y-2.5 border-t border-border bg-canvas px-3 pb-3 pt-2.5 shadow-[0_-6px_14px_-8px_rgb(60_40_30/0.18)]">
+            {/* Same preview figures as before; the server recalculates authoritatively. */}
+            <div className="space-y-1 text-[13px]">
+              {/* Short screens: subtotal and tax share one line so the ordered items stay visible */}
+              <div className="flex justify-between text-ink/65 [@media(max-height:820px)]:hidden"><span>Subtotal</span><span className="font-medium text-ink">{fmtINR(sym, subtotal)}</span></div>
+              <div className="flex justify-between text-ink/65 [@media(max-height:820px)]:hidden"><span>{taxLabel}</span><span className="font-medium text-ink">{fmtINR(sym, taxTotal)}</span></div>
+              <div className="hidden justify-between text-ink/65 [@media(max-height:820px)]:flex">
+                <span>Subtotal <span className="font-medium text-ink">{fmtINR(sym, subtotal)}</span></span>
+                <span>{taxLabel} <span className="font-medium text-ink">{fmtINR(sym, taxTotal)}</span></span>
               </div>
-              {/* Label, amount, then the cash link — in that order for screen readers; the grid puts the
-                  link under the label so it doesn't need a row of its own below the payment methods */}
-              <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 border-t border-border pt-1.5">
-                <span className="text-sm font-semibold text-umber">Total payable</span>
-                <span className="row-span-2 self-end text-[1.95rem] font-extrabold leading-none tracking-tight text-coffee [@media(max-height:820px)]:text-[1.6rem]">{fmtINR(sym, grandTotal)}</span>
-                {(orderType !== 'dine-in' || payFirst) && payMethod === 'cash' && !showPayment && (
-                  <button type="button" onClick={() => setShowPayment(true)} className="col-start-1 justify-self-start text-[11px] font-medium text-brand hover:underline">
-                    Cash received / change
-                  </button>
-                )}
-              </div>
+              {deliveryChargeAmt > 0 && (
+                <div className="flex justify-between text-ink/65"><span>Delivery charge</span><span className="font-medium text-ink">{fmtINR(sym, deliveryChargeAmt)}</span></div>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowOffers(v => !v)}
+                aria-expanded={offersOpen}
+                title="Discount, coupon or gift voucher"
+                className="flex w-full items-center justify-between rounded text-green-700 hover:underline"
+              >
+                <span className="flex items-center gap-1.5"><Tag size={13} />Discount</span>
+                <span className="font-semibold">−{fmtINR(sym, Math.max(0, subtotal + taxTotal + deliveryChargeAmt - grandTotal))}</span>
+              </button>
             </div>
-            {/* Payment choice — not for dine-in, which is paid later from Pending Bills */}
-            {(orderType !== 'dine-in' || payFirst) && (<>
-            <div className="grid grid-cols-4 gap-1.5">
-              {(['cash', 'upi', 'card', 'split'] as const).map(m => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => { setPayMethod(m); if (m === 'split') setShowPayment(true); }}
-                  className={`rounded-lg border py-2 text-xs font-semibold transition ${
-                    payMethod === m ? 'border-brand bg-ivory text-brand shadow-sm' : 'border-border bg-canvas text-ink/65 hover:border-mocha/50 hover:bg-ivory'
-                  }`}
-                >
-                  {m === 'upi' ? 'UPI' : m.charAt(0).toUpperCase() + m.slice(1)}
-                </button>
-              ))}
+            <div className="flex items-end justify-between border-t border-border pt-2">
+              <span className="text-base font-bold text-ink">Grand Total</span>
+              <span className="text-[1.75rem] font-extrabold leading-none tracking-tight text-coffee [@media(max-height:820px)]:text-[1.5rem]">{fmtINR(sym, grandTotal)}</span>
             </div>
-            {showPayment && (
-              <div className="rounded-xl border border-border bg-canvas p-3">
-                <PaymentPanel
-                  grandTotal={grandTotal}
-                  sym={sym}
-                  method={payMethod}
-                  setMethod={setPayMethod}
-                  splitCash={splitCash} setSplitCash={setSplitCash}
-                  splitUpi={splitUpi}   setSplitUpi={setSplitUpi}
-                  splitCard={splitCard} setSplitCard={setSplitCard}
-                  cashGiven={cashGiven} setCashGiven={setCashGiven}
-                  showMethods={false}
-                />
-                <button type="button" onClick={() => setShowPayment(false)} className="mt-2 w-full text-center text-[11px] text-ink/40 hover:text-ink/60">
-                  Hide
-                </button>
-              </div>
-            )}
-            </>)}
 
-            {/* Hold · KOT · KOT & Print  (KOT = Kitchen Order Ticket: sends the order to the kitchen) */}
-            {!payFirst && (
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                title="Save this cart for later without sending it anywhere"
-                onClick={handleHold}
-                className="flex flex-col items-center justify-center rounded-lg bg-amber-500 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-600"
-              >
-                Hold
-                <span className="text-[10px] font-normal opacity-75 [@media(max-height:820px)]:hidden">save for later</span>
-              </button>
-              <button
-                type="button"
-                title="Kitchen Order Ticket — sends the order to the kitchen; pay later from Pending Bills"
-                onClick={() => void handleConfirmOrder({ pay: false, print: false })}
-                disabled={submitting || !canKot}
-                aria-busy={submitting}
-                className="flex flex-col items-center justify-center rounded-lg bg-slate-700 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
-              >
-                KOT
-                <span className="text-[10px] font-normal opacity-75 [@media(max-height:820px)]:hidden">send to kitchen</span>
-              </button>
-              <button
-                type="button"
-                title="Send to the kitchen and print the customer's bill"
-                onClick={() => void handleConfirmOrder({ pay: false, print: true })}
-                disabled={submitting || !canKot}
-                aria-busy={submitting}
-                className="flex flex-col items-center justify-center rounded-lg bg-slate-700 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
-              >
-                KOT &amp; Print
-                <span className="text-[10px] font-normal opacity-75 [@media(max-height:820px)]:hidden">+ print bill</span>
-              </button>
+            {/* ••• (Hold, KOT & Print, Pay & Print) and the main action */}
+            <div className="flex gap-2">
+              <MoreMenu items={moreItems} />
+              {payAllowed ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPayment(true)}
+                  disabled={submitting || !canPayOpen}
+                  aria-busy={submitting}
+                  className="flex h-12 flex-1 items-center justify-between rounded-xl bg-green-600 px-4 text-base font-bold text-white shadow-md transition hover:bg-green-700 disabled:opacity-50"
+                >
+                  <span className="flex items-center gap-2">
+                    {submitting ? <Loader2 size={17} className="animate-spin" /> : <CreditCard size={17} />}
+                    Pay {fmtINR(sym, grandTotal)}
+                  </span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  title="Kitchen Order Ticket — sends the order to the kitchen; pay later from Pending Bills"
+                  onClick={() => void handleConfirmOrder({ pay: false, print: false })}
+                  disabled={submitting || !canKot}
+                  aria-busy={submitting}
+                  className="flex h-12 flex-1 items-center justify-between rounded-xl bg-slate-700 px-4 text-white shadow-md transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <span className="flex items-center gap-2 text-base font-bold">
+                    {submitting ? <Loader2 size={17} className="animate-spin" /> : <ChefHat size={17} />}
+                    KOT
+                    <span className="text-xs font-normal opacity-80">send to kitchen</span>
+                  </span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button>
+              )}
             </div>
-            )}
-
-            {/* Pay · Pay & Print */}
-            {orderType === 'dine-in' && !payFirst ? (
-              <p className="text-center text-[11px] text-ink/50">
-                Dine-in: send the KOT now and take payment from Pending Bills.
-              </p>
-            ) : (
-              <div className={`grid gap-2 ${payFirst ? 'grid-cols-[0.8fr_1.2fr_1fr]' : 'grid-cols-2'}`}>
-                {payFirst && (
-                  <button
-                    type="button"
-                    title="Save this cart for later without sending it anywhere"
-                    onClick={handleHold}
-                    className="flex flex-col items-center justify-center rounded-lg bg-amber-500 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-600"
-                  >
-                    Hold
-                    <span className="text-[10px] font-normal opacity-75 [@media(max-height:820px)]:hidden">save for later</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void handleConfirmOrder({ pay: true, print: false })}
-                  disabled={submitting || !canConfirm}
-                  aria-busy={submitting}
-                  className="flex items-center justify-center gap-1.5 rounded-lg bg-green-600 py-3 text-base font-bold text-white shadow-md transition duration-150 hover:bg-green-700 hover:shadow-lg active:shadow-sm disabled:opacity-50"
-                >
-                  {submitting ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                  Pay {fmtINR(sym, grandTotal)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleConfirmOrder({ pay: true, print: true })}
-                  disabled={submitting || !canConfirm}
-                  aria-busy={submitting}
-                  className="rounded-lg bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-150 hover:bg-blue-700 hover:shadow-md active:shadow-none disabled:opacity-50"
-                >
-                  Pay &amp; Print
-                </button>
-              </div>
+            {orderType === 'dine-in' && !payFirst && (
+              <p className="text-center text-[11px] text-ink/50">Dine-in: send the KOT now and take payment from Pending Bills.</p>
             )}
             {payFirst && (
               <p className="text-center text-[11px] text-ink/50">Orders go to the kitchen after payment.</p>
@@ -1966,5 +2232,23 @@ export function NewOrderPanel() {
         </div>
       )}
     </div>
+    {showPayment && (
+      <PayDialog
+        grandTotal={grandTotal}
+        sym={sym}
+        method={payMethod}
+        setMethod={setPayMethod}
+        splitCash={splitCash} setSplitCash={setSplitCash}
+        splitUpi={splitUpi}   setSplitUpi={setSplitUpi}
+        splitCard={splitCard} setSplitCard={setSplitCard}
+        cashGiven={cashGiven} setCashGiven={setCashGiven}
+        canPay={canConfirm}
+        submitting={submitting}
+        error={submitError}
+        onPay={print => void handleConfirmOrder({ pay: true, print })}
+        onClose={() => setShowPayment(false)}
+      />
+    )}
+    </>
   );
 }
