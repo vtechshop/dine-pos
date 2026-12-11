@@ -15,6 +15,16 @@ export function AppLayout() {
   const { socket } = useSocket();
   const { pathname } = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Computer screens: side menu folded to icons. Remembered on this device.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem('dp_sidebar_collapsed') === '1'; } catch { return false; }
+  });
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed(c => {
+      try { localStorage.setItem('dp_sidebar_collapsed', c ? '0' : '1'); } catch { /* private mode */ }
+      return !c;
+    });
+  }, []);
   // Bumped by the top-bar Refresh button: re-mounts the page so it loads fresh data.
   const [refreshKey, setRefreshKey] = useState(0);
   const [maintenance, setMaintenance] = useState<{ active: boolean; message: string } | null>(null);
@@ -56,10 +66,15 @@ export function AppLayout() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-mist">
-      <TopBar onMenuClick={() => setSidebarOpen(true)} onRefresh={() => setRefreshKey(k => k + 1)} />
+      <TopBar
+        onMenuClick={() => setSidebarOpen(true)}
+        onRefresh={() => setRefreshKey(k => k + 1)}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={toggleSidebar}
+      />
 
       <div className="flex flex-1 overflow-hidden">
-        <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={sidebarCollapsed} />
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-mist">
           {/* Pages size themselves with h-full; this wrapper is what's left

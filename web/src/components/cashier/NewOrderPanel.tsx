@@ -245,44 +245,42 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
   sym: string;
   image?: string;
 }) {
-  const [editNotes, setEditNotes] = useState(false);
-  const [draft, setDraft] = useState(item.notes);
   const [imgFailed, setImgFailed] = useState(false);
   const unitPrice = item.price + (item.modifierTotal ?? 0);
   const total = unitPrice * item.quantity;
+  const showImg = !!image && !imgFailed;
 
+  // Each selected dish: photo, name and price each, quantity, amount; its own note box and delete below
   return (
-    <div className="border-b border-border/60 px-3 py-2 last:border-0">
-      <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_1.75rem] items-start gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-xs font-semibold leading-tight text-ink">{item.productName}</p>
-          {item.variantName && (
-            <p className="text-[10px] text-ink/50">{item.variantName}</p>
-          )}
-          {(item.selectedModifiers ?? []).map(m => (
-            <p key={m.modifierOptionId} className="text-[10px] text-ink/45">
-              + {m.modifierOptionName}{m.modifierPrice > 0 ? ` (+${sym}${m.modifierPrice})` : ''}
-            </p>
-          ))}
-          {/* Price and "+ Add note" share a line, so each item takes one row less */}
-          <p className="text-[10px] text-ink/45">
-            {fmtINR(sym, unitPrice)} each
-            {!editNotes && !item.notes && (
-              <>
-                <span aria-hidden> · </span>
-                <button type="button" onClick={() => { setDraft(item.notes); setEditNotes(true); }} className="text-brand hover:underline">
-                  + Add note
-                </button>
-              </>
+    <div className="border-b border-border/60 px-3 py-2.5 last:border-0">
+      <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem] items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-mist">
+            {showImg ? (
+              <img src={image} alt="" loading="lazy" onError={() => setImgFailed(true)} className="h-full w-full object-cover" />
+            ) : (
+              <ConciergeBell size={16} className="text-ink/25" aria-hidden="true" />
             )}
-          </p>
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold leading-tight text-ink" title={item.productName}>{item.productName}</p>
+            {item.variantName && (
+              <p className="truncate text-[10px] text-ink/50">{item.variantName}</p>
+            )}
+            {(item.selectedModifiers ?? []).map(m => (
+              <p key={m.modifierOptionId} className="truncate text-[10px] text-ink/45">
+                + {m.modifierOptionName}{m.modifierPrice > 0 ? ` (+${sym}${m.modifierPrice})` : ''}
+              </p>
+            ))}
+            <p className="text-[10px] text-ink/45">{fmtINR(sym, unitPrice)} each</p>
+          </div>
         </div>
-        <div className="flex items-center justify-center overflow-hidden rounded-md border border-border">
+        <div className="flex items-center justify-center overflow-hidden rounded-lg border border-border bg-canvas">
           <button
             type="button"
             onClick={() => onQty(item.id, item.quantity - 1)}
             aria-label={`Decrease quantity of ${item.productName}`}
-            className="flex h-7 w-7 items-center justify-center text-ink/60 hover:bg-mist"
+            className="flex h-8 w-7 items-center justify-center text-ink/60 hover:bg-mist"
           >
             <Minus size={11} />
           </button>
@@ -291,51 +289,33 @@ function CartRow({ item, onQty, onRemove, onNotes, sym, image }: {
             type="button"
             onClick={() => onQty(item.id, item.quantity + 1)}
             aria-label={`Increase quantity of ${item.productName}`}
-            className="flex h-7 w-7 items-center justify-center text-ink/60 hover:bg-mist"
+            className="flex h-8 w-7 items-center justify-center text-ink/60 hover:bg-mist"
           >
             <Plus size={11} />
           </button>
         </div>
-        <span className="pt-1.5 text-right text-xs font-semibold tabular-nums text-ink">{fmtINR(sym, total)}</span>
+        <span className="text-right text-xs font-semibold tabular-nums text-ink">{fmtINR(sym, total)}</span>
+      </div>
+
+      <div className="mt-2 flex items-center gap-2">
+        <input
+          type="text"
+          value={item.notes}
+          onChange={e => onNotes(item.id, e.target.value)}
+          placeholder="Order note…"
+          aria-label={`Note for ${item.productName}`}
+          className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-mist/60 px-2.5 text-[11px] text-ink outline-none placeholder:text-ink/35 focus:border-brand/40 focus:bg-canvas"
+        />
         <button
           type="button"
           onClick={() => onRemove(item.id)}
           aria-label={`Delete ${item.productName} from the order`}
           title="Remove"
-          className="flex h-7 w-7 items-center justify-center rounded-md text-ink/35 hover:bg-red-50 hover:text-red-500"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-200 text-red-500 transition hover:bg-red-50"
         >
-          <Trash2 size={12} />
+          <Trash2 size={13} />
         </button>
       </div>
-
-      {editNotes ? (
-        <div className="mt-1.5 flex gap-1.5">
-          <input
-            type="text"
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            placeholder="Item note (e.g. no onion)…"
-            className="flex-1 rounded border border-border bg-mist px-2 py-1 text-[11px] text-ink outline-none focus:border-brand/40"
-            autoFocus
-          />
-          <button
-            type="button"
-            onClick={() => { onNotes(item.id, draft); setEditNotes(false); }}
-            className="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700"
-          >
-            Save
-          </button>
-        </div>
-      ) : item.notes ? (
-        <button
-          type="button"
-          onClick={() => { setDraft(item.notes); setEditNotes(true); }}
-          title="Edit note"
-          className="mt-0.5 text-left text-[10px] text-brand hover:underline"
-        >
-          {item.notes}
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -506,7 +486,7 @@ export function NewOrderPanel() {
   const [tables, setTables]         = useState<Table[]>([]);
   const [prodLoading, setProdLoading] = useState(true);
   const [activeCat, setActiveCat]   = useState<string>('');
-  const pillsRef = useRef<HTMLDivElement>(null);
+  const pillsRef = useRef<HTMLDivElement | null>(null);
   const billRef  = useRef<HTMLDivElement>(null);
   // Category list open/closed, remembered on this device
   const [railOpen, setRailOpen] = useState<boolean>(() => {
@@ -517,6 +497,35 @@ export function NewOrderPanel() {
     try { localStorage.setItem('pos_cat_rail', open ? 'open' : 'closed'); } catch { /* private mode */ }
   };
   const [search, setSearch]         = useState('');
+
+  // Category row: one line that scrolls sideways; arrows show only when more categories are hidden
+  const [pillScroll, setPillScroll] = useState({ left: false, right: false });
+  const updatePillScroll = useCallback(() => {
+    const el = pillsRef.current;
+    if (!el) return;
+    const left  = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setPillScroll(p => (p.left === left && p.right === right ? p : { left, right }));
+  }, []);
+  const [pillsEl, setPillsEl] = useState<HTMLDivElement | null>(null);
+  const pillsCbRef = useCallback((el: HTMLDivElement | null) => { pillsRef.current = el; setPillsEl(el); }, []);
+  useEffect(() => {
+    if (!pillsEl) return;
+    updatePillScroll();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updatePillScroll);
+    ro.observe(pillsEl);
+    Array.from(pillsEl.children).forEach(c => ro.observe(c));
+    return () => ro.disconnect();
+  }, [pillsEl, categories, updatePillScroll]);
+  const scrollPills = (dir: 1 | -1) => {
+    const el = pillsRef.current;
+    if (el) el.scrollBy({ left: dir * Math.max(160, el.clientWidth * 0.7), behavior: 'smooth' });
+  };
+  const pickCat = (id: string, btn: HTMLElement) => {
+    setActiveCat(activeCat === id ? '' : id);
+    btn.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  };
 
   // ── Favorites (hotel-scoped localStorage) ──────────────────────────────────
   const [favorites, setFavorites] = useState<string[]>(() => {
@@ -1175,7 +1184,19 @@ export function NewOrderPanel() {
 
         {/* Category tabs (with Favorites) */}
         {!search && (
-          <div ref={pillsRef} role="group" aria-label="Categories" className="flex flex-wrap gap-1.5 px-0.5 pb-1">
+          <div className="flex items-center gap-1">
+          {(pillScroll.left || pillScroll.right) && (
+            <button
+              type="button"
+              aria-label="Scroll categories left"
+              disabled={!pillScroll.left}
+              onClick={() => scrollPills(-1)}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-canvas text-ink/70 transition hover:text-ink disabled:opacity-30"
+            >
+              <ChevronLeft size={14} />
+            </button>
+          )}
+          <div ref={pillsCbRef} onScroll={updatePillScroll} role="group" aria-label="Categories" className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto scroll-smooth scrollbar-hide px-0.5 py-0.5">
             <button
               type="button"
               onClick={() => { pillsRef.current?.scrollTo({ left: 0 }); setActiveCat(''); }}
@@ -1206,14 +1227,26 @@ export function NewOrderPanel() {
               <button
                 key={cat._id}
                 type="button"
-                onClick={() => setActiveCat(activeCat === cat._id ? '' : cat._id)}
-                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                onClick={e => pickCat(cat._id, e.currentTarget)}
+                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   activeCat === cat._id ? 'border border-ink bg-ink text-white shadow-sm' : 'border border-border bg-canvas text-ink/75 transition-colors duration-150 hover:border-ink/30 hover:text-ink'
                 }`}
               >
                 {catLabel(cat.name)}
               </button>
             ))}
+          </div>
+          {(pillScroll.left || pillScroll.right) && (
+            <button
+              type="button"
+              aria-label="Scroll categories right"
+              disabled={!pillScroll.right}
+              onClick={() => scrollPills(1)}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-canvas text-ink/70 transition hover:text-ink disabled:opacity-30"
+            >
+              <ChevronRight size={14} />
+            </button>
+          )}
           </div>
         )}
         </div>
@@ -1562,11 +1595,10 @@ export function NewOrderPanel() {
         {/* Cart items */}
         {cart.length > 0 && (
           <div className="max-h-72 overflow-y-auto rounded-xl border border-border bg-canvas">
-            <div aria-hidden className="sticky top-0 z-[1] grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_1.75rem] items-center gap-2 border-b border-border bg-mist px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-ink/50">
+            <div aria-hidden className="sticky top-0 z-[1] grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem] items-center gap-2 border-b border-border bg-mist px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-ink/50">
               <span>Item name</span>
               <span className="text-center">Qty</span>
               <span className="text-right">Amount</span>
-              <span />
             </div>
             {cart.map(item => (
               <CartRow
