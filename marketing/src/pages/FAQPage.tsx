@@ -26,7 +26,7 @@ const FAQ_GROUPS: { heading: string; items: FAQItem[] }[] = [
       },
       {
         q: 'Do I need to install anything?',
-        a: 'Dine POS runs as a web app on any browser — no installation needed for the management dashboard. For the POS counter and waiter flow, a native Android app is available on any tablet or phone, giving you Bluetooth printing and camera support.',
+        a: 'Dine POS runs as a web app on any browser — no installation needed. For the billing counter you can install the Dine POS desktop app for Windows, Mac or Linux (see the Download page) so bills print straight to your receipt printer. For the POS counter and waiter flow, a native Android app is available on any tablet or phone, giving you Bluetooth printing and camera support.',
       },
     ],
   },

@@ -6,6 +6,7 @@ const LINKS = {
     { label: 'Features',  to: '/features' },
     { label: 'Pricing',   to: '/pricing' },
     { label: 'Book Demo', to: '/book-demo' },
+    { label: 'Download',  to: '/download' },
     { label: 'Blog',      to: '/blog' },
   ],
   Company: [
