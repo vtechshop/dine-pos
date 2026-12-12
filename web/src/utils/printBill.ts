@@ -120,8 +120,35 @@ export function billHtml(bill: PrintableBill, h: BillHeader): string {
 </body></html>`;
 }
 
-/** Opens the system print dialog for this bill (hidden iframe, so no pop-up blockers). */
+/** The DinePOS desktop app (Windows / Mac) adds this to the page; plain browsers don't have it. */
+interface DineposDesktop {
+  isDesktop: true;
+  printHtml(html: string): Promise<{ ok: boolean; error?: string }>;
+}
+
+export function desktopApp(): DineposDesktop | null {
+  const d = (globalThis as { dineposDesktop?: Partial<DineposDesktop> }).dineposDesktop;
+  return d && d.isDesktop === true && typeof d.printHtml === 'function' ? (d as DineposDesktop) : null;
+}
+
+/**
+ * Prints this bill. In the DinePOS desktop app it goes straight to the receipt printer
+ * (no print window); in a browser — or if the desktop print fails — the print window opens.
+ */
 export function printBill(bill: PrintableBill, header: BillHeader): void {
+  const html = billHtml(bill, header);
+  const desk = desktopApp();
+  if (desk) {
+    desk.printHtml(html)
+      .then(r => { if (!r || !r.ok) printInFrame(html); })
+      .catch(() => printInFrame(html));
+    return;
+  }
+  printInFrame(html);
+}
+
+/** Opens the system print dialog for this bill (hidden iframe, so no pop-up blockers). */
+function printInFrame(html: string): void {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   Object.assign(frame.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' });
@@ -129,7 +156,7 @@ export function printBill(bill: PrintableBill, header: BillHeader): void {
   const doc = frame.contentWindow?.document;
   if (!doc) { frame.remove(); return; }
   doc.open();
-  doc.write(billHtml(bill, header));
+  doc.write(html);
   doc.close();
   const done = () => setTimeout(() => frame.remove(), 1000);
   frame.contentWindow!.onafterprint = done;

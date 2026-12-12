@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { billHtml, type PrintableBill } from '../printBill';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { billHtml, printBill, desktopApp, type PrintableBill } from '../printBill';
 
 const bill: PrintableBill = {
   orderNumber: 'ORD-20261029-002',
@@ -45,5 +45,66 @@ describe('billHtml', () => {
     expect(html).toContain('&lt;b&gt;zxvcv&lt;/b&gt;');
     expect(html).toContain('A &amp; B &lt;Cafe&gt;');
     expect(html).not.toContain('<b>zxvcv</b>');
+  });
+});
+
+// Owner request (Dec 2026): bills should print straight away without Chrome's print window.
+// The DinePOS desktop app (Windows / Mac) offers window.dineposDesktop.printHtml for that.
+describe('printBill in the DinePOS desktop app', () => {
+  /** A stand-in for the browser page: records whether the print window (iframe print) was used. */
+  function fakePage() {
+    const printed: string[] = [];
+    const frame = {
+      style: {}, setAttribute: () => {}, remove: () => {},
+      contentWindow: {
+        document: { open: () => {}, write: (h: string) => printed.push(h), close: () => {} },
+        focus: () => {}, print: vi.fn(), onafterprint: null as unknown,
+      },
+    };
+    vi.stubGlobal('document', { createElement: () => frame, body: { appendChild: () => {} } });
+    return { printed, frame };
+  }
+  const flush = () => new Promise(r => setTimeout(r, 120));
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('is not detected in a normal browser', () => {
+    expect(desktopApp()).toBeNull();
+    vi.stubGlobal('dineposDesktop', { isDesktop: true });            // no print function → not the app
+    expect(desktopApp()).toBeNull();
+  });
+
+  it('sends the bill straight to the desktop app — no print window', async () => {
+    const page = fakePage();
+    const printHtml = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('dineposDesktop', { isDesktop: true, printHtml });
+    printBill(bill, { hotelName: 'Malu Hotel' });
+    await flush();
+    expect(printHtml).toHaveBeenCalledTimes(1);
+    expect(printHtml.mock.calls[0][0]).toContain('ORD-20261029-002');
+    expect(printHtml.mock.calls[0][0]).toContain('Malu Hotel');
+    expect(page.frame.contentWindow.print).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the print window if the desktop print fails, so the cashier is never stuck', async () => {
+    const page = fakePage();
+    vi.stubGlobal('dineposDesktop', { isDesktop: true, printHtml: vi.fn().mockResolvedValue({ ok: false, error: 'Printer offline' }) });
+    printBill(bill, {});
+    await flush();
+    expect(page.printed[0]).toContain('ORD-20261029-002');
+    expect(page.frame.contentWindow.print).toHaveBeenCalledTimes(1);
+
+    const page2 = fakePage();
+    vi.stubGlobal('dineposDesktop', { isDesktop: true, printHtml: vi.fn().mockRejectedValue(new Error('gone')) });
+    printBill(bill, {});
+    await flush();
+    expect(page2.frame.contentWindow.print).toHaveBeenCalledTimes(1);
+  });
+
+  it('in a normal browser it opens the print window as before', async () => {
+    const page = fakePage();
+    printBill(bill, {});
+    await flush();
+    expect(page.frame.contentWindow.print).toHaveBeenCalledTimes(1);
   });
 });
