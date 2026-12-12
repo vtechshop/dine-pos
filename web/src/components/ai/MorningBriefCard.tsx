@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import type { MorningBrief } from '../../api/morningBrief';
 import { useSettings } from '../../context/SettingsContext';
+import { utcHourToIst } from '../../utils/istDate';
 
 // ── Grade color helpers ────────────────────────────────────────────────────────
 
@@ -71,14 +72,10 @@ function PillList({ items, color }: { items: string[]; color: string }) {
   );
 }
 
-// ── UTC hour → browser local time ────────────────────────────────────────────
-// peakHour and topBusyHours are stored as UTC integers (0-23).
-// Construct a Date at that UTC hour and format in the device's local timezone.
-function utcHourToLocal(h: number): string {
-  const d = new Date();
-  d.setUTCHours(h % 24, 0, 0, 0);
-  return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
-}
+// ── UTC hour → hotel time (IST) ──────────────────────────────────────────────
+// peakHour and topBusyHours are stored as UTC integers (0-23). Shown in IST whatever the
+// device's own time zone is.
+const utcHourToLocal = utcHourToIst;
 
 // ── Main component ────────────────────────────────────────────────────────────
 

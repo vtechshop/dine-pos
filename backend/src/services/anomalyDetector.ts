@@ -4,8 +4,11 @@
 // Reuses DailySnapshot baselines; never duplicates snapshot/forecast computations.
 
 import mongoose from 'mongoose';
+import { todayRange, todayBusinessDate, utcHourToLocalTime } from '../utils/businessDate';
 import DailySnapshot from '../models/DailySnapshot';
 import Order from '../models/Order';
+// Revenue = the shared sale value (bill + voucher / wallet part − refund), like the reports.
+import { SALE_VALUE } from '../utils/paidOrder';
 import { generateNarrative } from '../utils/geminiNarrative';
 import { logger } from '../utils/logger';
 import { consumeAiQuota } from '../utils/aiUsageTracker';
@@ -77,7 +80,7 @@ async function detectCashierAnomalies(
         totalOrders:     { $sum: 1 },
         cancelledOrders: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
         totalDiscount:   { $sum: '$discountAmount' },
-        totalRevenue:    { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, '$grandTotal', 0] } },
+        totalRevenue:    { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, SALE_VALUE, 0] } },
       },
     },
     { $match: { totalOrders: { $gte: 5 } } },  // only cashiers with >= 5 orders
@@ -159,9 +162,9 @@ async function detectDuplicateTransactions(
 
 export async function buildAnomalyReport(hotelId: string): Promise<AnomalyReport | null> {
   const hotelOId = new mongoose.Types.ObjectId(hotelId);
-  const todayStart = new Date();
-  todayStart.setUTCHours(0, 0, 0, 0);
-  const todayStr = todayStart.toISOString().slice(0, 10);
+  // The hotel's day (IST), not the UTC date. Hour buckets below stay UTC hours, like the stored history.
+  const todayStart = todayRange().start;
+  const todayStr = todayBusinessDate();
 
   // ── Parallel data fetch ──────────────────────────────────────────────────
   const [snapshots, todayAggResult, todayHourlyResult] = await Promise.all([
@@ -183,7 +186,7 @@ export async function buildAnomalyReport(hotelId: string): Promise<AnomalyReport
           _id: null,
           totalOrders:      { $sum: 1 },
           cancelledOrders:  { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
-          totalRevenue:     { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, '$grandTotal', 0] } },
+          totalRevenue:     { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, SALE_VALUE, 0] } },
           totalDiscount:    { $sum: '$discountAmount' },
           cashOrders:       { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq: ['$paymentMethod', 'cash'] }] }, 1, 0] } },
           upiOrders:        { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq: ['$paymentMethod', 'upi'] }] }, 1, 0] } },
@@ -440,7 +443,7 @@ export async function buildAnomalyReport(hotelId: string): Promise<AnomalyReport
         label:     'Cancellation Time Clustering',
         severity:  severityFromConfidence(confidence),
         confidence: +confidence.toFixed(2),
-        evidence:  `${maxWindow} of ${totalCancelled} cancellations (${(clusterRatio * 100).toFixed(1)}%) today occurred within a 2-hour window starting at ${maxWindowStart}:00 UTC.`,
+        evidence:  `${maxWindow} of ${totalCancelled} cancellations (${(clusterRatio * 100).toFixed(1)}%) today occurred within a 2-hour window starting at ${utcHourToLocalTime(maxWindowStart)} IST.`,
         metric: {
           clusteredCancellations: maxWindow,
           totalCancellations:     totalCancelled,

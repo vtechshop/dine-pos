@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   BarChart2,
   Package,
@@ -15,6 +15,7 @@ import {
   Gift,
   Tag,
   Truck,
+  Bike,
 } from 'lucide-react';
 import type {
   SalesReport,
@@ -30,6 +31,8 @@ import type {
   GiftVoucherReport,
   CouponReport,
   VendorProcurementReport,
+  CancellationReport,
+  DeliveryAppReport,
 } from '../types/reports';
 import type { Expense } from '../types';
 import {
@@ -44,6 +47,8 @@ import {
   fetchGiftVoucherReport,
   fetchCouponReport,
   fetchVendorProcurementReport,
+  fetchCancellationReport,
+  fetchDeliveryAppReport,
 } from '../api/reports';
 import {
   fetchExpenses as apiFetchExpenses,
@@ -61,10 +66,12 @@ import { ApiError } from '../api/client';
 import { Spinner } from '../components/ui/Spinner';
 import { useSettings } from '../context/SettingsContext';
 import { CHART_COLORS } from '../theme/palette';
+import { isSale, saleTime, saleValue } from '../utils/salesDefinitions';
+import { formatMoney } from '../utils/money';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type Tab = 'overview' | 'products' | 'gst' | 'expenses' | 'modifiers' | 'foodcost' | 'giftvouchers' | 'coupons' | 'vendor';
+type Tab = 'overview' | 'products' | 'gst' | 'expenses' | 'modifiers' | 'foodcost' | 'giftvouchers' | 'coupons' | 'vendor' | 'cancelled' | 'delivery';
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
 
@@ -168,8 +175,20 @@ function downloadJSON(filename: string, data: unknown): void {
 
 // ── Inline chart components ───────────────────────────────────────────────────
 
+// Batch 3 (owner rule): money is shown to the paisa, never rounded to the rupee.
 function fmtCur(value: number, sym: string): string {
-  return `${sym}${value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  return formatMoney(sym, value);
+}
+
+/** Soft colour by what the figure means (look only; the figure itself is unchanged). */
+function kpiTone(label: string): string {
+  const l = label.toLowerCase();
+  if (/cancel|discount|refund|waste|loss|expense|cogs|return/.test(l))   return 'bg-rose-50 border-rose-100 text-rose-700';
+  if (/outstanding|pending|due|expired/.test(l))                            return 'bg-amber-50 border-amber-100 text-amber-700';
+  if (/tax|gst|cgst|sgst/.test(l))                                         return 'bg-violet-50 border-violet-100 text-violet-700';
+  if (/cash|upi|card|payment|redeemed|restored|profit|margin/.test(l))     return 'bg-emerald-50 border-emerald-100 text-emerald-700';
+  if (/sales|revenue|issued|order|uses/.test(l))                          return 'bg-brand/5 border-brand/15 text-brand';
+  return 'bg-sky-50 border-sky-100 text-sky-700';
 }
 
 function KPICard({
@@ -177,15 +196,17 @@ function KPICard({
 }: {
   label: string; value: string; sub?: string; accent?: boolean; stripe?: string;
 }) {
+  const tone = kpiTone(label);
+  const [bg, border, text] = tone.split(' ');
   return (
-    <div className={`rounded-xl border border-border bg-canvas px-5 py-4 ${stripe ? `border-l-4 ${stripe}` : ''}`}>
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink/40">
+    <div className={`rounded-xl border ${bg} ${border} px-5 py-4 ${stripe ? `border-l-4 ${stripe}` : ''}`}>
+      <p className={`text-xs font-semibold ${text}`}>
         {label}
       </p>
-      <p className={`mt-1 text-2xl font-bold tabular-nums ${accent ? 'text-brand' : 'text-ink'}`}>
+      <p className={`mt-1.5 text-2xl font-bold tabular-nums ${accent ? 'text-brand' : 'text-ink'}`}>
         {value}
       </p>
-      {sub && <p className="mt-0.5 text-xs text-ink/40">{sub}</p>}
+      {sub && <p className="mt-0.5 text-xs text-ink/50">{sub}</p>}
     </div>
   );
 }
@@ -282,6 +303,349 @@ function Card({ children, className = '' }: { children: React.ReactNode; classNa
   );
 }
 
+// ── Cancelled orders + delivery apps tabs (owner request, 10 Dec 2026) ─────────
+// Figures come from the server (/reports/cancellations, /reports/delivery-apps), already
+// rounded to the paisa; nothing is added up here except per-row display.
+
+const SOURCE_LABEL: Record<string, string> = {
+  'dine-in': 'Dine-in', takeaway: 'Takeaway', swiggy: 'Swiggy', zomato: 'Zomato',
+  qr: 'QR', kiosk: 'Kiosk', waiter: 'Waiter', admin: 'Admin',
+};
+const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s;
+const istDateTime = (iso: string | null) => iso
+  ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+  : '—';
+const istDayLabel = (ymd: string) =>
+  new Date(`${ymd}T12:00:00+05:30`).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', weekday: 'short' });
+const TH = 'px-5 py-2 text-[10px] font-semibold uppercase tracking-wide text-ink/40';
+
+function useRangeReport<T>(enabled: boolean, from: string, to: string, load: (f: string, t: string) => Promise<T>) {
+  const [data, setData] = useState<T | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let stale = false;
+    setLoading(true);
+    setError(null);
+    load(from, to)
+      .then(d => { if (!stale) setData(d); })
+      .catch(e => { if (!stale) setError(e instanceof Error ? e.message : 'Failed to load'); })
+      .finally(() => { if (!stale) setLoading(false); });
+    return () => { stale = true; };
+  }, [enabled, from, to, load]);
+  return { data, loading, error };
+}
+
+function ReportShell({ loading, error, children }: { loading: boolean; error: string | null; children: React.ReactNode }) {
+  return (
+    <div className="p-5 space-y-5">
+      {error && (
+        <div role="alert" className="rounded-lg border border-brand/20 bg-brand/10 px-4 py-3 text-sm text-brand">{error}</div>
+      )}
+      {loading ? <div className="flex items-center justify-center py-20"><Spinner size="lg" /></div> : children}
+    </div>
+  );
+}
+
+function TableCard({ title, onCSV, note, children }: { title: string; onCSV?: () => void; note?: string; children: React.ReactNode }) {
+  return (
+    <Card className="overflow-hidden !p-0">
+      <div className="flex items-center justify-between border-b border-border px-5 py-3">
+        <div>
+          <h3 className="text-sm font-semibold text-ink">{title}</h3>
+          {note && <p className="text-[11px] text-ink/45">{note}</p>}
+        </div>
+        {onCSV && (
+          <button onClick={onCSV} className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-ink/50 hover:bg-ink/5">
+            <Download size={11} /> CSV
+          </button>
+        )}
+      </div>
+      <div className="overflow-x-auto">{children}</div>
+    </Card>
+  );
+}
+
+function CountList({ label, rows, sym }: { label: string; rows: Array<{ label: string; count: number; value: number }>; sym: string }) {
+  const max = Math.max(...rows.map(r => r.count), 1);
+  return (
+    <ul aria-label={label} className="space-y-2.5">
+      {rows.map(r => (
+        <li key={r.label}>
+          <div className="flex items-baseline justify-between gap-3 text-xs">
+            <span className="min-w-0 truncate text-ink/75" title={r.label}>{r.label}</span>
+            <span className="shrink-0 tabular-nums text-ink/50">
+              {r.count} {r.count === 1 ? "order" : "orders"} · <span className="font-semibold text-ink">{fmtCur(r.value, sym)}</span>
+            </span>
+          </div>
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/5">
+            <div className="h-1.5 rounded-full bg-rose-400" style={{ width: `${(r.count / max) * 100}%` }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function cancellationsCSV(r: CancellationReport) {
+  downloadCSV(`cancelled-orders-${r.from}-to-${r.to}.csv`,
+    ['Order #', 'Placed', 'Cancelled', 'Source', 'Table', 'Customer', 'Items', 'Bill value', 'Reason', 'Cancelled by'],
+    [r.orders.map(o => [o.orderNumber, istDateTime(o.createdAt), istDateTime(o.cancelledAt), sourceLabel(o.orderSource),
+      o.tableNumber ?? '', o.customerName, o.itemCount, o.value.toFixed(2), o.reason, o.cancelledBy])]);
+}
+
+function CancellationsTab({ active, from, to, sym, csvRef }: {
+  active: boolean; from: string; to: string; sym: string; csvRef: React.MutableRefObject<(() => void) | null>;
+}) {
+  const { data: r, loading, error } = useRangeReport(active, from, to, fetchCancellationReport);
+  useEffect(() => {
+    if (!active) return;
+    csvRef.current = r ? () => cancellationsCSV(r) : null;
+    return () => { csvRef.current = null; };
+  }, [active, r, csvRef]);
+  if (!active) return null;
+  const top = r?.byReason[0];
+  return (
+    <ReportShell loading={loading} error={error}>
+      {r && (
+        <>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <KPICard label="Cancelled orders" value={String(r.count)} sub={`${r.from === r.to ? istDayLabel(r.from) : `${istDayLabel(r.from)} – ${istDayLabel(r.to)}`}`} />
+            <KPICard label="Cancelled value"  value={fmtCur(r.value, sym)} sub="Bill value of cancelled orders" />
+            <KPICard label="Average cancelled bill" value={fmtCur(r.avgValue, sym)} />
+            <KPICard label="Top reason" value={top ? String(top.count) : '0'} sub={top ? (top.reason || 'No reason given') : 'No cancellations'} />
+          </div>
+
+          {r.count === 0 ? (
+            <div className="flex h-48 flex-col items-center justify-center text-center">
+              <X size={36} className="mb-3 text-ink/10" />
+              <p className="text-sm text-ink/40">No cancelled orders in this period</p>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-5 lg:grid-cols-2">
+                <Card>
+                  <SectionHead title="By source" />
+                  <CountList label="Cancelled by source" sym={sym} rows={r.bySource.map(s => ({ label: sourceLabel(s.source), count: s.count, value: s.value }))} />
+                </Card>
+                <Card>
+                  <SectionHead title="By reason" />
+                  <CountList label="Cancelled by reason" sym={sym} rows={r.byReason.map(s => ({ label: s.reason || "No reason given", count: s.count, value: s.value }))} />
+                </Card>
+              </div>
+
+              {r.byDay.length > 1 && (
+                <TableCard title="By day">
+                  <table className="w-full border-collapse text-sm" aria-label="Cancelled orders by day">
+                    <thead><tr className="bg-mist">
+                      <th className={`${TH} text-left`}>Day</th><th className={`${TH} text-right`}>Orders</th><th className={`${TH} text-right`}>Value</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-border">
+                      {r.byDay.map(d => (
+                        <tr key={d.date} className="hover:bg-mist">
+                          <td className="px-5 py-2.5 text-ink/70">{istDayLabel(d.date)}</td>
+                          <td className="px-5 py-2.5 text-right tabular-nums text-ink/70">{d.count}</td>
+                          <td className="px-5 py-2.5 text-right font-semibold tabular-nums text-ink">{fmtCur(d.value, sym)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableCard>
+              )}
+
+              <TableCard title="Cancelled orders" onCSV={() => cancellationsCSV(r)}
+                note={r.truncated ? `Showing the latest ${r.orders.length} of ${r.count}. Narrow the dates to see the rest.` : undefined}>
+                <table className="w-full border-collapse text-sm" aria-label="Cancelled orders list">
+                  <thead><tr className="bg-mist">
+                    <th className={`${TH} text-left`}>Order</th>
+                    <th className={`${TH} text-left`}>Placed</th>
+                    <th className={`${TH} text-left`}>Cancelled</th>
+                    <th className={`${TH} text-left`}>Source</th>
+                    <th className={`${TH} text-left`}>Reason</th>
+                    <th className={`${TH} text-left`}>By</th>
+                    <th className={`${TH} text-right`}>Bill value</th>
+                  </tr></thead>
+                  <tbody className="divide-y divide-border">
+                    {r.orders.map(o => (
+                      <tr key={o._id} className="hover:bg-mist">
+                        <td className="px-5 py-2.5">
+                          <p className="font-mono text-xs font-semibold text-ink">{o.orderNumber}</p>
+                          <p className="text-[11px] text-ink/45">
+                            {[o.tableNumber ? `Table ${o.tableNumber}` : '', o.customerName, `${o.itemCount} ${o.itemCount === 1 ? 'item' : 'items'}`].filter(Boolean).join(' · ')}
+                          </p>
+                        </td>
+                        <td className="px-5 py-2.5 text-xs tabular-nums text-ink/60">{istDateTime(o.createdAt)}</td>
+                        <td className="px-5 py-2.5 text-xs tabular-nums text-ink/60">{istDateTime(o.cancelledAt)}</td>
+                        <td className="px-5 py-2.5 text-xs text-ink/70">{sourceLabel(o.orderSource)}</td>
+                        <td className="max-w-[16rem] px-5 py-2.5 text-xs text-ink/70">{o.reason || <span className="text-ink/35">No reason given</span>}</td>
+                        <td className="px-5 py-2.5 text-xs text-ink/60">{o.cancelledBy || '—'}</td>
+                        <td className="px-5 py-2.5 text-right font-semibold tabular-nums text-rose-700">{fmtCur(o.value, sym)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableCard>
+            </>
+          )}
+        </>
+      )}
+    </ReportShell>
+  );
+}
+
+const PLATFORM_STYLE: Record<'swiggy' | 'zomato', { name: string; dot: string; bar: string }> = {
+  swiggy: { name: 'Swiggy', dot: 'bg-orange-500', bar: 'border-l-orange-500' },
+  zomato: { name: 'Zomato', dot: 'bg-red-600',    bar: 'border-l-red-600' },
+};
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Pending', payment_pending: 'Awaiting payment', preparing: 'Preparing', ready: 'Ready',
+  served: 'Served', completed: 'Completed', cancelled: 'Cancelled',
+};
+
+function deliveryCSV(r: DeliveryAppReport) {
+  downloadCSV(`delivery-apps-${r.from}-to-${r.to}.csv`,
+    ['Order #', 'Platform order ID', 'Platform', 'Placed', 'Status', 'Counted in sales', 'Bill value', 'Commission', 'Refund', 'Reason'],
+    [r.orders.map(o => [o.orderNumber, o.platformOrderId, PLATFORM_STYLE[o.platform].name, istDateTime(o.createdAt),
+      STATUS_LABEL[o.status] ?? o.status, o.isSale ? 'Yes' : 'No', o.value.toFixed(2), o.commission.toFixed(2), o.refund.toFixed(2), o.reason])]);
+}
+
+function DeliveryAppsTab({ active, from, to, sym, csvRef }: {
+  active: boolean; from: string; to: string; sym: string; csvRef: React.MutableRefObject<(() => void) | null>;
+}) {
+  const { data: r, loading, error } = useRangeReport(active, from, to, fetchDeliveryAppReport);
+  useEffect(() => {
+    if (!active) return;
+    csvRef.current = r ? () => deliveryCSV(r) : null;
+    return () => { csvRef.current = null; };
+  }, [active, r, csvRef]);
+  if (!active) return null;
+  const t = r?.totals;
+  return (
+    <ReportShell loading={loading} error={error}>
+      {r && t && (
+        <>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <KPICard label="Delivery sales" value={fmtCur(t.sales, sym)} sub={`${t.salesCount} paid ${t.salesCount === 1 ? 'order' : 'orders'}`} />
+            <KPICard label="Commission" value={fmtCur(t.commission, sym)} sub="As recorded on each order" />
+            <KPICard label="Sales less commission" value={fmtCur(t.salesLessCommission, sym)} sub="Before platform GST / TDS" />
+            <KPICard label="Average order" value={fmtCur(t.avgOrderValue, sym)} sub={`${t.placed} placed in total`} />
+          </div>
+
+          {t.placed === 0 ? (
+            <div className="flex h-48 flex-col items-center justify-center text-center">
+              <Truck size={36} className="mb-3 text-ink/10" />
+              <p className="text-sm text-ink/40">No Swiggy or Zomato orders in this period</p>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-5 lg:grid-cols-2">
+                {r.platforms.map(p => {
+                  const st = PLATFORM_STYLE[p.platform];
+                  const rows: Array<[string, string, string?]> = [
+                    ['Orders placed', String(p.placed)],
+                    ['Paid orders (sales)', `${p.salesCount}`, fmtCur(p.sales, sym)],
+                    ['Commission', '', fmtCur(p.commission, sym)],
+                    ['Sales less commission', '', fmtCur(p.salesLessCommission, sym)],
+                    ['Refunds (already taken off sales)', '', fmtCur(p.refunds, sym)],
+                    ['Not yet paid', `${p.unpaidCount}`, fmtCur(p.unpaidValue, sym)],
+                    ['Cancelled', `${p.cancelledCount}`, fmtCur(p.cancelledValue, sym)],
+                  ];
+                  return (
+                    <section key={p.platform} aria-label={`${st.name} summary`} className={`rounded-xl border border-border border-l-4 ${st.bar} bg-canvas p-5`}>
+                      <div className="mb-3 flex items-center justify-between">
+                        <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                          <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${st.dot}`} />{st.name}
+                        </h3>
+                        <span className="text-lg font-bold tabular-nums text-ink">{fmtCur(p.sales, sym)}</span>
+                      </div>
+                      <dl className="divide-y divide-border/60 text-sm">
+                        {rows.map(([k, n, v]) => (
+                          <div key={k} className="flex items-center justify-between py-1.5">
+                            <dt className="text-ink/60">{k}</dt>
+                            <dd className="flex items-center gap-3 tabular-nums">
+                              {n && <span className="text-xs text-ink/45">{n}</span>}
+                              {v && <span className="font-semibold text-ink">{v}</span>}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </section>
+                  );
+                })}
+              </div>
+
+              {r.byDay.length > 0 && (
+                <TableCard title="Sales by day">
+                  <table className="w-full border-collapse text-sm" aria-label="Delivery sales by day">
+                    <thead><tr className="bg-mist">
+                      <th className={`${TH} text-left`}>Day</th><th className={`${TH} text-left`}>Platform</th>
+                      <th className={`${TH} text-right`}>Paid orders</th><th className={`${TH} text-right`}>Sales</th><th className={`${TH} text-right`}>Commission</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-border">
+                      {r.byDay.map(d => (
+                        <tr key={`${d.date}-${d.platform}`} className="hover:bg-mist">
+                          <td className="px-5 py-2.5 text-ink/70">{istDayLabel(d.date)}</td>
+                          <td className="px-5 py-2.5 text-ink/70">{PLATFORM_STYLE[d.platform].name}</td>
+                          <td className="px-5 py-2.5 text-right tabular-nums text-ink/70">{d.count}</td>
+                          <td className="px-5 py-2.5 text-right font-semibold tabular-nums text-ink">{fmtCur(d.sales, sym)}</td>
+                          <td className="px-5 py-2.5 text-right tabular-nums text-ink/60">{fmtCur(d.commission, sym)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableCard>
+              )}
+
+              <TableCard title="Delivery orders" onCSV={() => deliveryCSV(r)}
+                note={r.truncated ? `Showing the latest ${r.orders.length} of ${t.placed}. Narrow the dates to see the rest.` : 'Only paid orders count in sales; unpaid and cancelled orders are listed for checking.'}>
+                <table className="w-full border-collapse text-sm" aria-label="Delivery orders list">
+                  <thead><tr className="bg-mist">
+                    <th className={`${TH} text-left`}>Order</th>
+                    <th className={`${TH} text-left`}>Platform</th>
+                    <th className={`${TH} text-left`}>Placed</th>
+                    <th className={`${TH} text-left`}>Status</th>
+                    <th className={`${TH} text-right`}>Bill value</th>
+                    <th className={`${TH} text-right`}>Commission</th>
+                    <th className={`${TH} text-right`}>Refund</th>
+                  </tr></thead>
+                  <tbody className="divide-y divide-border">
+                    {r.orders.map(o => (
+                      <tr key={o._id} className="hover:bg-mist">
+                        <td className="px-5 py-2.5">
+                          <p className="font-mono text-xs font-semibold text-ink">{o.orderNumber}</p>
+                          {o.platformOrderId && <p className="text-[11px] text-ink/45">{PLATFORM_STYLE[o.platform].name} #{o.platformOrderId}</p>}
+                        </td>
+                        <td className="px-5 py-2.5 text-xs text-ink/70">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${PLATFORM_STYLE[o.platform].dot}`} />{PLATFORM_STYLE[o.platform].name}
+                          </span>
+                        </td>
+                        <td className="px-5 py-2.5 text-xs tabular-nums text-ink/60">{istDateTime(o.createdAt)}</td>
+                        <td className="px-5 py-2.5 text-xs">
+                          <span className={`rounded-md px-1.5 py-0.5 font-semibold ${
+                            o.status === 'cancelled' ? 'bg-rose-50 text-rose-700' : o.isSale ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                          }`}>
+                            {o.status === 'cancelled' ? 'Cancelled' : o.isSale ? 'Paid' : 'Not yet paid'}
+                          </span>
+                          {o.reason && <p className="mt-0.5 text-[11px] text-ink/45">{o.reason}</p>}
+                        </td>
+                        <td className={`px-5 py-2.5 text-right font-semibold tabular-nums ${o.isSale ? 'text-ink' : 'text-ink/40'}`}>{fmtCur(o.value, sym)}</td>
+                        <td className="px-5 py-2.5 text-right tabular-nums text-ink/60">{fmtCur(o.commission, sym)}</td>
+                        <td className="px-5 py-2.5 text-right tabular-nums text-ink/60">{o.refund > 0 ? fmtCur(o.refund, sym) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableCard>
+            </>
+          )}
+        </>
+      )}
+    </ReportShell>
+  );
+}
+
 // ── Expense categories ────────────────────────────────────────────────────────
 
 const EXP_CATEGORIES: Array<{ id: Expense['category']; label: string; color: string }> = [
@@ -302,6 +666,8 @@ export function ReportsPage() {
   // ── Tabs & date range ───────────────────────────────────────────────────────
 
   const [tab, setTab]               = useState<Tab>('overview');
+  const tabCsv = useRef<(() => void) | null>(null);   // CSV for the cancelled / delivery tabs
+  const aggregatorOn = settings?.features?.aggregator === true;
   const [preset, setPreset]         = useState<DatePreset>('today');
   const [customFrom, setCustomFrom] = useState(todayStr);
   const [customTo, setCustomTo]     = useState(todayStr);
@@ -419,10 +785,13 @@ export function ReportsPage() {
             orders: 0,
             revenue: 0,
           }));
+          // Hourly SALES — paid orders (owner decision 27 Nov 2026) on the hour they were created,
+          // with their voucher / wallet part, net of refunds (utils/salesDefinitions.ts).
           for (const o of ordersForHourly.orders) {
-            const h = new Date(o.createdAt).getHours();
+            if (!isSale(o as any)) continue;
+            const h = saleTime(o as any).getHours();
             buckets[h].orders++;
-            buckets[h].revenue += o.grandTotal;
+            buckets[h].revenue = Math.round((buckets[h].revenue + saleValue(o as any)) * 100) / 100;
           }
           setHourly(buckets);
         } else {
@@ -759,11 +1128,9 @@ export function ReportsPage() {
     downloadCSV(`modifiers-${from}-${to}.csv`,
       ['Modifier Option', 'Group', 'Qty Sold', 'Revenue', 'Orders'],
       [modifiers.topModifiers.map(m => [
-        m.modifierOptionName,
-        modifiers.groupRevenue.find(_g =>
-          modifiers.topModifiers.some(tm => tm.modifierOptionId === m.modifierOptionId)
-        )?.modifierGroupName ?? '',
-        m.totalQuantity,
+        m.optionName,
+        m.groupName ?? '',
+        m.totalQty,
         m.totalRevenue,
         m.orderCount,
       ])],
@@ -835,6 +1202,7 @@ export function ReportsPage() {
     if (tab === 'giftvouchers')  exportGiftVouchersCSV();
     if (tab === 'coupons')       exportCouponsCSV();
     if (tab === 'vendor')        exportVendorCSV();
+    if (tab === 'cancelled' || tab === 'delivery') tabCsv.current?.();
   };
 
   // ── Hourly chart data (trim to 7–22) ────────────────────────────────────────
@@ -858,6 +1226,8 @@ export function ReportsPage() {
     { id: 'giftvouchers', label: 'Gift Vouchers', icon: <Gift size={12} />        },
     { id: 'coupons',      label: 'Coupons',      icon: <Tag size={12} />          },
     { id: 'vendor',       label: 'Procurement',  icon: <Truck size={12} />        },
+    { id: 'cancelled',    label: 'Cancelled Orders', icon: <X size={12} />        },
+    ...(aggregatorOn ? [{ id: 'delivery' as Tab, label: 'Delivery Apps', icon: <Bike size={12} /> }] : []),
   ];
 
   const PRESETS: Array<{ id: DatePreset; label: string }> = [
@@ -873,7 +1243,7 @@ export function ReportsPage() {
   // ── Render ───────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex h-full flex-col">
+    <div data-print-expand className="flex h-full flex-col">
       {/* ── Top bar ── */}
       <div className="shrink-0 border-b border-border bg-canvas">
         {/* Tab row + actions */}
@@ -914,7 +1284,7 @@ export function ReportsPage() {
         </div>
 
         {/* Date range bar — shown for all range-based tabs */}
-        {(tab === 'overview' || tab === 'gst' || tab === 'modifiers' || tab === 'foodcost' || tab === 'giftvouchers' || tab === 'coupons' || tab === 'vendor') && (
+        {(tab === 'overview' || tab === 'gst' || tab === 'modifiers' || tab === 'foodcost' || tab === 'giftvouchers' || tab === 'coupons' || tab === 'vendor' || tab === 'cancelled' || tab === 'delivery') && (
           <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5">
             {PRESETS.map(p => (
               <button
@@ -959,7 +1329,8 @@ export function ReportsPage() {
       </div>
 
       {/* ── Content ── */}
-      <div className="flex-1 overflow-y-auto bg-mist">
+      {/* P4-RPT-10: printed in full, not cut at the screen height */}
+      <div data-print-expand className="flex-1 overflow-y-auto bg-mist">
 
         {/* ════════════════ OVERVIEW TAB ════════════════ */}
         {tab === 'overview' && (
@@ -1003,7 +1374,7 @@ export function ReportsPage() {
                     label="Avg Order"
                     value={
                       sales.totalOrders > 0
-                        ? fmtCur(Math.round(sales.totalSales / sales.totalOrders), sym)
+                        ? fmtCur(Math.round((sales.totalSales / sales.totalOrders) * 100) / 100, sym)
                         : `${sym}0`
                     }
                     sub={`${sales.parcelOrders} parcels`}
@@ -1605,9 +1976,9 @@ export function ReportsPage() {
                     <HorizBars
                       sym={sym}
                       data={modifiers.topModifiers.slice(0, 10).map(m => ({
-                        label: m.modifierOptionName,
+                        label: m.optionName,
                         value: m.totalRevenue,
-                        sub:   `${m.totalQuantity} sold`,
+                        sub:   `${m.totalQty} sold`,
                       }))}
                     />
                   </Card>
@@ -1620,9 +1991,9 @@ export function ReportsPage() {
                     <HorizBars
                       sym={sym}
                       data={modifiers.groupRevenue.map(g => ({
-                        label: g.modifierGroupName,
+                        label: g.groupName,
                         value: g.totalRevenue,
-                        sub:   `${g.totalQuantity} sold`,
+                        sub:   `${g.totalQty} sold`,
                       }))}
                     />
                   </Card>
@@ -1645,6 +2016,7 @@ export function ReportsPage() {
                           <tr className="bg-mist">
                             <th className="px-5 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-ink/40">#</th>
                             <th className="px-5 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-ink/40">Option</th>
+                            <th className="px-5 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-ink/40">Group</th>
                             <th className="px-5 py-2 text-right text-[10px] font-semibold uppercase tracking-wide text-ink/40">Qty</th>
                             <th className="px-5 py-2 text-right text-[10px] font-semibold uppercase tracking-wide text-ink/40">Orders</th>
                             <th className="px-5 py-2 text-right text-[10px] font-semibold uppercase tracking-wide text-ink/40">Revenue</th>
@@ -1652,10 +2024,11 @@ export function ReportsPage() {
                         </thead>
                         <tbody className="divide-y divide-border">
                           {modifiers.topModifiers.map((m, i) => (
-                            <tr key={m.modifierOptionId} className="hover:bg-mist">
+                            <tr key={`${m.optionId}-${i}`} className="hover:bg-mist">
                               <td className="px-5 py-2.5 text-xs tabular-nums text-ink/30">{i + 1}</td>
-                              <td className="px-5 py-2.5 text-sm text-ink">{m.modifierOptionName}</td>
-                              <td className="px-5 py-2.5 text-right text-sm tabular-nums text-ink">{m.totalQuantity}</td>
+                              <td className="px-5 py-2.5 text-sm text-ink">{m.optionName}</td>
+                              <td className="px-5 py-2.5 text-sm text-ink/60">{m.groupName}</td>
+                              <td className="px-5 py-2.5 text-right text-sm tabular-nums text-ink">{m.totalQty}</td>
                               <td className="px-5 py-2.5 text-right text-sm tabular-nums text-ink/60">{m.orderCount}</td>
                               <td className="px-5 py-2.5 text-right text-sm font-semibold tabular-nums text-ink">
                                 {fmtCur(m.totalRevenue, sym)}
@@ -1733,6 +2106,9 @@ export function ReportsPage() {
         )}
 
         {/* ════════════════ COUPONS TAB ════════════════ */}
+        <CancellationsTab active={tab === 'cancelled'} from={from} to={to} sym={sym} csvRef={tabCsv} />
+        <DeliveryAppsTab  active={tab === 'delivery'}  from={from} to={to} sym={sym} csvRef={tabCsv} />
+
         {tab === 'coupons' && (
           <div className="p-5 space-y-5">
             {couponError && (

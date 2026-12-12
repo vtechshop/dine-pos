@@ -24,6 +24,7 @@
  */
 
 import mongoose from 'mongoose';
+import { businessMonth, nextBusinessMonthDays } from '../utils/businessDate';
 import Campaign from '../models/Campaign';
 import CampaignMessage from '../models/CampaignMessage';
 import CustomerProfile from '../models/CustomerProfile';
@@ -67,19 +68,11 @@ async function resolveRecipients(
   }
 
   const filter: Record<string, any> = { ...base };
-  const now = new Date();
-  const mm  = String(now.getMonth() + 1).padStart(2, '0');
+  // The hotel's month and next 7 days (IST), not the server clock's
+  const mm  = businessMonth();
 
   function nextSevenDayPatterns(): string[] {
-    const patterns: string[] = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(now);
-      d.setDate(d.getDate() + i);
-      const m   = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      patterns.push(`${m}-${day}`);
-    }
-    return patterns;
+    return nextBusinessMonthDays(7);
   }
 
   switch (audience) {

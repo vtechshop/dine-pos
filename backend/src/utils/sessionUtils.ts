@@ -8,7 +8,7 @@
  *   to insert; the loser gets code 11000 and falls back to a second findOne.
  *
  * findOrCreateDefaultGuest: used by waiter/kiosk flows that don't specify a guestId.
- *   Identifies staff-created guests by qrSessionToken === null (QR guests always
+ *   Identifies staff-created guests by a missing (or legacy null) qrSessionToken (QR guests always
  *   have a token until billing). Returns the first active staff guest or creates one.
  */
 
@@ -98,8 +98,16 @@ export async function findOrCreateDefaultGuest(session: any, hotelId: string): P
 
   if (existing) return existing;
 
-  const count       = await Guest.countDocuments({ sessionId: session._id });
-  const guestNumber = count + 1;
+  // Same atomic counter as staff-added and QR guests (session.guestCount). Counting documents
+  // here did not advance the counter, so the next added guest got the same number and label
+  // ("Guest A" twice) — reachable once default guests could be created (P4-TBL-01).
+  const updatedSession = await TableSession.findByIdAndUpdate(
+    session._id,
+    { $inc: { guestCount: 1 } },
+    { new: true },
+  );
+  const guestNumber = updatedSession?.guestCount
+    ?? (await Guest.countDocuments({ sessionId: session._id })) + 1;
 
   return Guest.create({
     hotelId:     hotelObjId,
@@ -111,6 +119,6 @@ export async function findOrCreateDefaultGuest(session: any, hotelId: string): P
     status:      'active',
     totalAmount: 0,
     // qrSessionToken omitted — the field stays absent (never null: the unique sparse index
-    // allows only one null in the whole collection — P4-TBL-01); marks a staff-created guest
+    // would allow only one null across all hotels, P4-TBL-01); marks a staff-created guest
   });
 }

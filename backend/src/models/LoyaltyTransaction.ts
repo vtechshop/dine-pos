@@ -51,8 +51,8 @@ const LoyaltyTransactionSchema: Schema = new Schema(
     expiresAt:    { type: Date, default: null },
     orgCustomerId:  { type: Schema.Types.ObjectId, ref: 'OrganizationCustomer', default: null },
     branchHotelId:  { type: Schema.Types.ObjectId, ref: 'Hotel', default: null },
-    // No `default: null`. A sparse unique index still indexes an explicit null, so only ONE keyless
-    // transaction could exist in the whole database and later loyalty writes failed.
+    // Batch 3: no `default: null`. A sparse unique index still indexes an explicit null, so only
+    // ONE keyless transaction could exist in the whole database and later loyalty writes failed.
     idempotencyKey: { type: String, maxlength: 200 },
     createdBy:    { type: String, default: 'system', maxlength: 100 },
   },

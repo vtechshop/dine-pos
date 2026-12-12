@@ -8,6 +8,8 @@ import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/requireFeature';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
+import { recordVendorPayment } from '../utils/vendorPaymentLedger';
+import { dayStartOf, dayEndOf, startOfBusinessMonth } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware, requireAdmin);
@@ -23,13 +25,13 @@ router.get('/report', async (req: AuthRequest, res: Response) => {
     const payFilter: Record<string, unknown> = { hotelId, isDeleted: false, isReversed: false };
     if (from || to) {
       const dr: Record<string, Date> = {};
-      if (from) dr.$gte = new Date(from);
-      if (to)   dr.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
+      if (from) dr.$gte = dayStartOf(String(from));   // P4-RPT-11: hotel day (IST), not the server clock
+      if (to)   dr.$lte = dayEndOf(String(to));
       payFilter.paymentDate = dr;
     }
 
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const now        = new Date();
+    const monthStart = startOfBusinessMonth(undefined, 0, now);   // P4-RPT-11: hotel day (IST), not the server clock
 
     const [paymentsAgg, methodAgg, monthAgg, outstandingAgg] = await Promise.all([
       VendorPayment.aggregate([
@@ -108,8 +110,8 @@ router.get('/', async (req: AuthRequest, res: Response) => {
 
     if (from || to) {
       const dr: Record<string, Date> = {};
-      if (from) dr.$gte = new Date(from);
-      if (to)   dr.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
+      if (from) dr.$gte = dayStartOf(String(from));   // P4-RPT-11: hotel day (IST), not the server clock
+      if (to)   dr.$lte = dayEndOf(String(to));
       filter.paymentDate = dr;
     }
 
@@ -189,11 +191,11 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     const session = await mongoose.startSession();
     let payment: InstanceType<typeof VendorPayment>;
     await session.withTransaction(async () => {
-      [payment] = await VendorPayment.create([{
+      // Batch 6: the logic lives in utils/vendorPaymentLedger.ts (also used when an invoice is marked paid)
+      payment = await recordVendorPayment({
         hotelId,
+        vendor:          { _id: vendor._id as mongoose.Types.ObjectId, businessName: vendor.businessName, vendorCode: vendor.vendorCode, mobile: vendor.mobile },
         paymentNumber,
-        vendorId:        new mongoose.Types.ObjectId(String(vendorId)),
-        vendorSnapshot:  { businessName: vendor.businessName, vendorCode: vendor.vendorCode, mobile: vendor.mobile },
         paymentDate:     paymentDate ? new Date(String(paymentDate)) : new Date(),
         paymentMethod:   String(paymentMethod),
         amount:          amt,
@@ -202,23 +204,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
         attachment:      String(attachment || ''),
         createdBy:       req.cashierId || req.waiterId || req.hotelId || '',
         ...(idemKey ? { idempotencyKey: idemKey } : {}),
-      }], { session });
-      const updatedVendor = await Vendor.findOneAndUpdate(
-        { _id: vendor._id, hotelId },
-        [{ $set: { currentOutstanding: { $max: [0, { $subtract: ['$currentOutstanding', amt] }] } } }],
-        { new: true, session },
-      );
-      await VendorLedgerEntry.create([{
-        hotelId,
-        vendorId:        vendor._id,
-        entryType:       'payment',
-        referenceId:     payment!._id,
-        referenceNumber: paymentNumber,
-        debit:           0,
-        credit:          amt,
-        runningBalance:  updatedVendor?.currentOutstanding ?? 0,
-        description:     `Payment via ${paymentMethod}${referenceNumber ? ` (ref: ${referenceNumber})` : ''}`,
-      }], { session });
+      }, session);
     });
     await session.endSession();
 

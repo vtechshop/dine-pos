@@ -3,6 +3,7 @@
 // Sources: Order aggregation on createdAt → completedAt timing (last 30 days).
 
 import mongoose from 'mongoose';
+import { startOfBusinessDay, businessDateDaysAgo, DEFAULT_TZ } from '../utils/businessDate';
 import Order from '../models/Order';
 import { generateNarrative } from '../utils/geminiNarrative';
 import { logger } from '../utils/logger';
@@ -56,9 +57,7 @@ const SLA_MINUTES = 30; // orders taking longer than this count as SLA breach
 export async function buildKitchenAnalytics(hotelId: string): Promise<KitchenAnalyticsReport | null> {
   const hotelOId   = new mongoose.Types.ObjectId(hotelId);
   const windowDays = 30;
-  const windowStart = new Date();
-  windowStart.setUTCHours(0, 0, 0, 0);
-  windowStart.setUTCDate(windowStart.getUTCDate() - windowDays);
+  const windowStart = startOfBusinessDay(businessDateDaysAgo(windowDays));   // hotel day (IST)
 
   // ── Parallel: fulfillment timing + item throughput ───────────────────────
   const [fulfillmentRows, itemRows] = await Promise.all([
@@ -77,7 +76,7 @@ export async function buildKitchenAnalytics(hotelId: string): Promise<KitchenAna
           fulfillmentMin: {
             $divide: [{ $subtract: ['$completedAt', '$createdAt'] }, 60000],
           },
-          hour: { $hour: '$createdAt' },
+          hour: { $hour: { date: '$createdAt', timezone: DEFAULT_TZ } },   // hotel clock hour (IST)
         },
       },
       // Sanity filter: 0.5 min ≤ fulfillment ≤ 120 min (exclude outliers / data errors)
@@ -179,9 +178,9 @@ export async function buildKitchenAnalytics(hotelId: string): Promise<KitchenAna
   }));
 
   // ── Gemini narrative ─────────────────────────────────────────────────────
-  const fastHourStr  = fastestHour !== null ? `${fastestHour}:00 UTC` : 'N/A';
-  const slowHourStr  = slowestHour !== null ? `${slowestHour}:00 UTC` : 'N/A';
-  const peakHourStr  = peakLoadHour !== null ? `${peakLoadHour}:00 UTC` : 'N/A';
+  const fastHourStr  = fastestHour !== null ? `${fastestHour}:00 IST` : 'N/A';
+  const slowHourStr  = slowestHour !== null ? `${slowestHour}:00 IST` : 'N/A';
+  const peakHourStr  = peakLoadHour !== null ? `${peakLoadHour}:00 IST` : 'N/A';
   const topItemNames = topItems.slice(0, 5).map((i) => sanitize(i.productName)).join(', ');
 
   const prompt = `You are a kitchen operations analyst for a restaurant. Summarize the following kitchen performance data (last ${windowDays} days):

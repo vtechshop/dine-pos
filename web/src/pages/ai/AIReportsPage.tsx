@@ -4,11 +4,12 @@ import { useSettings } from '../../context/SettingsContext';
 import { fetchAIReport } from '../../api/aiReport';
 import type { DailyReportPayload } from '../../api/aiReport';
 import { ApiError } from '../../api/client';
+import { istDateString, utcHourIstMinutes, utcHourRangeIst } from '../../utils/istDate';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function toYMD(d: Date): string { return d.toISOString().slice(0, 10); }
-function yesterday(): string { const d = new Date(); d.setDate(d.getDate() - 1); return toYMD(d); }
+function toYMD(d: Date): string { return istDateString(d); }   // IST day, not the UTC date
+function yesterday(): string { return toYMD(new Date(Date.now() - 86_400_000)); }
 function fmtNum(n: number): string { return n.toLocaleString('en-IN'); }
 function fmtRev(n: number, sym = '₹'): string { return sym + n.toLocaleString('en-IN', { maximumFractionDigits: 0 }); }
 
@@ -74,9 +75,12 @@ function ReportBody({ report }: { report: DailyReportPayload }) {
   const payTotal = s.paymentBreakdown.cash + s.paymentBreakdown.upi + s.paymentBreakdown.card + s.paymentBreakdown.split;
   const srcTotal = Object.values(s.sourceBreakdown).reduce((a, b) => a + b, 0);
   const maxHourly = Math.max(...s.hourlyRevenue, 1);
+  // Buckets are UTC hours: order and window them by their IST start (6:30 AM – 11:30 PM; quiet
+  // early-morning hours before 9:30 AM are dropped when empty).
   const displayHours = s.hourlyRevenue
-    .map((v, h) => ({ h, v }))
-    .filter(({ h, v }) => h >= 6 && h <= 23 && !(v === 0 && h < 9));
+    .map((v, h) => ({ h, v, ist: utcHourIstMinutes(h) }))
+    .filter(({ v, ist }) => ist >= 390 && ist <= 1410 && !(v === 0 && ist < 570))
+    .sort((a, b) => a.ist - b.ist);
 
   return (
     <>
@@ -187,9 +191,9 @@ function ReportBody({ report }: { report: DailyReportPayload }) {
 
         <div className="rounded-xl border border-border bg-canvas p-4 space-y-4">
           <div className="rounded-lg border border-brand/20 bg-brand/5 p-3">
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-ink/40">Peak Hour (UTC)</p>
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-ink/40">Peak Hour (IST)</p>
             <p className="text-lg font-bold tabular-nums text-ink">
-              {String(s.peakHour).padStart(2, '0')}:00 – {String(s.peakHour + 1).padStart(2, '0')}:00
+              {utcHourRangeIst(s.peakHour)}
             </p>
             <p className="text-xs tabular-nums text-ink/50">{fmtRev(s.peakHourRevenue, sym)}</p>
           </div>
@@ -197,23 +201,25 @@ function ReportBody({ report }: { report: DailyReportPayload }) {
           <div>
             <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-ink/40">Hourly Revenue</p>
             <div className="flex h-16 items-end gap-px">
-              {displayHours.map(({ h, v }) => (
+              {displayHours.map(({ h, v, ist }) => (
                 <div
                   key={h}
-                  title={`${String(h).padStart(2,'0')}:00 — ${fmtRev(v, sym)}`}
+                  title={`${utcHourRangeIst(h)} — ${fmtRev(v, sym)}`}
                   className="group relative flex flex-1 flex-col items-center"
                 >
                   <div
                     className="w-full rounded-t bg-brand/50 transition-colors group-hover:bg-brand"
                     style={{ height: `${(v / maxHourly) * 100}%`, minHeight: v > 0 ? '2px' : '0' }}
                   />
-                  {h % 4 === 0 && (
-                    <span className="absolute -bottom-4 text-[9px] tabular-nums text-ink/30">{h}</span>
+                  {Math.floor(ist / 60) % 4 === 2 && (
+                    <span className="absolute -bottom-4 whitespace-nowrap text-[9px] tabular-nums text-ink/30">
+                      {(Math.floor(ist / 60) % 12) || 12}:30{Math.floor(ist / 60) >= 12 ? 'p' : 'a'}
+                    </span>
                   )}
                 </div>
               ))}
             </div>
-            <p className="mt-5 text-center text-[9px] text-ink/30">Hour (UTC)</p>
+            <p className="mt-5 text-center text-[9px] text-ink/30">Hour (IST)</p>
           </div>
         </div>
       </div>
@@ -253,7 +259,7 @@ export function AIReportsPage() {
     setDate(d.toISOString().slice(0, 10));
   }
   function nextDay() {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = istDateString();
     const d = new Date(date + 'T00:00:00Z');
     d.setUTCDate(d.getUTCDate() + 1);
     const next = d.toISOString().slice(0, 10);

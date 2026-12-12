@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, CalendarDays, ShoppingCart, User, LayoutGrid, Loader2 } from 'lucide-react';
 import { globalSearch, type SearchResults } from '../../api/search';
+import { istDateString } from '../../utils/istDate';
 
 const EMPTY: SearchResults = { reservations: [], orders: [], customers: [], tables: [] };
 
@@ -75,7 +76,7 @@ export function GlobalSearch() {
               <p className={head}>Reservations</p>
               {res.reservations.map(r => (
                 <button key={r._id} className={row}
-                  onClick={() => go(`/reservations?date=${new Date(r.date).toISOString().slice(0, 10)}`)}>
+                  onClick={() => go(`/reservations?date=${istDateString(new Date(r.date))}`)}>
                   <CalendarDays size={14} className="shrink-0 text-brand" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-semibold text-ink">{r.customerName}</span>

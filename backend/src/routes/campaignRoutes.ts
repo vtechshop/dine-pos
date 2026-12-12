@@ -14,6 +14,7 @@
  */
 
 import { Router, Response } from 'express';
+import { businessMonth, nextBusinessMonthDays } from '../utils/businessDate';
 import mongoose from 'mongoose';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { sendError } from '../utils/sendError';
@@ -580,17 +581,9 @@ router.post('/:id/test-send', async (req: AuthRequest, res: Response): Promise<v
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+// The hotel's next 7 days (IST), not the server clock's
 function nextSevenDayPatterns(): string[] {
-  const patterns: string[] = [];
-  const now = new Date();
-  for (let i = 0; i < 7; i++) {
-    const d   = new Date(now);
-    d.setDate(d.getDate() + i);
-    const m   = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    patterns.push(`${m}-${day}`);
-  }
-  return patterns;
+  return nextBusinessMonthDays(7);
 }
 
 function buildAudienceFilter(
@@ -598,8 +591,7 @@ function buildAudienceFilter(
   audience:   string,
 ): Record<string, any> {
   const filter: Record<string, any> = { hotelId: hotelObjId, status: { $ne: 'merged' } };
-  const now = new Date();
-  const mm  = String(now.getMonth() + 1).padStart(2, '0');
+  const mm  = businessMonth();   // hotel month (IST)
 
   switch (audience) {
     case 'new':     filter.visitCount    = 1;            break;

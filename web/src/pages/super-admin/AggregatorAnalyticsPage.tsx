@@ -7,10 +7,11 @@ import { useEffect, useState, useCallback } from 'react';
 import { TrendingUp, TrendingDown, RefreshCw } from 'lucide-react';
 import { SAStat, SAPageHeader, SASpin, SAError, fmtINR } from '../../components/ui/SAShared';
 import { getAggAnalytics, type AggAnalytics } from '../../api/saAggregator';
+import { istDateString } from '../../utils/istDate';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => istDateString();   // IST day, not the UTC date
 const daysAgo = (n: number) => {
-  const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10);
+  return istDateString(new Date(Date.now() - n * 86_400_000));
 };
 
 const EMPTY_PERIOD = 'No Swiggy/Zomato orders in this period.';

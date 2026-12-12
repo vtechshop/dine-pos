@@ -1,11 +1,13 @@
 import { Router, Response } from 'express';
+import { toBusinessDate, DEFAULT_TZ } from '../utils/businessDate';
 import mongoose from 'mongoose';
 import Order from '../models/Order';
 import Expense from '../models/Expense';
 import WasteLog from '../models/WasteLog';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { sendError } from '../utils/sendError';
-import { PAID_ORDER, NET_TOTAL } from '../utils/paidOrder';
+import { salesMatch, netSales, istDay } from '../utils/financeDefinitions';
+import { SALE_VALUE } from '../utils/paidOrder';
 
 const router = Router();
 router.use(authMiddleware);
@@ -14,11 +16,11 @@ router.use(requireAdmin);
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function parseRange(from?: unknown, to?: unknown) {
-  const start = from ? new Date(String(from)) : new Date(Date.now() - 29 * 86_400_000);
-  const end   = to   ? new Date(String(to))   : new Date();
-  start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 59, 999);
-  return { start, end };
+  // Batch 2 (2D): IST day boundaries like every other report (was the server's local midnight).
+  const ymd = (d: Date) => new Date(d.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  const fromStr = from ? String(from).slice(0, 10) : ymd(new Date(Date.now() - 29 * 86_400_000));
+  const toStr   = to   ? String(to).slice(0, 10)   : ymd(new Date());
+  return { start: istDay(fromStr), end: istDay(toStr, true) };
 }
 
 function round2(n: number) { return Math.round(n * 100) / 100; }
@@ -73,18 +75,12 @@ router.get('/dashboard', async (req: AuthRequest, res: Response) => {
     const { start, end } = parseRange(from, to);
     const hotelId = new mongoose.Types.ObjectId(req.hotelId);
 
-    const matchOrders: mongoose.FilterQuery<typeof Order> = {
-      hotelId,
-      status: { $ne: 'cancelled' }, ...PAID_ORDER,
-      createdAt: { $gte: start, $lte: end },
-    };
+    // Sales = paid orders (owner decision 27 Nov 2026), same as the reports (utils/financeDefinitions.ts).
+    const matchOrders = salesMatch(hotelId, start, end) as mongoose.FilterQuery<typeof Order>;
 
     const [revenueAgg, cogsAgg, expenseAgg, wasteAgg] = await Promise.all([
-      // Revenue + order count
-      Order.aggregate([
-        { $match: matchOrders },
-        { $group: { _id: null, revenue: { $sum: NET_TOTAL }, orders: { $sum: 1 } } },
-      ]),
+      // Revenue (net sales, = daily report totalSales) + order count
+      netSales(hotelId, start, end).then(s => [{ revenue: s.net, orders: s.orders }]),
 
       // COGS via recipe BOM × ingredient costPerUnit × qty sold
       Order.aggregate([
@@ -130,7 +126,7 @@ router.get('/dashboard', async (req: AuthRequest, res: Response) => {
     const netProfit      = grossProfit - totalExpenses - wasteTotal;
 
     return res.json({
-      period:         { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) },
+      period:         { from: toBusinessDate(start), to: toBusinessDate(end) },   // IST days (start is 00:00 IST = 18:30 UTC the day before)
       revenue:        round2(revenue),
       orderCount,
       cogs:           round2(cogs),
@@ -159,11 +155,8 @@ router.get('/menu-profitability', async (req: AuthRequest, res: Response) => {
     const lim      = Math.min(Math.max(1, parseInt(String(limit), 10) || 50), 200);
     const sk       = Math.max(0, parseInt(String(skip), 10) || 0);
 
-    const matchOrders: mongoose.FilterQuery<typeof Order> = {
-      hotelId,
-      status: { $ne: 'cancelled' }, ...PAID_ORDER,
-      createdAt: { $gte: start, $lte: end },
-    };
+    // Sales = paid orders (owner decision 27 Nov 2026), same as the reports (utils/financeDefinitions.ts).
+    const matchOrders = salesMatch(hotelId, start, end) as mongoose.FilterQuery<typeof Order>;
 
     // Mongo sort key mapping
     const mongoSortMap: Record<string, string> = {
@@ -320,19 +313,16 @@ router.get('/cogs-trend', async (req: AuthRequest, res: Response) => {
                   : gb === 'month' ? '%Y-%m'
                   :                  '%Y-%m-%d';
 
-    const matchOrders: mongoose.FilterQuery<typeof Order> = {
-      hotelId,
-      status: { $ne: 'cancelled' }, ...PAID_ORDER,
-      createdAt: { $gte: start, $lte: end },
-    };
+    // Sales = paid orders (owner decision 27 Nov 2026), same as the reports (utils/financeDefinitions.ts).
+    const matchOrders = salesMatch(hotelId, start, end) as mongoose.FilterQuery<typeof Order>;
 
     const [revenueTrend, cogsTrend] = await Promise.all([
       // Revenue per period
       Order.aggregate([
         { $match: matchOrders },
         { $group: {
-          _id:     { $dateToString: { format: dateFmt, date: '$createdAt' } },
-          revenue: { $sum: NET_TOTAL },
+          _id:     { $dateToString: { format: dateFmt, date: '$createdAt', timezone: DEFAULT_TZ } },
+          revenue: { $sum: SALE_VALUE },
           orders:  { $sum: 1 },
         }},
         { $sort: { _id: 1 } },
@@ -344,7 +334,7 @@ router.get('/cogs-trend', async (req: AuthRequest, res: Response) => {
         // Add date bucket before unwinding so we can carry it through
         {
           $addFields: {
-            dateBucket: { $dateToString: { format: dateFmt, date: '$createdAt' } },
+            dateBucket: { $dateToString: { format: dateFmt, date: '$createdAt', timezone: DEFAULT_TZ } },
           },
         },
         ...cogsLookupStages(hotelId),

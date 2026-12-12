@@ -235,8 +235,8 @@ export async function dispatchDailySnapshots(minuteOfDay: number): Promise<void>
   if (!acquired) return;
 
   // "Yesterday" is computed per-hotel below using hotel timezone.
-  // This UTC fallback is kept only for the job registry log.
-  const yesterdayUtc = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  // This default-timezone value is kept only for the job registry log.
+  const yesterdayUtc = yesterdayBusinessDate();
 
   await JobRegistry.findOneAndUpdate(
     { jobName },

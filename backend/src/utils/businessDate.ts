@@ -78,6 +78,76 @@ export function endOfBusinessDay(dateStr: string, timezone: string = DEFAULT_TZ)
   return new Date(localEndMs - offsetMs);
 }
 
+// ─── Day and month boundaries for routes (P4-RPT-11) ──────────────────────────
+// Route code used to take "start of today" or "end of the 'to' date" from the server's own clock
+// (setHours(0,0,0,0), new Date(year, month, 1)). On a server running in UTC that makes the hotel's
+// day run 05:30 → 05:30 IST. These helpers give the hotel's business day instead; on a machine set to
+// IST they return exactly what the old code returned.
+
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** UTC start and end of the hotel's current business day. */
+export function todayRange(timezone: string = DEFAULT_TZ, now: Date = new Date()): { start: Date; end: Date } {
+  const d = toBusinessDate(now, timezone);
+  return { start: startOfBusinessDay(d, timezone), end: endOfBusinessDay(d, timezone) };
+}
+
+/**
+ * UTC start of the business day a request value falls in. "YYYY-MM-DD" means that day in the hotel's
+ * time zone; any other date string (or Date) means the business day that instant falls in.
+ * Unparseable input gives an Invalid Date, as `new Date(input)` did before.
+ */
+export function dayStartOf(input: string | Date, timezone: string = DEFAULT_TZ): Date {
+  if (typeof input === 'string' && YMD_RE.test(input.trim())) return startOfBusinessDay(input.trim(), timezone);
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) return new Date(NaN);
+  return startOfBusinessDay(toBusinessDate(d, timezone), timezone);
+}
+
+/** UTC end (23:59:59.999 local) of the business day a request value falls in. See dayStartOf. */
+export function dayEndOf(input: string | Date, timezone: string = DEFAULT_TZ): Date {
+  if (typeof input === 'string' && YMD_RE.test(input.trim())) return endOfBusinessDay(input.trim(), timezone);
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) return new Date(NaN);
+  return endOfBusinessDay(toBusinessDate(d, timezone), timezone);
+}
+
+/**
+ * UTC start of the 1st of the hotel's current month, shifted by `monthOffset` months
+ * (e.g. -12 → the same month last year).
+ */
+export function startOfBusinessMonth(timezone: string = DEFAULT_TZ, monthOffset = 0, now: Date = new Date()): Date {
+  const [y, m] = toBusinessDate(now, timezone).split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + monthOffset, 1));
+  return startOfBusinessDay(first.toISOString().slice(0, 10), timezone);
+}
+
+/**
+ * "YYYYMMDD" of the hotel's business day, for date-stamped numbers (ORD-20261202-001). The old code
+ * used the UTC date, so bills between 00:00 and 05:30 IST carried the previous day's date and the
+ * daily count restarted at 05:30 IST.
+ */
+export function businessDayStamp(now: Date = new Date(), timezone: string = DEFAULT_TZ): string {
+  return toBusinessDate(now, timezone).replace(/-/g, '');
+}
+
+/** "YYYY-MM-DD" of the hotel's day `days` days before `now` (e.g. 7 → a week ago). */
+export function businessDateDaysAgo(days: number, timezone: string = DEFAULT_TZ, now: Date = new Date()): string {
+  return toBusinessDate(new Date(now.getTime() - days * 86_400_000), timezone);
+}
+
+/** "MM" of the hotel's current month (birthday / anniversary month segments). */
+export function businessMonth(timezone: string = DEFAULT_TZ, now: Date = new Date()): string {
+  return toBusinessDate(now, timezone).slice(5, 7);
+}
+
+/** "MM-DD" of the hotel's next `count` days, starting today (upcoming birthdays / anniversaries). */
+export function nextBusinessMonthDays(count = 7, timezone: string = DEFAULT_TZ, now: Date = new Date()): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < count; i++) out.push(toBusinessDate(new Date(now.getTime() + i * 86_400_000), timezone).slice(5));
+  return out;
+}
+
 /**
  * Convert a UTC hour (0-23) to local hour display string for a timezone.
  */
@@ -88,6 +158,23 @@ export function utcHourToLocalDisplay(utcHour: number, timezone: string = DEFAUL
   const ampm          = h >= 12 ? 'PM' : 'AM';
   const display       = h % 12 === 0 ? 12 : h % 12;
   return `${display}:00 ${ampm}`;
+}
+
+/**
+ * Exact local clock time at which a stored UTC hour bucket starts, e.g. UTC 10 → "3:30 PM" in IST.
+ * (HourlyMetrics / DailySnapshot hours are UTC hours; IST is UTC+5:30, so a bucket starts at :30.)
+ */
+export function utcHourToLocalTime(utcHour: number, timezone: string = DEFAULT_TZ): string {
+  const mins = ((((utcHour * 60 + tzOffsetMinutes(timezone)) % 1440) + 1440) % 1440);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
+/** A stored UTC hour bucket as a local time range, e.g. UTC 10 → "3:30 PM–4:30 PM IST". */
+export function utcHourRangeLabel(utcHour: number, timezone: string = DEFAULT_TZ): string {
+  const tzName = timezone === 'Asia/Kolkata' ? 'IST' : timezone;
+  return `${utcHourToLocalTime(utcHour, timezone)}–${utcHourToLocalTime(utcHour + 1, timezone)} ${tzName}`;
 }
 
 export { DEFAULT_TZ };

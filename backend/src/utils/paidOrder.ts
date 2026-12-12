@@ -9,11 +9,45 @@
  */
 export const PAID_ORDER = { $or: [{ status: 'completed' }, { paymentTime: { $ne: null } }] };
 
+/**
+ * Expression form of "counts as a sale" — not cancelled, and PAID_ORDER — for use inside
+ * $cond / $group when one pipeline splits sales from unpaid and cancelled orders. Must give the
+ * same answer as salesMatch() (financeDefinitions.ts) for every order; a test checks that.
+ */
+export const IS_SALE_ORDER = {
+  $and: [
+    { $ne: ['$status', 'cancelled'] },
+    { $or: [{ $eq: ['$status', 'completed'] }, { $ne: [{ $ifNull: ['$paymentTime', null] }, null] }] },
+  ],
+};
+
 /** Amount refunded on an order (0 when never refunded). */
 export const REFUND_AMOUNT = { $ifNull: ['$refundAmount', 0] };
 
 /** What the hotel kept from an order: the bill total less any refund. */
 export const NET_TOTAL = { $subtract: ['$grandTotal', REFUND_AMOUNT] };
+
+/**
+ * Gift voucher and wallet amounts used when the order was placed. They are tenders, not
+ * discounts: the server takes them off grandTotal, so they are added back for the sale value.
+ */
+export const TENDERS_AT_ORDER = {
+  $add: [{ $ifNull: ['$giftVoucherAmount', 0] }, { $ifNull: ['$walletAmount', 0] }],
+};
+
+/**
+ * SALE VALUE of an order (owner decision, 28 Nov 2026): the bill, plus the part paid by gift
+ * voucher or wallet, less any refund. Use for sales / revenue figures. Money taken by
+ * cash / UPI / card stays NET_TOTAL-based (the voucher part is not cash).
+ */
+export const SALE_VALUE = { $subtract: [{ $add: ['$grandTotal', TENDERS_AT_ORDER] }, REFUND_AMOUNT] };
+
+/**
+ * The full BILL VALUE of an order before any refund: the bill plus the part paid by gift voucher
+ * or wallet. Use for "gross" figures (e.g. the base a discount rate is measured against) and for
+ * the value of cancelled orders. Sales use SALE_VALUE.
+ */
+export const BILL_VALUE = { $add: ['$grandTotal', TENDERS_AT_ORDER] };
 
 const SPLIT_SUM = {
   $add: [

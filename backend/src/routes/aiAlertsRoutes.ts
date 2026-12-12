@@ -17,7 +17,7 @@ import Alert from '../models/Alert';
 import Hotel from '../models/Hotel';
 import { catchUpSnapshot, hotelYesterday, catchUpRecentDaysInBackground } from '../utils/ensureDailySnapshot';
 import { liveItemsForDay } from '../utils/liveDayItems';
-import { todayBusinessDate, yesterdayBusinessDate } from '../utils/businessDate';
+import { todayBusinessDate, yesterdayBusinessDate, businessDateDaysAgo } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -25,15 +25,9 @@ router.use(requireFeature('ai'));
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function todayUTC(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function validateDate(date: string): string | null {
   if (!DATE_RE.test(date)) return 'date must be YYYY-MM-DD';
-  // India is ahead of UTC: just after local midnight the local date is already tomorrow in UTC terms
-  const latest = [todayUTC(), todayBusinessDate()].sort()[1];
-  if (date > latest)       return 'date cannot be in the future';
+  if (date > todayBusinessDate())       return 'date cannot be in the future';
   return null;
 }
 
@@ -44,7 +38,7 @@ function validateDate(date: string): string | null {
 router.get('/alerts', async (req: AuthRequest, res: Response) => {
   try {
     const hotelId = req.hotelId!;
-    const date    = todayUTC();
+    const date    = todayBusinessDate();
 
     const cached = await getCachedAlerts(hotelId, date);
     if (!cached) {
@@ -73,7 +67,7 @@ router.get('/alerts', async (req: AuthRequest, res: Response) => {
 router.get('/alerts/history', async (req: AuthRequest, res: Response) => {
   try {
     const hotelId  = new mongoose.Types.ObjectId(req.hotelId!);
-    const since    = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+    const since    = businessDateDaysAgo(7);   // hotel day (IST), not the UTC date
     const alerts   = await Alert.find(
       { hotelId, dedupDate: { $gte: since } },
     ).sort({ dedupDate: -1, severity: 1 }).limit(100).lean();
@@ -103,7 +97,7 @@ router.get('/alerts/:date', async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ message: `No snapshot data found for ${date}.` });
     }
 
-    const isToday = date === todayUTC();
+    const isToday = date === todayBusinessDate();
     await setCachedAlerts(hotelId, date, result, isToday);
     return res.json(result);
   } catch (err) {
@@ -145,7 +139,7 @@ router.get('/recommendations', async (req: AuthRequest, res: Response) => {
       });
     }
 
-    const isToday = date === todayUTC();
+    const isToday = date === todayBusinessDate();
     await setCachedRecommendations(hotelId, date, result, isToday);
     return res.json({ ...result, date: snap.date });
   } catch (err) {
@@ -214,7 +208,7 @@ router.get('/recommendations/:date', async (req: AuthRequest, res: Response) => 
       return res.status(404).json({ message: `No snapshot data found for ${date}.` });
     }
 
-    const isToday = date === todayUTC();
+    const isToday = date === todayBusinessDate();
     await setCachedRecommendations(hotelId, date, result, isToday);
     return res.json(result);
   } catch (err) {

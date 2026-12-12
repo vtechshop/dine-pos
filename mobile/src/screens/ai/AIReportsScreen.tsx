@@ -11,17 +11,12 @@ import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../../utils/co
 import { getAIReport } from '../../services/api';
 import { useSettings } from '../../context/SettingsContext';
 import { OfflineIndicator } from '../../components/OfflineIndicator';
+import { istHourlyBuckets, utcHourRangeIst } from '../../utils/istHours';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AIReports'>;
 
 function fmt(n: number, cur: string) {
   return `${cur}${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
-}
-function fmtHour(h: number) {
-  if (h === 0) return '12 AM';
-  if (h < 12) return `${h} AM`;
-  if (h === 12) return '12 PM';
-  return `${h - 12} PM`;
 }
 function pct(n: number | null) {
   if (n === null) return '—';
@@ -199,17 +194,17 @@ const AIReportsScreen: React.FC<Props> = () => {
 
           {/* Peak Hours */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Peak Hour: {fmtHour(r.peakHour)}</Text>
+            <Text style={styles.cardTitle}>Peak Hour: {utcHourRangeIst(r.peakHour)} IST</Text>
             <Text style={styles.peakRev}>{fmt(r.peakHourRevenue, cur)} peak revenue</Text>
             <View style={styles.hourGrid}>
-              {r.hourlyRevenue.slice(10, 23).map((rev, i) => {
-                const hour = i + 10;
+              {/* Buckets are UTC hours: shown in IST order, 10:30 AM – 11:30 PM (each bar starts at :30) */}
+              {istHourlyBuckets(r.hourlyRevenue, 10, 23).map(({ utcHour: hour, value: rev, label }) => {
                 const max = Math.max(...r.hourlyRevenue);
                 const h = max > 0 ? Math.max(4, (rev / max) * 48) : 4;
                 return (
                   <View key={hour} style={styles.hourCol}>
                     <View style={[styles.hourBar, { height: h, backgroundColor: hour === r.peakHour ? Colors.primary : Colors.primaryLight + '60' }]} />
-                    <Text style={styles.hourLabel}>{hour % 12 || 12}</Text>
+                    <Text style={styles.hourLabel}>{label}</Text>
                   </View>
                 );
               })}

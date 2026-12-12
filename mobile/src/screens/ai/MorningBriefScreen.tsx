@@ -13,15 +13,12 @@ import { getLatestMorningBrief, getMorningBriefByDate, getMorningBriefHistory } 
 import { useSettings } from '../../context/SettingsContext';
 import { OfflineIndicator } from '../../components/OfflineIndicator';
 import { fmt, pct, marginText } from './morningBriefFormat';
+import { utcHourToIst } from '../../utils/istHours';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MorningBrief'>;
 
-function fmtHour(h: number) {
-  if (h === 0) return '12 AM';
-  if (h < 12) return `${h} AM`;
-  if (h === 12) return '12 PM';
-  return `${h - 12} PM`;
-}
+// peakHour / topBusyHours are UTC hour buckets → IST start time (e.g. "3:30 PM")
+const fmtHour = utcHourToIst;
 
 
 interface Section { key: string; label: string; icon: keyof typeof MaterialIcons.glyphMap; color: string }

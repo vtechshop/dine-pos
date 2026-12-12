@@ -4,6 +4,7 @@
 // Mirrors the daily snapshot dispatch pattern: lock + stagger + batch.
 
 import mongoose from 'mongoose';
+import { yesterdayBusinessDate } from '../utils/businessDate';
 import Hotel from '../models/Hotel';
 import JobRegistry from '../models/JobRegistry';
 import { acquireSchedulerLock, releaseSchedulerLock } from '../utils/schedulerLock';
@@ -26,8 +27,8 @@ export async function dispatchMorningBriefs(minuteOfDay: number): Promise<void> 
   const acquired = await acquireSchedulerLock(lockName, 5 * 60);
   if (!acquired) return;
 
-  // Yesterday UTC — the date whose data is now finalized
-  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  // The hotel's yesterday (IST) — the day whose data is now finalized
+  const yesterday = yesterdayBusinessDate();
 
   await JobRegistry.findOneAndUpdate(
     { jobName: JOB_NAME },
