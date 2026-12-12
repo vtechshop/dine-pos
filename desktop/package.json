@@ -10,12 +10,12 @@
     "start": "electron .",
     "test": "node --test \"test/**/*.test.js\"",
     "dist:win": "electron-builder --win nsis",
-    "dist:mac": "electron-builder --mac dmg"
+    "dist:mac": "electron-builder --mac dmg --universal",
+    "dist:linux": "electron-builder --linux AppImage"
   },
   "build": {
     "appId": "in.happya.dinepos.desktop",
     "productName": "DinePOS",
-    "artifactName": "DinePOS-Setup-${version}.${ext}",
     "directories": {
       "output": "dist",
       "buildResources": "assets"
@@ -27,7 +27,8 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "assets/icon.png"
+      "icon": "assets/icon.png",
+      "artifactName": "DinePOS-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -42,11 +43,22 @@
         "dmg"
       ],
       "icon": "assets/icon.png",
-      "category": "public.app-category.business"
+      "category": "public.app-category.business",
+      "identity": "-",
+      "artifactName": "DinePOS-Mac.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "assets/icon.png",
+      "category": "Office",
+      "artifactName": "DinePOS-Linux.${ext}"
     }
   },
   "devDependencies": {
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0"
-  }
+  },
+  "homepage": "https://dinepos.happya.in/download"
 }

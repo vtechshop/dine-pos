@@ -1,0 +1,108 @@
+name: Desktop app release
+
+# Builds the DinePOS desktop app installers on Windows, Mac and Linux.
+#   - Push a tag like "desktop-v1.0.0" (must match desktop/package.json "version")
+#     to build all three and publish them as a GitHub release. The marketing site's
+#     Download page links to the latest release.
+#   - "Run workflow" by hand to build all three without publishing (files are kept
+#     as downloadable artifacts on the run page) — use this to check a build.
+on:
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, args: '--win nsis' }
+          - { name: Mac,     os: macos-latest,   args: '--mac dmg --universal' }
+          - { name: Linux,   os: ubuntu-latest,  args: '--linux AppImage' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Check the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: |
+          want="desktop-v$(node -p "require('./package.json').version")"
+          if [ "$want" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match desktop/package.json version ($want)"; exit 1
+          fi
+
+      - name: Build installer
+        run: npx electron-builder ${{ matrix.args }} --publish never
+        env:
+          # No signing certificate yet: Windows shows "Unknown publisher", Mac needs "Open Anyway".
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.name }}
+          path: |
+            desktop/dist/DinePOS-Setup.exe
+            desktop/dist/DinePOS-Mac.dmg
+            desktop/dist/DinePOS-Linux.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Collect installers
+        uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la installers
+          version="${GITHUB_REF_NAME#desktop-v}"
+          gh release create "$GITHUB_REF_NAME" installers/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "DinePOS desktop $version" \
+            --latest \
+            --notes "DinePOS for Windows, Mac and Linux. It opens your DinePOS account in its own window and prints bills straight to the receipt printer.
+
+          - Windows 10/11: DinePOS-Setup.exe
+          - Mac (Apple Silicon and Intel): DinePOS-Mac.dmg
+          - Linux (64-bit): DinePOS-Linux.AppImage
+
+          Install steps: https://dinepos.happya.in/download"

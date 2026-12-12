@@ -18,6 +18,7 @@ const TermsPage      = lazy(() => import('./pages/TermsPage').then(m => ({ defau
 const PrivacyPage    = lazy(() => import('./pages/PrivacyPage').then(m => ({ default: m.PrivacyPage })));
 const RefundPage     = lazy(() => import('./pages/RefundPage').then(m => ({ default: m.RefundPage })));
 const ShippingPage   = lazy(() => import('./pages/ShippingPage').then(m => ({ default: m.ShippingPage })));
+const DownloadPage   = lazy(() => import('./pages/DownloadPage').then(m => ({ default: m.DownloadPage })));
 
 function PageLoader() {
   return (
@@ -61,6 +62,7 @@ export function App() {
                 <Route path="/privacy"   element={<PrivacyPage />} />
                 <Route path="/refund"    element={<RefundPage />} />
                 <Route path="/shipping"  element={<ShippingPage />} />
+                <Route path="/download"  element={<DownloadPage />} />
                 <Route path="*"          element={<NotFoundPage />} />
               </Routes>
             </Suspense>
