@@ -10,7 +10,10 @@ const { appUrl, isAppUrl, linkAction, checkPrintRequest, choosePrinter } = requi
 const APP = appUrl();
 // Test hook: save each bill the site hands over to this folder instead of printing it.
 const PRINT_CAPTURE_DIR = process.env.DINEPOS_PRINT_CAPTURE_DIR || '';
-const PRINT_TIMEOUT_MS = 20_000; // a stuck print gives up so later bills are not blocked
+// A stuck print gives up so later bills are not blocked. Generous on purpose: on some PCs
+// antivirus scanning makes each print take 30 s or more, and giving up early made the site
+// fall back to its own print window (a black pop-up and sometimes a second copy).
+const PRINT_TIMEOUT_MS = 120_000;
 
 let mainWindow = null;
 
@@ -52,14 +55,9 @@ async function printNow(html) {
     fs.writeFileSync(file, html);
     return { ok: true, printer: 'capture', file };
   }
-  const win = new BrowserWindow({
-    show: false,
-    webPreferences: { sandbox: true, contextIsolation: true, javascript: false },
-  });
-  // If the printer never answers, still close this hidden window after the time limit
-  setTimeout(() => { if (!win.isDestroyed()) win.destroy(); }, PRINT_TIMEOUT_MS + 5000);
   try {
-    await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    const win = await printWindow();
+    await win.webContents.executeJavaScript(`(${showBill.toString()})(${JSON.stringify(html)})`);
     const deviceName = choosePrinter(readSettings().printer, await installedPrinters());
     return await new Promise(resolve => {
       win.webContents.print({ silent: true, printBackground: true, deviceName }, (ok, reason) => {
@@ -67,11 +65,53 @@ async function printNow(html) {
       });
     });
   } catch (e) {
+    discardPrintWindow(); // start fresh next time
     return { ok: false, error: e && e.message ? e.message : 'Printing failed' };
-  } finally {
-    // Close the hidden bill window shortly after, even if the print timed out
-    setTimeout(() => { if (!win.isDestroyed()) win.destroy(); }, 1000);
   }
+}
+
+// One hidden window is kept ready for printing and reused for every bill. Opening a new
+// window per bill took 15-40 s on PCs where antivirus scans the app each time it starts a
+// window. Its page allows no scripts, no links and nothing loaded from outside (the CSP below),
+// so the bill is only ever shown and printed there.
+const PRINT_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
+const PRINT_PAGE = 'data:text/html;charset=utf-8,' + encodeURIComponent(
+  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PRINT_PAGE_CSP}"></head><body></body></html>`);
+let printWin = null;
+let printWinReady = null;
+
+function printWindow() {
+  if (printWin && !printWin.isDestroyed() && printWinReady) return printWinReady;
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+  });
+  printWin = win;
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.webContents.on('render-process-gone', () => { if (printWin === win) discardPrintWindow(); });
+  printWinReady = win.loadURL(PRINT_PAGE).then(() => win, e => { if (printWin === win) discardPrintWindow(); throw e; });
+  return printWinReady;
+}
+
+function discardPrintWindow() {
+  const win = printWin;
+  printWin = null;
+  printWinReady = null;
+  if (win && !win.isDestroyed()) win.destroy();
+}
+
+// Runs inside the print window: puts the bill on the page. DOMParser never runs a bill's
+// scripts, and the page's CSP blocks any inline handlers, so only the markup and styles show.
+function showBill(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const title = doc.title || 'Bill';
+  doc.querySelectorAll('script, iframe, object, embed, link, meta[http-equiv]').forEach(n => n.remove());
+  document.head.querySelectorAll(':scope > :not(meta[http-equiv])').forEach(n => n.remove());
+  for (const n of Array.from(doc.head.childNodes)) document.head.appendChild(document.adoptNode(n));
+  document.body.replaceWith(document.adoptNode(doc.body));
+  document.title = title;
+  return true;
 }
 
 ipcMain.handle('dinepos:print-html', async (event, html) => {
@@ -190,7 +230,10 @@ function createWindow() {
     if (isMainFrame && code !== -3 && isAppUrl(url, APP)) void mainWindow.loadURL(OFFLINE_PAGE(APP.href));
   });
   mainWindow.webContents.on('render-process-gone', () => { if (mainWindow) void mainWindow.loadURL(APP.href); });
-  mainWindow.on('closed', () => { mainWindow = null; });
+  // The hidden print window must not keep the app open after the main window closes.
+  mainWindow.on('closed', () => { mainWindow = null; discardPrintWindow(); });
+  // Get the print window ready once the site has loaded, so the first bill does not wait for it.
+  mainWindow.webContents.once('did-finish-load', () => { if (!PRINT_CAPTURE_DIR) printWindow().catch(() => {}); });
 
   void mainWindow.loadURL(APP.href);
   void buildMenu();

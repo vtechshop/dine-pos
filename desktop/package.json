@@ -1,7 +1,7 @@
 {
   "name": "dinepos-desktop",
   "productName": "DinePOS",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "DinePOS for Windows and Mac - prints bills straight to the receipt printer",
   "author": "DinePOS",
