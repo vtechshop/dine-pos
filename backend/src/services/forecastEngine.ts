@@ -3,6 +3,7 @@
 // Gemini receives ONLY pre-computed summary numbers — never raw series.
 
 import mongoose from 'mongoose';
+import { todayBusinessDate, utcHourRangeLabel } from '../utils/businessDate';
 import DailySnapshot from '../models/DailySnapshot';
 import { autoForecast, wma, addDays, ForecastResult } from '../utils/statisticalForecast';
 import { generateNarrative } from '../utils/geminiNarrative';
@@ -210,7 +211,7 @@ function buildForecastNarrativePrompt(fc: Omit<SalesForecast, 'narrative' | 'nar
   const aov       = fc.avgForecastAOV.toFixed(0);
   const conf      = Math.round(fc.revenueForecastMeta.confidence * 100);
   const method    = fc.revenueForecastMeta.method.replace('_', ' ');
-  const peakHours = fc.topPeakHours.map((h) => `${h}:00`).join(', ');
+  const peakHours = fc.topPeakHours.map((h) => utcHourRangeLabel(h)).join(', ');
   const topItems  = fc.itemDemand
     .slice(0, 5)
     .map((i) => `${i.productName} (~${i.forecastQty} units, ${i.trend})`)
@@ -258,7 +259,7 @@ Total: 100–130 words. Professional, data-driven tone.`;
 // ─── Main export ──────────────────────────────────────────────────────────────
 
 export async function buildForecast(hotelId: string): Promise<SalesForecast | null> {
-  const today    = new Date().toISOString().slice(0, 10);
+  const today    = todayBusinessDate();   // hotel day (IST), not the UTC date
   const snapshots = await loadSnapshots(hotelId, 90);
 
   if (snapshots.length < 3) return null;  // too little history to forecast

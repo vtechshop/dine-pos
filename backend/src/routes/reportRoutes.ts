@@ -15,7 +15,9 @@ import mongoose from 'mongoose';
 import { sendError } from '../utils/sendError';
 import { isValidDateParam } from '../utils/dateParam';
 import { logger } from '../utils/logger';
-import { PAID_ORDER } from '../utils/paidOrder';
+import { salesMatch, statutoryMatch, saleValueExpr } from '../utils/financeDefinitions';
+import { PAID_ORDER, NET_TOTAL, IS_SALE_ORDER, SALE_VALUE, BILL_VALUE, REFUND_AMOUNT, money } from '../utils/paidOrder';
+import { todayRange, dayStartOf, dayEndOf, startOfBusinessMonth, DEFAULT_TZ } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -55,9 +57,7 @@ router.get('/gst', async (req: AuthRequest, res: Response) => {
     const rows = await Order.aggregate([
       {
         $match: {
-          hotelId,
-          status: 'completed',
-          createdAt: { $gte: fromDate, $lte: toDate },
+          ...statutoryMatch(hotelId, fromDate, toDate),
         },
       },
       { $unwind: '$items' },
@@ -119,9 +119,10 @@ router.get('/tally', async (req: AuthRequest, res: Response) => {
     if (fromDate.getTime() < maxFromMs) fromDate = new Date(maxFromMs);
 
     const orders = await Order.find(
-      { hotelId, status: 'completed', createdAt: { $gte: fromDate, $lte: toDate } },
-      { orderNumber: 1, createdAt: 1, customerName: 1, tableNumber: 1, paymentMethod: 1,
-        subtotal: 1, taxTotal: 1, discountAmount: 1, grandTotal: 1, orderSource: 1 },
+      statutoryMatch(hotelId, fromDate, toDate),
+      { orderNumber: 1, createdAt: 1, servedAt: 1, completedAt: 1, customerName: 1, tableNumber: 1, paymentMethod: 1,
+        subtotal: 1, taxTotal: 1, discountAmount: 1, grandTotal: 1, orderSource: 1,
+        couponDiscount: 1, loyaltyDiscount: 1, paymentDiscount: 1, giftVoucherAmount: 1, walletAmount: 1 },
     ).sort({ createdAt: 1 }).lean();
 
     const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -131,15 +132,19 @@ router.get('/tally', async (req: AuthRequest, res: Response) => {
     };
 
     const rows = (orders as any[]).map(o => ({
-      date:        ddmmyyyy(o.createdAt),
+      date:        ddmmyyyy(o.createdAt),   // statutory basis: the day the order was created
       voucherNo:   o.orderNumber,
       party:       o.customerName || (o.tableNumber ? `Table ${o.tableNumber}` : 'Walk-in'),
       paymentMode: (o.paymentMethod || 'cash').toUpperCase(),
       subtotal:    +(o.subtotal || 0).toFixed(2),
       cgst:        +((o.taxTotal || 0) / 2).toFixed(2),
       sgst:        +((o.taxTotal || 0) / 2).toFixed(2),
-      discount:    +(o.discountAmount || 0).toFixed(2),
-      grandTotal:  +(o.grandTotal || 0).toFixed(2),
+      // Batch 2 (2D): a voucher balances — subtotal + CGST + SGST − discount = grandTotal (the
+      // SALE value). All discounts are included (coupon, loyalty, discount at payment were
+      // missing), and gift-voucher / wallet tenders are part of the sale value and shown apart.
+      discount:    +((o.discountAmount || 0) + (o.couponDiscount || 0) + (o.loyaltyDiscount || 0) + (o.paymentDiscount || 0)).toFixed(2),
+      grandTotal:  +((o.grandTotal || 0) + (o.giftVoucherAmount || 0) + (o.walletAmount || 0)).toFixed(2),
+      voucherTender: +((o.giftVoucherAmount || 0) + (o.walletAmount || 0)).toFixed(2),
       narration:   `${o.orderSource || 'dine-in'} - Table ${o.tableNumber || 'Walk-in'}`,
     }));
 
@@ -189,9 +194,7 @@ router.get('/gstr1-json', async (req: AuthRequest, res: Response) => {
     const [agg] = await Order.aggregate([
       {
         $match: {
-          hotelId,
-          status: 'completed',
-          createdAt: { $gte: fromDate, $lte: toDate },
+          ...statutoryMatch(hotelId, fromDate, toDate),
         },
       },
       { $unwind: '$items' },
@@ -298,11 +301,9 @@ router.get('/modifiers', async (req: AuthRequest, res: Response) => {
     if (to   && !isValidDateParam(to))   return res.status(400).json({ message: 'Invalid to date. Use YYYY-MM-DD.' });
     const hotelId = new mongoose.Types.ObjectId(req.hotelId!);
 
-    const today = new Date();
-    const fromDate = from ? new Date(from) : new Date(today.getFullYear(), today.getMonth(), 1);
-    fromDate.setHours(0, 0, 0, 0);
-    const toDate = to ? new Date(to) : new Date();
-    toDate.setHours(23, 59, 59, 999);
+    // P4-RPT-11: hotel day (IST), not the server clock
+    const fromDate = from ? dayStartOf(from) : startOfBusinessMonth();
+    const toDate   = to   ? dayEndOf(to)     : todayRange().end;
 
     const [topModifiers, groupRevenue] = await Promise.all([
       // Top modifier options by quantity and revenue
@@ -463,6 +464,183 @@ router.get('/coupons', async (req: AuthRequest, res: Response) => {
   }
 });
 
+// ── Shared for the cancelled-orders and delivery-app reports ─────────────────
+const ORDER_LIST_LIMIT = 500;
+const count1 = { $sum: 1 };
+const sumIf  = (cond: unknown, value: unknown) => ({ $sum: { $cond: [cond, value, 0] } });
+const IS_CANCELLED = { $eq: ['$status', 'cancelled'] };
+const COMMISSION   = { $ifNull: ['$platformCommission', 0] };
+/** Parse ?from=&to= (IST days; default today). Returns null after sending a 400. */
+function reportRange(req: AuthRequest, res: Response): { fromStr: string; toStr: string; fromDate: Date; toDate: Date } | null {
+  const { from, to } = req.query as { from?: string; to?: string };
+  if (from && !isValidDateParam(from)) { res.status(400).json({ message: 'Invalid from date. Use YYYY-MM-DD.' }); return null; }
+  if (to   && !isValidDateParam(to))   { res.status(400).json({ message: 'Invalid to date. Use YYYY-MM-DD.' });   return null; }
+  const fromStr = from || nowISTDateStr();
+  const toStr   = to   || nowISTDateStr();
+  if (fromStr > toStr) { res.status(400).json({ message: 'from must be on or before to' }); return null; }
+  return { fromStr, toStr, fromDate: istDay(fromStr, false), toDate: istDay(toStr, true) };
+}
+/** "Cancelled by" is a cashier name, or an admin id / role — show ids as "Admin". */
+function cancelledByLabel(v: unknown): string {
+  const s = String(v ?? '').trim();
+  if (!s) return '';
+  if (/^[a-f0-9]{24}$/i.test(s) || s === 'admin') return 'Admin';
+  return s;
+}
+
+// GET /api/reports/cancellations?from=YYYY-MM-DD&to=YYYY-MM-DD
+// Cancelled orders by the day they were placed (IST): totals, by source, by reason, by day, list.
+// Value = BILL_VALUE (bill + voucher / wallet part), the same value the sales reports use for
+// cancelled orders. Cancelled orders are never sales, so nothing here changes any sales figure.
+router.get('/cancellations', async (req: AuthRequest, res: Response) => {
+  try {
+    const r = reportRange(req, res);
+    if (!r) return;
+    const hotelId = new mongoose.Types.ObjectId(req.hotelId!);
+    const value = { $sum: BILL_VALUE };
+
+    const [f] = await Order.aggregate([
+      { $match: { hotelId, status: 'cancelled', createdAt: { $gte: r.fromDate, $lte: r.toDate } } },
+      { $facet: {
+        totals:   [{ $group: { _id: null, count: count1, value } }],
+        bySource: [{ $group: { _id: '$orderSource', count: count1, value } }, { $sort: { count: -1, _id: 1 } }],
+        byReason: [
+          { $group: { _id: { $trim: { input: { $ifNull: ['$cancelReason', ''] } } }, count: count1, value } },
+          { $sort: { count: -1, _id: 1 } }, { $limit: 20 },
+        ],
+        byDay: [
+          { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: DEFAULT_TZ } }, count: count1, value } },
+          { $sort: { _id: 1 } },
+        ],
+        orders: [
+          { $sort: { createdAt: -1 } }, { $limit: ORDER_LIST_LIMIT },
+          { $project: {
+            orderNumber: 1, orderSource: 1, tableNumber: 1, customerName: 1, createdAt: 1, cancelledAt: 1,
+            cancelReason: 1, cancelledBy: 1, value: BILL_VALUE, itemCount: { $size: { $ifNull: ['$items', []] } },
+          } },
+        ],
+      } },
+    ]).option({ maxTimeMS: 30_000 });
+
+    const totals = f?.totals?.[0] ?? { count: 0, value: 0 };
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      from: r.fromStr,
+      to:   r.toStr,
+      count: totals.count,
+      value: money(totals.value),
+      avgValue: totals.count > 0 ? money(totals.value / totals.count) : 0,
+      bySource: (f?.bySource ?? []).map((x: any) => ({ source: x._id ?? 'unknown', count: x.count, value: money(x.value) })),
+      byReason: (f?.byReason ?? []).map((x: any) => ({ reason: x._id || '', count: x.count, value: money(x.value) })),
+      byDay:    (f?.byDay ?? []).map((x: any) => ({ date: x._id, count: x.count, value: money(x.value) })),
+      orders:   (f?.orders ?? []).map((o: any) => ({
+        _id: String(o._id), orderNumber: o.orderNumber, orderSource: o.orderSource, tableNumber: o.tableNumber ?? null,
+        customerName: o.customerName ?? '', createdAt: o.createdAt, cancelledAt: o.cancelledAt ?? null,
+        reason: o.cancelReason ?? '', cancelledBy: cancelledByLabel(o.cancelledBy), itemCount: o.itemCount, value: money(o.value),
+      })),
+      truncated: totals.count > (f?.orders?.length ?? 0),
+    });
+  } catch (err) {
+    logger.error('Cancellation report error', { err });
+    sendError(res, 500, 'Failed to generate cancellation report', err);
+  }
+});
+
+// GET /api/reports/delivery-apps?from=YYYY-MM-DD&to=YYYY-MM-DD
+// Swiggy / Zomato orders placed in the range (IST). Sales follow the shared sales rule
+// (IS_SALE_ORDER = salesMatch: paid, not cancelled; SALE_VALUE = bill + voucher/wallet − refund),
+// so they match the Overview report's Swiggy / Zomato split. Commission is the amount stored on
+// each order — nothing is estimated. No payout / settlement figure: that also depends on GST/TDS
+// the platform deducts, which is for the accountant.
+router.get('/delivery-apps', async (req: AuthRequest, res: Response) => {
+  try {
+    const r = reportRange(req, res);
+    if (!r) return;
+    const hotelId = new mongoose.Types.ObjectId(req.hotelId!);
+    const IS_UNPAID = { $and: [{ $not: [IS_SALE_ORDER] }, { $not: [IS_CANCELLED] }] };
+
+    const [f] = await Order.aggregate([
+      { $match: { hotelId, orderSource: { $in: ['swiggy', 'zomato'] }, createdAt: { $gte: r.fromDate, $lte: r.toDate } } },
+      { $facet: {
+        byPlatform: [
+          { $group: {
+            _id: '$orderSource',
+            placed:         count1,
+            salesCount:     sumIf(IS_SALE_ORDER, 1),
+            sales:          sumIf(IS_SALE_ORDER, SALE_VALUE),
+            commission:     sumIf(IS_SALE_ORDER, COMMISSION),
+            refunds:        sumIf(IS_SALE_ORDER, REFUND_AMOUNT),
+            unpaidCount:    sumIf(IS_UNPAID, 1),
+            unpaidValue:    sumIf(IS_UNPAID, BILL_VALUE),
+            cancelledCount: sumIf(IS_CANCELLED, 1),
+            cancelledValue: sumIf(IS_CANCELLED, BILL_VALUE),
+          } },
+        ],
+        byDay: [
+          { $match: { $expr: IS_SALE_ORDER } },
+          { $group: {
+            _id: { date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: DEFAULT_TZ } }, platform: '$orderSource' },
+            count: count1, sales: { $sum: SALE_VALUE }, commission: { $sum: COMMISSION },
+          } },
+          { $sort: { '_id.date': 1, '_id.platform': 1 } },
+        ],
+        orders: [
+          { $sort: { createdAt: -1 } }, { $limit: ORDER_LIST_LIMIT },
+          { $project: {
+            orderNumber: 1, platformOrderId: 1, orderSource: 1, status: 1, createdAt: 1, customerName: 1,
+            isSale: IS_SALE_ORDER, value: BILL_VALUE, commission: COMMISSION, refund: REFUND_AMOUNT,
+            reason: { $ifNull: [{ $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$cancelReason', ''] } }, 0] }, '$cancelReason', '$rejectionReason'] }, ''] },
+          } },
+        ],
+        total: [{ $count: 'n' }],
+      } },
+    ]).option({ maxTimeMS: 30_000 });
+
+    const empty = { placed: 0, salesCount: 0, sales: 0, commission: 0, refunds: 0, unpaidCount: 0, unpaidValue: 0, cancelledCount: 0, cancelledValue: 0 };
+    const platforms = (['swiggy', 'zomato'] as const).map(p => {
+      const x = (f?.byPlatform ?? []).find((y: any) => y._id === p) ?? empty;
+      const sales = money(x.sales), commission = money(x.commission);
+      return {
+        platform: p, placed: x.placed, salesCount: x.salesCount, sales, commission,
+        salesLessCommission: money(sales - commission), refunds: money(x.refunds),
+        avgOrderValue: x.salesCount > 0 ? money(sales / x.salesCount) : 0,
+        unpaidCount: x.unpaidCount, unpaidValue: money(x.unpaidValue),
+        cancelledCount: x.cancelledCount, cancelledValue: money(x.cancelledValue),
+      };
+    });
+    const sum = (k: 'placed' | 'salesCount' | 'unpaidCount' | 'cancelledCount') => platforms.reduce((s, p) => s + p[k], 0);
+    const sumMoney = (k: 'sales' | 'commission' | 'refunds' | 'unpaidValue' | 'cancelledValue') => money(platforms.reduce((s, p) => s + p[k], 0));
+    const totalSales = sumMoney('sales'), totalCommission = sumMoney('commission'), totalCount = sum('salesCount');
+    const totalPlaced = f?.total?.[0]?.n ?? 0;
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      from: r.fromStr,
+      to:   r.toStr,
+      totals: {
+        placed: sum('placed'), salesCount: totalCount, sales: totalSales, commission: totalCommission,
+        salesLessCommission: money(totalSales - totalCommission), refunds: sumMoney('refunds'),
+        avgOrderValue: totalCount > 0 ? money(totalSales / totalCount) : 0,
+        unpaidCount: sum('unpaidCount'), unpaidValue: sumMoney('unpaidValue'),
+        cancelledCount: sum('cancelledCount'), cancelledValue: sumMoney('cancelledValue'),
+      },
+      platforms,
+      byDay: (f?.byDay ?? []).map((x: any) => ({
+        date: x._id.date, platform: x._id.platform, count: x.count, sales: money(x.sales), commission: money(x.commission),
+      })),
+      orders: (f?.orders ?? []).map((o: any) => ({
+        _id: String(o._id), orderNumber: o.orderNumber, platformOrderId: o.platformOrderId ?? '', platform: o.orderSource,
+        status: o.status, createdAt: o.createdAt, customerName: o.customerName ?? '', isSale: !!o.isSale,
+        value: money(o.value), commission: money(o.commission), refund: money(o.refund), reason: o.reason ?? '',
+      })),
+      truncated: totalPlaced > (f?.orders?.length ?? 0),
+    });
+  } catch (err) {
+    logger.error('Delivery app report error', { err });
+    sendError(res, 500, 'Failed to generate delivery app report', err);
+  }
+});
+
 // GET /api/reports/vendor-procurement?from=YYYY-MM-DD&to=YYYY-MM-DD
 // Summary of POs, GRNs, vendor payments, returns, and current outstanding in date range
 router.get('/vendor-procurement', async (req: AuthRequest, res: Response) => {
@@ -564,21 +742,20 @@ router.get('/org-summary', async (req: AuthRequest, res: Response) => {
       Order.aggregate([
         {
           $match: {
-            hotelId: { $in: allHotelIds },
-            status: 'completed',
-            createdAt: { $gte: fromDate, $lte: toDate },
+            ...salesMatch(null as any, fromDate, toDate), hotelId: { $in: allHotelIds },
           },
         },
         {
           $group: {
             _id: '$hotelId',
-            totalSales:  { $sum: '$grandTotal' },
+            totalSales:  { $sum: saleValueExpr }, // shared sale value (bill + voucher / wallet − refund)
             orderCount:  { $sum: 1 },
-            avgOrder:    { $avg: '$grandTotal' },
-            cashTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, '$grandTotal', 0] } },
-            upiTotal:    { $sum: { $cond: [{ $in: ['$paymentMethod', ['upi', 'upi_intent', 'upi_qr', 'upi_collect']] }, '$grandTotal', 0] } },
-            cardTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'card'] }, '$grandTotal', 0] } },
-            razorTotal:  { $sum: { $cond: [{ $in: ['$paymentMethod', ['razorpay', 'online']] }, '$grandTotal', 0] } },
+            avgOrder:    { $avg: saleValueExpr },
+            // money by method: bill less refund (the voucher / wallet part is not cash)
+            cashTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cash'] }, NET_TOTAL, 0] } },
+            upiTotal:    { $sum: { $cond: [{ $in: ['$paymentMethod', ['upi', 'upi_intent', 'upi_qr', 'upi_collect']] }, NET_TOTAL, 0] } },
+            cardTotal:   { $sum: { $cond: [{ $eq: ['$paymentMethod', 'card'] }, NET_TOTAL, 0] } },
+            razorTotal:  { $sum: { $cond: [{ $in: ['$paymentMethod', ['razorpay', 'online']] }, NET_TOTAL, 0] } },
           },
         },
       ]).option({ maxTimeMS: 15_000 }),
@@ -642,9 +819,7 @@ router.get('/org-summary', async (req: AuthRequest, res: Response) => {
       const productRows = await Order.aggregate([
         {
           $match: {
-            hotelId: { $in: allHotelIds },
-            status:  'completed',
-            createdAt: { $gte: fromDate, $lte: toDate },
+            ...salesMatch(null as any, fromDate, toDate), hotelId: { $in: allHotelIds },
           },
         },
         { $unwind: '$items' },

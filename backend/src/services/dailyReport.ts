@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { todayBusinessDate, utcHourRangeLabel } from '../utils/businessDate';
 import DailySnapshot from '../models/DailySnapshot';
 import Hotel from '../models/Hotel';
 import { computeHealthScore, HealthScore } from './healthScore';
@@ -94,7 +95,7 @@ Performance Metrics:
 - Orders: ${snap.totalOrders} (${ordTrend})
 - Average Order Value: ₹${snap.avgOrderValue.toFixed(0)}
 - Cancellation Rate: ${cancellationPct}%
-- Peak Hour: ${snap.peakHour}:00–${snap.peakHour + 1}:00 (₹${snap.peakHourRevenue.toFixed(0)})
+- Peak Hour: ${utcHourRangeLabel(snap.peakHour)} (₹${snap.peakHourRevenue.toFixed(0)})
 - Top 3 Items: ${top3}
 - Unique Tables Served: ${snap.uniqueTables}
 
@@ -121,7 +122,7 @@ export async function buildDailyReport(
   hotelId: string,
   date:    string,
 ): Promise<DailyReportPayload | null> {
-  const today    = new Date().toISOString().slice(0, 10);
+  const today    = todayBusinessDate();   // hotel day (IST), not the UTC date
   const hotelOId = new mongoose.Types.ObjectId(hotelId);
 
   const [snap, hotel, last7] = await Promise.all([

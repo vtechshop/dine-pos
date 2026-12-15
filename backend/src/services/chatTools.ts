@@ -4,21 +4,22 @@
 // All results are limited in size to prevent token runaway.
 
 import mongoose from 'mongoose';
+import { todayBusinessDate, yesterdayBusinessDate, startOfBusinessDay, endOfBusinessDay, utcHourRangeLabel } from '../utils/businessDate';
 import Order from '../models/Order';
 import HourlyMetrics from '../models/HourlyMetrics';
 import DailySnapshot from '../models/DailySnapshot';
 import Ingredient from '../models/Ingredient';
 import Expense from '../models/Expense';
 import VendorLedgerEntry from '../models/VendorLedgerEntry';
-import { PAID_ORDER } from '../utils/paidOrder';
+// Revenue = the shared sale value (bill + voucher / wallet part − refund), like the reports.
+import { PAID_ORDER, SALE_VALUE, BILL_VALUE, REFUND_AMOUNT } from '../utils/paidOrder';
 
 const MAX_ITEMS = 20;
 
 // Validate date string — must be YYYY-MM-DD and not in the future
 function validateDate(d: unknown): string | null {
   if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
-  const today = new Date().toISOString().slice(0, 10);
-  if (d > today) return null;
+  if (d > todayBusinessDate()) return null;   // hotel day (IST)
   return d;
 }
 
@@ -33,8 +34,8 @@ export async function toolGetRevenue(
   args: { startDate?: unknown; endDate?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const today     = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const today     = todayBusinessDate();   // hotel day (IST), not the UTC date
+  const yesterday = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
   const start = validateDate(args.startDate) ?? yesterday;
   const end   = validateDate(args.endDate)   ?? start;
 
@@ -85,13 +86,13 @@ export async function toolGetTopProducts(
   args: { startDate?: unknown; endDate?: unknown; limit?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
   const startStr  = validateDate(args.startDate) ?? yesterday;
   const endStr    = validateDate(args.endDate)   ?? startStr;
   const limit     = parseLimit(args.limit, 20);
 
-  const startDate = new Date(`${startStr}T00:00:00.000Z`);
-  const endDate   = new Date(`${endStr}T23:59:59.999Z`);
+  const startDate = startOfBusinessDay(startStr);   // IST days
+  const endDate   = endOfBusinessDay(endStr);
 
   const items = await Order.aggregate([
     { $match: { hotelId: hotelOId, createdAt: { $gte: startDate, $lte: endDate }, status: { $ne: 'cancelled' }, ...PAID_ORDER } },
@@ -167,7 +168,7 @@ export async function toolGetPaymentBreakdown(
   args: { startDate?: unknown; endDate?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
   const startStr  = validateDate(args.startDate) ?? yesterday;
   const endStr    = validateDate(args.endDate)   ?? startStr;
 
@@ -205,7 +206,7 @@ export async function toolGetOnlineOrderMetrics(
   args: { startDate?: unknown; endDate?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
   const startStr  = validateDate(args.startDate) ?? yesterday;
   const endStr    = validateDate(args.endDate)   ?? startStr;
 
@@ -239,11 +240,11 @@ export async function toolGetExpenses(
   args: { startDate?: unknown; endDate?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
   const startStr  = validateDate(args.startDate) ?? yesterday;
   const endStr    = validateDate(args.endDate)   ?? startStr;
-  const startDate = new Date(`${startStr}T00:00:00.000Z`);
-  const endDate   = new Date(`${endStr}T23:59:59.999Z`);
+  const startDate = startOfBusinessDay(startStr);   // IST days
+  const endDate   = endOfBusinessDay(endStr);
 
   const agg = await Expense.aggregate([
     { $match: { hotelId: hotelOId, date: { $gte: startDate, $lte: endDate } } },
@@ -277,7 +278,7 @@ export async function toolGetCancellations(
   args: { startDate?: unknown; endDate?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
   const startStr  = validateDate(args.startDate) ?? yesterday;
   const endStr    = validateDate(args.endDate)   ?? startStr;
 
@@ -307,7 +308,7 @@ export async function toolGetOrders(
   args: { startDate?: unknown; endDate?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
   const startStr  = validateDate(args.startDate) ?? yesterday;
   const endStr    = validateDate(args.endDate)   ?? startStr;
 
@@ -335,7 +336,7 @@ export async function toolGetOrders(
     cancellationRate: totalOrders > 0
       ? +((totalCancelled / (totalOrders + totalCancelled)) * 100).toFixed(1)
       : 0,
-    peakHour,
+    peakHour:         utcHourRangeLabel(peakHour),   // hotel time (IST); stored buckets are UTC hours
     dailyBreakdown: snaps.map((s) => ({
       date:            s.date,
       orders:          s.totalOrders,
@@ -351,11 +352,11 @@ export async function toolGetDiscounts(
   args: { startDate?: unknown; endDate?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
   const startStr  = validateDate(args.startDate) ?? yesterday;
   const endStr    = validateDate(args.endDate)   ?? startStr;
-  const startDate = new Date(`${startStr}T00:00:00.000Z`);
-  const endDate   = new Date(`${endStr}T23:59:59.999Z`);
+  const startDate = startOfBusinessDay(startStr);   // IST days
+  const endDate   = endOfBusinessDay(endStr);
 
   const [agg] = await Order.aggregate([
     {
@@ -368,7 +369,7 @@ export async function toolGetDiscounts(
     {
       $group: {
         _id:           null,
-        totalRevenue:  { $sum: '$grandTotal' },
+        totalRevenue:  { $sum: SALE_VALUE },
         totalDiscount: { $sum: '$discountAmount' },
         ordersWithDiscount: {
           $sum: { $cond: [{ $gt: ['$discountAmount', 0] }, 1, 0] },
@@ -405,26 +406,29 @@ export async function toolGetRefunds(
   args: { startDate?: unknown; endDate?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
   const startStr  = validateDate(args.startDate) ?? yesterday;
   const endStr    = validateDate(args.endDate)   ?? startStr;
-  const startDate = new Date(`${startStr}T00:00:00.000Z`);
-  const endDate   = new Date(`${endStr}T23:59:59.999Z`);
+  const startDate = startOfBusinessDay(startStr);   // IST days
+  const endDate   = endOfBusinessDay(endStr);
 
-  // Look for cancelled orders (proxy for refunds) and refunded payments
+  // Cancelled orders (full bill value, incl. any voucher / wallet part) and money actually
+  // refunded (Order.refundAmount: counter and gateway refunds, full or part).
   const [orderStats] = await Order.aggregate([
     {
       $match: {
         hotelId:   hotelOId,
         createdAt: { $gte: startDate, $lte: endDate },
-        status:    'cancelled',
+        $or: [{ status: 'cancelled' }, { refundAmount: { $gt: 0 } }],
       },
     },
     {
       $group: {
-        _id:          null,
-        count:        { $sum: 1 },
-        totalValue:   { $sum: '$grandTotal' },
+        _id:            null,
+        count:          { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
+        totalValue:     { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, BILL_VALUE, 0] } },
+        refundedOrders: { $sum: { $cond: [{ $gt: [REFUND_AMOUNT, 0] }, 1, 0] } },
+        refundedAmount: { $sum: REFUND_AMOUNT },
       },
     },
   ]);
@@ -433,7 +437,9 @@ export async function toolGetRefunds(
     period:           `${startStr} to ${endStr}`,
     cancelledOrders:  orderStats?.count        ?? 0,
     cancelledValue:   +(orderStats?.totalValue ?? 0).toFixed(2),
-    note: 'Refund data shows cancelled orders. Payment gateway refunds tracked separately.',
+    refundedOrders:   orderStats?.refundedOrders ?? 0,
+    refundedAmount:   +(orderStats?.refundedAmount ?? 0).toFixed(2),
+    note: 'cancelledValue is the full bill of cancelled orders; refundedAmount is money actually returned to customers (by order date).',
   };
 }
 
@@ -443,11 +449,11 @@ export async function toolGetCustomerMetrics(
   args: { startDate?: unknown; endDate?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = yesterdayBusinessDate();   // hotel day (IST), not the UTC date
   const startStr  = validateDate(args.startDate) ?? yesterday;
   const endStr    = validateDate(args.endDate)   ?? startStr;
-  const startDate = new Date(`${startStr}T00:00:00.000Z`);
-  const endDate   = new Date(`${endStr}T23:59:59.999Z`);
+  const startDate = startOfBusinessDay(startStr);   // IST days
+  const endDate   = endOfBusinessDay(endStr);
 
   const guestStats = await Order.aggregate([
     {
@@ -458,7 +464,7 @@ export async function toolGetCustomerMetrics(
         guestId:   { $ne: null },
       },
     },
-    { $group: { _id: '$guestId', count: { $sum: 1 }, spend: { $sum: '$grandTotal' } } },
+    { $group: { _id: '$guestId', count: { $sum: 1 }, spend: { $sum: SALE_VALUE } } },
   ]);
 
   const uniqueGuests  = guestStats.length;
@@ -482,7 +488,7 @@ export async function toolGetAlerts(
   args: { date?: unknown },
 ): Promise<Record<string, unknown>> {
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
-  const dateStr   = validateDate(args.date) ?? new Date().toISOString().slice(0, 10);
+  const dateStr   = validateDate(args.date) ?? todayBusinessDate();
 
   // Try persistent alerts first
   const Alert = (await import('../models/Alert')).default;

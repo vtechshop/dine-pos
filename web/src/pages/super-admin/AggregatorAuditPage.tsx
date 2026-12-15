@@ -10,6 +10,7 @@ import {
   getAggAlerts, getAggAudit,
   type AggAlert as Alert, type AggAuditEntry as AuditEntry,
 } from '../../api/saAggregator';
+import { istDateString } from '../../utils/istDate';
 
 const csvCell = (v: string | number) => {
   const s = String(v);
@@ -20,8 +21,8 @@ const SEVERITY_ORDER = ['critical', 'warning', 'info'];
 
 type Tab = 'alerts' | 'audit';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+const today = () => istDateString();   // IST day, not the UTC date
+const daysAgo = (n: number) => istDateString(new Date(Date.now() - n * 86_400_000));
 
 export function AggregatorAuditPage() {
   const [tab,     setTab]     = useState<Tab>('alerts');

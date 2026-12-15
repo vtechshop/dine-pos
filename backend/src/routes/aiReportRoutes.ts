@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { todayBusinessDate } from '../utils/businessDate';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/requireFeature';
 import { buildDailyReport } from '../services/dailyReport';
@@ -27,7 +28,7 @@ router.get('/report/:date', requireAiQuota('report'), async (req: AuthRequest, r
       return res.status(400).json({ message: 'date must be YYYY-MM-DD' });
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayBusinessDate();   // hotel day (IST), not the UTC date
     if (date > today) {
       return res.status(400).json({ message: 'date cannot be in the future' });
     }

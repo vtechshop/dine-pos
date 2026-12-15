@@ -16,6 +16,7 @@ import { ProductDrawer } from '../components/products/ProductDrawer';
 import { CategoryDrawer } from '../components/products/CategoryDrawer';
 import { Spinner } from '../components/ui/Spinner';
 import { useShortcut } from '../hooks/useShortcut';
+import { istDateString } from '../utils/istDate';
 
 type Tab = 'products' | 'categories';
 type VegFilter = 'all' | 'veg' | 'nonveg';
@@ -103,6 +104,7 @@ export function ProductsPage() {
             <button
               key={t}
               onClick={() => setTab(t)}
+              aria-current={tab === t ? 'true' : undefined}
               className={`-mb-px border-b-2 px-5 py-2.5 text-base font-medium capitalize transition-colors ${
                 tab === t
                   ? 'border-brand text-brand'
@@ -230,7 +232,7 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
   function handleExport() {
     downloadCSV(
       buildCSV(products),
-      `products-${new Date().toISOString().split('T')[0]}.csv`,
+      `products-${istDateString()}.csv`,
     );
   }
 
@@ -293,7 +295,7 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
         doc.text(str, doc.internal.pageSize.getWidth() - 14 - doc.getTextWidth(str), doc.internal.pageSize.getHeight() - 8);
       },
     });
-    doc.save(`products-${new Date().toISOString().split('T')[0]}.pdf`);
+    doc.save(`products-${istDateString()}.pdf`);
   }
 
   async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -494,7 +496,7 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
         </div>
 
         {alertMsg && (
-          <div className="flex justify-between rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             <span>{alertMsg}</span>
             <button onClick={() => setAlertMsg(null)} className="ml-2 text-red-400 hover:text-red-600">✕</button>
           </div>
@@ -759,7 +761,7 @@ function CategoriesPanel({
 
       {/* Table */}
       <div className="flex-1 min-h-0 overflow-y-auto bg-canvas scrollbar-hide">
-        {alertMsg && <div className="m-5 mb-0 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700 flex justify-between"><span>{alertMsg}</span><button onClick={() => setAlertMsg(null)} className="ml-2 text-red-400 hover:text-red-600">✕</button></div>}
+        {alertMsg && <div role="alert" className="m-5 mb-0 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700 flex justify-between"><span>{alertMsg}</span><button onClick={() => setAlertMsg(null)} className="ml-2 text-red-400 hover:text-red-600">✕</button></div>}
         {categories.length === 0 ? (
           <div className="flex h-48 flex-col items-center justify-center text-ink/40">
             <p className="text-sm">No categories yet</p>

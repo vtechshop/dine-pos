@@ -17,6 +17,7 @@
  */
 
 import { Router, Response } from 'express';
+import { toBusinessDate, todayBusinessDate, businessMonth, nextBusinessMonthDays } from '../utils/businessDate';
 import mongoose from 'mongoose';
 import {
   authMiddleware,
@@ -44,17 +45,9 @@ const generateCustomerId = nextCustomerId;
 
 // ── Segment helpers ───────────────────────────────────────────────────────────
 
+// The hotel's next 7 days (IST), not the server clock's
 function nextSevenDayPatterns(): string[] {
-  const patterns: string[] = [];
-  const now = new Date();
-  for (let i = 0; i < 7; i++) {
-    const d   = new Date(now);
-    d.setDate(d.getDate() + i);
-    const m   = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    patterns.push(`${m}-${day}`);
-  }
-  return patterns;
+  return nextBusinessMonthDays(7);
 }
 
 // ── CSV export helpers ────────────────────────────────────────────────────────
@@ -78,13 +71,13 @@ function customerToCsvRow(doc: Record<string, any>): string {
     doc.visitCount ?? 0,
     Math.round(doc.lifetimeSpend ?? 0),
     avg,
-    doc.lastVisitAt ? new Date(doc.lastVisitAt as string | Date).toISOString().split('T')[0] : '',
+    doc.lastVisitAt ? toBusinessDate(new Date(doc.lastVisitAt as string | Date)) : '',
     doc.birthday ?? '',
     doc.anniversary ?? '',
     doc.marketingOptIn ? 'Yes' : 'No',
     doc.loyaltyBalance ?? 0,
     doc.status ?? 'active',
-    doc.createdAt ? new Date(doc.createdAt as string | Date).toISOString().split('T')[0] : '',
+    doc.createdAt ? toBusinessDate(new Date(doc.createdAt as string | Date)) : '',
   ].map(escapeCsv).join(',');
 }
 
@@ -186,8 +179,7 @@ router.get('/customers', requireCashierOrAdmin, async (req: AuthRequest, res: Re
     let sort: Record<string, any> = { lastVisitAt: -1 };
 
     if (segment) {
-      const now  = new Date();
-      const mm   = String(now.getMonth() + 1).padStart(2, '0');
+      const mm   = businessMonth();   // hotel month (IST)
 
       switch (segment) {
         case 'new':
@@ -349,10 +341,14 @@ router.patch('/customers/:customerId', requireCashierOrAdmin, async (req: AuthRe
       'deliveryAddresses',
     ] as const;
 
+    // Phase 5 · Batch 7 (P4-CATALOG-02): a blank date or email on the edit form means "not set"
+    // (the model stores null); a filled one must still be MM-DD / is still validated.
+    const BLANK_IS_NULL = new Set(['email', 'birthday', 'anniversary']);
     let changed = false;
     for (const key of allowed) {
       if (req.body[key] !== undefined) {
-        (customer as any)[key] = req.body[key];
+        const v = req.body[key];
+        (customer as any)[key] = BLANK_IS_NULL.has(key) && typeof v === 'string' && v.trim() === '' ? null : v;
         changed = true;
       }
     }
@@ -487,8 +483,7 @@ router.get('/customers/export', requireCashierOrAdmin, async (req: AuthRequest, 
     let sort: Record<string, any> = { lastVisitAt: -1 };
 
     if (segment) {
-      const now = new Date();
-      const mm  = String(now.getMonth() + 1).padStart(2, '0');
+      const mm  = businessMonth();   // hotel month (IST)
 
       switch (segment) {
         case 'new':
@@ -557,7 +552,7 @@ router.get('/customers/export', requireCashierOrAdmin, async (req: AuthRequest, 
       }
     }
 
-    const today    = new Date().toISOString().split('T')[0];
+    const today    = todayBusinessDate();   // hotel day (IST), not the UTC date
     const filename = `dinepos-customers-${today}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

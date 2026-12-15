@@ -3,6 +3,7 @@
 // NEVER invents prices or quantities. Uses only real stock + GRN data.
 
 import mongoose from 'mongoose';
+import { toBusinessDate } from '../utils/businessDate';
 import Ingredient from '../models/Ingredient';
 import PurchaseOrder from '../models/PurchaseOrder';
 import OcrJob, { IExtractedInvoice, IExtractedItem } from '../models/OcrJob';
@@ -151,7 +152,7 @@ export async function buildPurchaseSuggestions(
         ? vendorNameMap.get(ingredientVendorMap.get(i._id.toString())!.vendorId) ?? null
         : null,
       lastPurchasePrice: ingredientVendorMap.get(i._id.toString())?.lastPrice ?? null,
-      lastGrnDate:       ingredientVendorMap.get(i._id.toString())?.lastDate?.toISOString().slice(0, 10) ?? null,
+      lastGrnDate:       ingredientVendorMap.get(i._id.toString())?.lastDate ? toBusinessDate(ingredientVendorMap.get(i._id.toString())!.lastDate!) : null,
     });
   }
 

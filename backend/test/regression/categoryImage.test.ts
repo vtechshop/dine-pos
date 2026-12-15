@@ -45,5 +45,7 @@ describe('Category photo field', () => {
     expect(src).toMatch(/router\.put\('\/:id', requireAdmin,/);
     expect(src).toMatch(/router\.post\('\/', requireAdmin,/);
     expect(src).toMatch(/runValidators: true/);
+    // Creating a category keeps the photo too (either the whole body or an explicit field list with image)
+    expect(src).toMatch(/new Category\(\{ \.\.\.req\.body|fields\.image\s+= /);
   });
 });

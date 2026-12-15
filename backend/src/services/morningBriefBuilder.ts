@@ -5,6 +5,7 @@
 // and generates: executive summary, 3 recommendations, 1 opportunity, 1 warning.
 
 import crypto from 'crypto';
+import { startOfBusinessDay, endOfBusinessDay, utcHourRangeLabel } from '../utils/businessDate';
 import mongoose from 'mongoose';
 import DailySnapshot from '../models/DailySnapshot';
 import MorningBrief from '../models/MorningBrief';
@@ -114,8 +115,8 @@ export async function buildMorningBrief(
   ).lean();
 
   const hotelOIdStr = hotelId;
-  const dateStart = new Date(`${date}T00:00:00.000Z`);
-  const dateEnd   = new Date(`${date}T23:59:59.999Z`);
+  const dateStart = startOfBusinessDay(date);   // the IST day, not the UTC day
+  const dateEnd   = endOfBusinessDay(date);
 
   const [expenseAgg, vendorAgg] = await Promise.allSettled([
     Expense.aggregate([
@@ -236,7 +237,7 @@ BUSINESS SUMMARY:
 - Health Score: ${health.score}/100 (${health.grade})
 - Cancellation Rate: ${(cancelRate * 100).toFixed(1)}% (${cancelledOrders} cancelled)
 - Top Seller: ${topItemStr}
-- Peak Hour: ${snap.peakHour}:00 | Top Payment: ${topPaymentMethod}
+- Peak Hour: ${utcHourRangeLabel(snap.peakHour)} | Top Payment: ${topPaymentMethod}
 - Revenue vs 7-day avg: ${snap.revenueVs7DayAvgPct != null ? `${snap.revenueVs7DayAvgPct > 0 ? '+' : ''}${snap.revenueVs7DayAvgPct.toFixed(1)}%` : 'N/A'}
 - Total Expenses: ${totalExpenses > 0 ? '₹' + totalExpenses.toFixed(0) : 'N/A'}
 - Vendor Outstanding: ${vendorOutstanding > 0 ? '₹' + vendorOutstanding.toFixed(0) : 'None'}
@@ -248,7 +249,7 @@ INVENTORY ALERTS:
 
 TODAY'S FORECAST:
 - Expected Revenue: ${forecastRevStr} | Expected Orders: ${expectedOrders}
-- Busy Hours: ${topBusyHours.slice(0, 3).join(', ')}:00 UTC
+- Busy Hours: ${topBusyHours.slice(0, 3).map(h => utcHourRangeLabel(h)).join(', ')}
 
 Respond in this EXACT format (no markdown headers, no extra lines):
 SUMMARY: [2-sentence executive summary of yesterday's performance]

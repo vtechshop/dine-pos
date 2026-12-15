@@ -8,6 +8,8 @@ import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { requireFeature } from '../middleware/requireFeature';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
+import { setVendorOpeningBalance } from '../utils/vendorOpeningBalance';
+import { dayStartOf, dayEndOf, startOfBusinessMonth } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware, requireAdmin);
@@ -18,8 +20,8 @@ router.use(requireFeature('supplyChain'));
 router.get('/report', async (req: AuthRequest, res: Response) => {
   try {
     const hotelId = new mongoose.Types.ObjectId(req.hotelId!);
-    const now     = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const now        = new Date();
+    const monthStart = startOfBusinessMonth(undefined, 0, now);   // P4-RPT-11: hotel day (IST), not the server clock
 
     const [vendorStats, payThisMonth, recentPayments, agingAgg] = await Promise.all([
       Vendor.aggregate([
@@ -131,8 +133,8 @@ router.get('/:vendorId/statement', async (req: AuthRequest, res: Response) => {
     };
     if (from || to) {
       const dr: Record<string, Date> = {};
-      if (from) dr.$gte = new Date(from);
-      if (to)   dr.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
+      if (from) dr.$gte = dayStartOf(String(from));   // P4-RPT-11: hotel day (IST), not the server clock
+      if (to)   dr.$lte = dayEndOf(String(to));
       filter.createdAt = dr;
     }
 
@@ -172,8 +174,8 @@ router.get('/:vendorId', async (req: AuthRequest, res: Response) => {
     if (type) filter.entryType = type;
     if (from || to) {
       const dr: Record<string, Date> = {};
-      if (from) dr.$gte = new Date(from);
-      if (to)   dr.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
+      if (from) dr.$gte = dayStartOf(String(from));   // P4-RPT-11: hotel day (IST), not the server clock
+      if (to)   dr.$lte = dayEndOf(String(to));
       filter.createdAt = dr;
     }
 
@@ -220,47 +222,10 @@ router.post('/:vendorId/opening-balance', async (req: AuthRequest, res: Response
     const session = await mongoose.startSession();
     try {
       await session.withTransaction(async () => {
-        // Read vendor INSIDE the transaction so MongoDB's serializable snapshot
-        // detects concurrent writes and retries — preventing double-increment races.
-        const vendor = await Vendor.findOne(
-          { _id: vendorId, hotelId, isDeleted: false },
-          'openingBalance currentOutstanding',
-          { session },
-        );
-        if (!vendor) throw new Error('Vendor not found');
-
-        oldBalance = vendor.openingBalance;
-        const diff = amt - oldBalance;
-
-        const existing = await VendorLedgerEntry.findOne({
-          hotelId, vendorId: new mongoose.Types.ObjectId(vendorId), entryType: 'opening_balance',
-        }).session(session);
-
-        if (existing) {
-          existing.debit          = amt;
-          existing.runningBalance = amt;
-          existing.description    = String(notes || 'Opening balance');
-          await existing.save({ session });
-        } else {
-          await VendorLedgerEntry.create([{
-            hotelId,
-            vendorId,
-            entryType:       'opening_balance',
-            referenceId:     null,
-            referenceNumber: '',
-            debit:           amt,
-            credit:          0,
-            runningBalance:  amt,
-            description:     String(notes || 'Opening balance'),
-          }], { session });
-        }
-
-        const updated = await Vendor.findOneAndUpdate(
-          { _id: vendorId, hotelId },
-          { $set: { openingBalance: amt }, $inc: { currentOutstanding: diff } },
-          { new: true, session },
-        );
-        finalOutstanding = updated?.currentOutstanding ?? (vendor.currentOutstanding + diff);
+        // Batch 6: the logic now lives in utils/vendorOpeningBalance.ts (also used by the Vendors page)
+        const r = await setVendorOpeningBalance(hotelId, vendorId, amt, notes, session);
+        oldBalance       = r.oldBalance;
+        finalOutstanding = r.currentOutstanding;
       });
     } finally {
       await session.endSession();

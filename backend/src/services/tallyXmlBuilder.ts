@@ -2,6 +2,8 @@
 // TallyPrime local HTTP interface: POST http://localhost:9000 with XML body.
 // No I/O — only data in, XML string out.
 
+import { toBusinessDate } from '../utils/businessDate';
+
 export interface TallyLedgerEntry {
   ledgerName: string;
   amount: number;    // positive = Dr (debit side), negative = Cr (credit side)
@@ -25,12 +27,11 @@ function esc(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-// TallyPrime date format: YYYYMMDD
+// TallyPrime date format: YYYYMMDD.
+// P4-RPT-11: the hotel's date (IST), as the GST report uses. The server clock's date put a sale made
+// between 00:00 and 05:30 IST on the previous day when the server runs in UTC.
 function tallyDate(d: Date): string {
-  const y   = d.getFullYear();
-  const m   = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}${m}${day}`;
+  return toBusinessDate(d).replace(/-/g, '');
 }
 
 // TallyPrime sign convention: ISDEEMEDPOSITIVE="Yes" = Dr (increases balance).

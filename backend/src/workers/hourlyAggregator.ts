@@ -7,6 +7,13 @@ import { setHotMetrics, upsertLeaderboard } from '../utils/aiMetricsCache';
 import { acquireSchedulerLock, releaseSchedulerLock } from '../utils/schedulerLock';
 import { logger } from '../utils/logger';
 import { toBusinessDate } from '../utils/businessDate';
+import { SALE_VALUE, BILL_VALUE, NET_TOTAL } from '../utils/paidOrder';
+
+// Revenue and revenue by channel use the shared sale value (bill + voucher / wallet part − refund),
+// like the reports. Money by method uses the bill less refund (the voucher part is not cash).
+const ACTIVE = { $ne: ['$status', 'cancelled'] };
+const activeSum = (value: unknown, cond?: unknown) =>
+  ({ $sum: { $cond: [cond ? { $and: [ACTIVE, cond] } : ACTIVE, value, 0] } });
 
 const BATCH_SIZE = 20;
 
@@ -41,21 +48,21 @@ export async function aggregateHotelHour(
       $group: {
         _id: null,
         orderCount:       { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, 1, 0] } },
-        revenue:          { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, '$grandTotal', 0] } },
+        revenue:          activeSum(SALE_VALUE),
         cancelledCount:   { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
-        cancelledRevenue: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, '$grandTotal', 0] } },
-        // Payment breakdown
-        cashRev:   { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq: ['$paymentMethod', 'cash']  }] }, '$grandTotal', 0] } },
-        upiRev:    { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq: ['$paymentMethod', 'upi']   }] }, '$grandTotal', 0] } },
-        cardRev:   { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq: ['$paymentMethod', 'card']  }] }, '$grandTotal', 0] } },
-        splitRev:  { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq: ['$paymentMethod', 'split'] }] }, '$grandTotal', 0] } },
-        // Source breakdown
-        dineInRev:   { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq:  ['$orderSource', 'dine-in']                         }] }, '$grandTotal', 0] } },
-        takeawayRev: { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq:  ['$orderSource', 'takeaway']                        }] }, '$grandTotal', 0] } },
-        qrRev:       { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $in:  ['$orderSource', ['qr', 'kiosk', 'waiter']]        }] }, '$grandTotal', 0] } },
-        swiggyRev:   { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq:  ['$orderSource', 'swiggy']                          }] }, '$grandTotal', 0] } },
-        zomatoRev:   { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $eq:  ['$orderSource', 'zomato']                          }] }, '$grandTotal', 0] } },
-        otherRev:    { $sum: { $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $not: { $in: ['$orderSource', ['dine-in','takeaway','qr','kiosk','waiter','swiggy','zomato']] } }] }, '$grandTotal', 0] } },
+        cancelledRevenue: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, BILL_VALUE, 0] } },
+        // Payment breakdown (money by method)
+        cashRev:   activeSum(NET_TOTAL, { $eq: ['$paymentMethod', 'cash']  }),
+        upiRev:    activeSum(NET_TOTAL, { $eq: ['$paymentMethod', 'upi']   }),
+        cardRev:   activeSum(NET_TOTAL, { $eq: ['$paymentMethod', 'card']  }),
+        splitRev:  activeSum(NET_TOTAL, { $eq: ['$paymentMethod', 'split'] }),
+        // Source breakdown (sales by channel)
+        dineInRev:   activeSum(SALE_VALUE, { $eq:  ['$orderSource', 'dine-in']  }),
+        takeawayRev: activeSum(SALE_VALUE, { $eq:  ['$orderSource', 'takeaway'] }),
+        qrRev:       activeSum(SALE_VALUE, { $in:  ['$orderSource', ['qr', 'kiosk', 'waiter']] }),
+        swiggyRev:   activeSum(SALE_VALUE, { $eq:  ['$orderSource', 'swiggy']   }),
+        zomatoRev:   activeSum(SALE_VALUE, { $eq:  ['$orderSource', 'zomato']   }),
+        otherRev:    activeSum(SALE_VALUE, { $not: { $in: ['$orderSource', ['dine-in','takeaway','qr','kiosk','waiter','swiggy','zomato']] } }),
       },
     },
   ]);

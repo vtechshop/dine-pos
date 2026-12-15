@@ -4,6 +4,7 @@
 // Uses INCR + EXPIREAT (atomic) — no race conditions.
 
 import { getRedisClient } from '../config/redis';
+import { toBusinessDate } from './businessDate';
 import { logger } from './logger';
 
 // Limits per hotel per day
@@ -12,7 +13,7 @@ const CHAT_HARD_LIMIT  = 500;   // reject request
 const REPORT_LIMIT     = 50;    // reports are expensive (OCR, anomaly, forecast)
 
 function dayKey(date?: Date): string {
-  return (date ?? new Date()).toISOString().slice(0, 10);
+  return toBusinessDate(date ?? new Date());   // the hotel's day (IST): the daily allowance resets at midnight IST
 }
 
 function usageKey(hotelId: string, type: 'chat' | 'report', date?: string): string {

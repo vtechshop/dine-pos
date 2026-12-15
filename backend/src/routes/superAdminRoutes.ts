@@ -41,7 +41,8 @@ if (!process.env.SUPER_ADMIN_JWT_SECRET || process.env.SUPER_ADMIN_JWT_SECRET.le
 }
 
 import saAggregatorRoutes from './saAggregatorRoutes';
-import { PAID_ORDER, NET_TOTAL } from '../utils/paidOrder';
+import { PAID_ORDER, SALE_VALUE } from '../utils/paidOrder';
+import { todayRange, dayStartOf, dayEndOf, startOfBusinessMonth, todayBusinessDate, startOfBusinessDay, toBusinessDate, DEFAULT_TZ } from '../utils/businessDate';
 const router = Router();
 
 const isValidId = (id: string) => mongoose.Types.ObjectId.isValid(id);
@@ -116,8 +117,17 @@ router.get('/hotels', superAdminAuth, async (req: Request, res: Response) => {
 
     const filter: any = {};
     if (status && status !== 'all') filter.status = status;
-    // H-8: use $text index instead of per-field regex — eliminates full collection scan
-    if (search) filter.$text = { $search: String(search) };
+    // Phase 5 · Batch 7 (P4-SA-10): the box promises name / owner / phone search, so match any part
+    // of them (the $text index only found whole words and the full phone). The term is escaped and
+    // capped; the hotel collection is small and the query keeps its 10 s limit.
+    const term = String(search ?? '').trim().slice(0, 60);
+    if (term) {
+      const rx = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const or: any[] = [{ hotelName: rx }, { ownerName: rx }, { phone: rx }, { adminId: rx }, { fssaiNumber: rx }];
+      const digits = term.replace(/\D/g, '');
+      if (digits.length >= 3 && digits !== term) or.push({ phone: new RegExp(digits) });
+      filter.$or = or;
+    }
 
     const [hotels, total] = await Promise.all([
       Hotel.find(filter)
@@ -407,12 +417,18 @@ router.put('/hotels/:id/activate', superAdminAuth, async (req: Request, res: Res
     if (!preCheck) return res.status(404).json({ message: 'Hotel not found' });
     if (!preCheck.adminId) return res.status(409).json({ message: 'Hotel has no credentials. Approve it first.' });
     if (preCheck.status === 'active') return res.status(409).json({ message: 'Hotel is already active' });
-    // A hotel still inside its trial goes back to 'trial', not 'active', so trial
-    // reminders and the Trial list keep working. Every other case is unchanged.
-    const trialStillRunning = (preCheck as any).subscriptionType === 'trial'
-      && !!(preCheck as any).trialEndDate && new Date((preCheck as any).trialEndDate) > new Date();
+    // Phase 5 · Batch 7 (P4-SA-04) + main: a hotel on a trial goes back to its trial ("active" means a
+    // paid plan), so trial reminders and the Trial list keep working. A trial that has already ended
+    // cannot be re-activated as a trial (it would expire at once) and is not turned into a paid hotel
+    // either: Super Admin extends the trial or chooses a plan.
+    const onTrial = (preCheck as any).subscriptionType === 'trial';
+    if (onTrial && !((preCheck as any).trialEndDate && new Date((preCheck as any).trialEndDate) > new Date())) {
+      return res.status(409).json({ code: 'TRIAL_ENDED', message: 'This hotel\'s trial has ended. Extend the trial or choose a plan to restore access.' });
+    }
+    const restored = onTrial ? 'trial' : 'active';
+    if (preCheck.status === restored) return res.status(409).json({ message: `Hotel is already ${restored}` });
     const hotel = await Hotel.findByIdAndUpdate(
-      req.params.id, { status: trialStillRunning ? 'trial' : 'active' }, { new: true }
+      req.params.id, { status: restored }, { new: true }
     ).select('-adminPasswordHash');
     if (!hotel) return res.status(404).json({ message: 'Hotel not found' });
     await invalidateStatusCache(req.params.id);
@@ -628,8 +644,8 @@ router.put('/hotels/:id/features', superAdminAuth, async (req: Request, res: Res
       'customerOrderHistory', 'marketingCampaigns',
       // v1.2 flags
       'shift', 'kiosk', 'ai',
-      // v1.3 accounting
-      'tally',
+      // Phase 5 · Batch 7 (P4-SA-06): module flags that nothing could switch before
+      'supplyChain', 'tally', 'multiBranch',
     ];
     // String-enum flags — validate allowed values
     const enumFlags: Record<string, string[]> = {
@@ -874,8 +890,7 @@ router.get('/hotels/:id/subscriptions', superAdminAuth, async (req: Request, res
 
 router.get('/stats', superAdminAuth, async (_req: Request, res: Response) => {
   try {
-    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-    const todayEnd   = new Date(); todayEnd.setHours(23, 59, 59, 999);
+    const { start: todayStart, end: todayEnd } = todayRange();   // P4-RPT-11: hotel day (IST), not the server clock
 
     const [total, pending, trial, active, expired, suspended, rejected, resetRequests, todayRegistrations] = await Promise.all([
       Hotel.countDocuments(),
@@ -897,15 +912,15 @@ router.get('/stats', superAdminAuth, async (_req: Request, res: Response) => {
 
 router.get('/branch-revenue', superAdminAuth, async (req: Request, res: Response) => {
   try {
-    const dateStr = (req.query.date as string) || new Date().toISOString().slice(0, 10);
-    const date  = new Date(dateStr);
-    const start = new Date(date); start.setHours(0, 0, 0, 0);
-    const end   = new Date(date); end.setHours(23, 59, 59, 999);
+    // P4-RPT-11: hotel day (IST), not the server clock (the default day too: it was the UTC date)
+    const dateStr = (req.query.date as string) || todayBusinessDate();
+    const start = dayStartOf(dateStr);
+    const end   = dayEndOf(dateStr);
 
     const activeHotels = await Hotel.find({ status: { $in: ['active', 'trial'] } }).select('_id hotelName city').lean();
     const revenueByHotel = await Order.aggregate([
       { $match: { status: { $ne: 'cancelled' }, ...PAID_ORDER, createdAt: { $gte: start, $lte: end } } },
-      { $group: { _id: '$hotelId', revenue: { $sum: NET_TOTAL }, orders: { $sum: 1 }, avgOrder: { $avg: NET_TOTAL } } },
+      { $group: { _id: '$hotelId', revenue: { $sum: SALE_VALUE }, orders: { $sum: 1 }, avgOrder: { $avg: SALE_VALUE } } },
     ]);
     const revenueMap = new Map(revenueByHotel.map((r: any) => [r._id.toString(), r]));
     const branches = activeHotels.map((h: any) => {
@@ -924,8 +939,7 @@ router.get('/branch-revenue', superAdminAuth, async (req: Request, res: Response
 router.get('/analytics', superAdminAuth, async (req: Request, res: Response) => {
   try {
     const hotelId = req.query.hotelId as string;
-    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-    const todayEnd   = new Date(); todayEnd.setHours(23, 59, 59, 999);
+    const { start: todayStart, end: todayEnd } = todayRange();   // P4-RPT-11: hotel day (IST), not the server clock
 
     const matchFilter: any = { status: { $ne: 'cancelled' }, ...PAID_ORDER, createdAt: { $gte: todayStart, $lte: todayEnd } };
     if (hotelId) {
@@ -938,7 +952,7 @@ router.get('/analytics', superAdminAuth, async (req: Request, res: Response) => 
     const [orderStats, deviceStats] = await Promise.all([
       Order.aggregate([
         { $match: matchFilter },
-        { $group: { _id: '$hotelId', ordersToday: { $sum: 1 }, revenueToday: { $sum: NET_TOTAL } } },
+        { $group: { _id: '$hotelId', ordersToday: { $sum: 1 }, revenueToday: { $sum: SALE_VALUE } } },
       ]),
       Device.aggregate([
         // L-3: $match before $group so the query hits the hotelId index
@@ -1192,8 +1206,8 @@ router.get('/health', superAdminAuth, async (_req: Request, res: Response) => {
 router.get('/dashboard', superAdminAuth, async (_req: Request, res: Response) => {
   try {
     const now          = new Date();
-    const todayStart   = new Date(now); todayStart.setHours(0, 0, 0, 0);
-    const monthStart   = new Date(now.getFullYear(), now.getMonth(), 1);
+    const todayStart   = todayRange(undefined, now).start;   // P4-RPT-11: hotel day (IST), not the server clock
+    const monthStart   = startOfBusinessMonth(undefined, 0, now);
     const in7Days      = new Date(now.getTime() + 7  * 86_400_000);
     const in14Days     = new Date(now.getTime() + 14 * 86_400_000);
     const onlineCutoff = new Date(now.getTime() - 5  * 60_000);   // 5-min heartbeat window
@@ -1221,12 +1235,12 @@ router.get('/dashboard', superAdminAuth, async (_req: Request, res: Response) =>
 
       Order.aggregate([
         { $match: { status: { $ne: 'cancelled' }, ...PAID_ORDER, createdAt: { $gte: todayStart } } },
-        { $group: { _id: null, total: { $sum: NET_TOTAL } } },
+        { $group: { _id: null, total: { $sum: SALE_VALUE } } },
       ]),
 
       Order.aggregate([
         { $match: { status: { $ne: 'cancelled' }, ...PAID_ORDER, createdAt: { $gte: monthStart } } },
-        { $group: { _id: null, total: { $sum: NET_TOTAL } } },
+        { $group: { _id: null, total: { $sum: SALE_VALUE } } },
       ]),
 
       Device.countDocuments({ isActive: true }),
@@ -1448,14 +1462,14 @@ router.get('/dashboard/hotel-growth', superAdminAuth, async (req: Request, res: 
 
     if (period === '7d') {
       startDate = new Date(now.getTime() - 7 * 86_400_000);
-      groupId   = { year: { $year: '$createdAt' }, month: { $month: '$createdAt' }, day: { $dayOfMonth: '$createdAt' } };
+      groupId   = { year: { $year: { date: '$createdAt', timezone: DEFAULT_TZ } }, month: { $month: { date: '$createdAt', timezone: DEFAULT_TZ } }, day: { $dayOfMonth: { date: '$createdAt', timezone: DEFAULT_TZ } } };
     } else if (period === '30d') {
       startDate = new Date(now.getTime() - 30 * 86_400_000);
-      groupId   = { year: { $year: '$createdAt' }, month: { $month: '$createdAt' }, day: { $dayOfMonth: '$createdAt' } };
+      groupId   = { year: { $year: { date: '$createdAt', timezone: DEFAULT_TZ } }, month: { $month: { date: '$createdAt', timezone: DEFAULT_TZ } }, day: { $dayOfMonth: { date: '$createdAt', timezone: DEFAULT_TZ } } };
     } else {
       // 12 months
-      startDate = new Date(now.getFullYear() - 1, now.getMonth(), 1);
-      groupId   = { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } };
+      startDate = startOfBusinessMonth(undefined, -12, now);   // P4-RPT-11: hotel day (IST), not the server clock
+      groupId   = { year: { $year: { date: '$createdAt', timezone: DEFAULT_TZ } }, month: { $month: { date: '$createdAt', timezone: DEFAULT_TZ } } };
     }
 
     const data = await Hotel.aggregate([
@@ -1590,11 +1604,11 @@ router.get('/dashboard/top-hotels', superAdminAuth, async (req: Request, res: Re
     const now = new Date();
     let startDate: Date;
     if (period === 'today') {
-      startDate = new Date(now); startDate.setHours(0, 0, 0, 0);
+      startDate = todayRange(undefined, now).start;   // P4-RPT-11: hotel day (IST), not the server clock
     } else if (period === 'week') {
       startDate = new Date(now.getTime() - 7 * 86_400_000);
     } else {
-      startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      startDate = startOfBusinessMonth(undefined, 0, now);
     }
 
     if (by === 'activity') {
@@ -1628,7 +1642,7 @@ router.get('/dashboard/top-hotels', superAdminAuth, async (req: Request, res: Re
 
     // Revenue or orders — aggregate from Order collection
     const valueExpr = by === 'revenue'
-      ? { $sum: NET_TOTAL }
+      ? { $sum: SALE_VALUE }
       : { $sum: 1 };
 
     const results = await Order.aggregate([
@@ -1666,9 +1680,11 @@ router.get('/dashboard/top-hotels', superAdminAuth, async (req: Request, res: Re
 router.get('/leads/stats', superAdminAuth, async (_req: Request, res: Response) => {
   try {
     const now   = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const week  = new Date(today); week.setDate(today.getDate() - 7);
-    const month = new Date(today); month.setMonth(today.getMonth() - 1);
+    // P4-RPT-11: hotel day (IST), not the server clock
+    const today = todayRange(undefined, now).start;
+    const week  = new Date(today.getTime() - 7 * 86_400_000);
+    const [ty, tm, td] = todayBusinessDate(undefined).split('-').map(Number);
+    const month = startOfBusinessDay(new Date(Date.UTC(ty, tm - 2, td)).toISOString().slice(0, 10));
 
     const [todayCount, weekCount, monthCount, pendingCount, wonCount, lostCount, totalCount] = await Promise.all([
       Lead.countDocuments({ createdAt: { $gte: today } }),
@@ -1766,10 +1782,15 @@ router.patch('/leads/:id', superAdminAuth, async (req: Request, res: Response) =
     }
     if (!Object.keys(update).length) return res.status(400).json({ message: 'No valid fields to update' });
 
-    // Add timeline event for status change
-    const timelineEntry = req.body.status
+    // Add timeline event for status change — Phase 5 · Batch 7 (P4-SA-08): only when the value
+    // really changes (the page sends the current status with every save, e.g. notes only)
+    const current = await Lead.findById(req.params.id).select('status assignedTo').lean();
+    if (!current) return res.status(404).json({ message: 'Lead not found' });
+    const statusChanged = !!req.body.status && req.body.status !== (current as any).status;
+    const assigneeChanged = !!req.body.assignedTo && String(req.body.assignedTo) !== String((current as any).assignedTo ?? '');
+    const timelineEntry = statusChanged
       ? { event: `Status changed to ${req.body.status}`, actor: 'superadmin', createdAt: new Date() }
-      : req.body.assignedTo
+      : assigneeChanged
         ? { event: `Assigned to ${req.body.assignedTo}`, actor: 'superadmin', createdAt: new Date() }
         : null;
 
@@ -1914,8 +1935,7 @@ router.get('/analytics/revenue', superAdminAuth, async (req: Request, res: Respo
   try {
     const period = String(req.query.period ?? '30d');
     const days   = period === '7d' ? 7 : period === '90d' ? 90 : 30;
-    const from   = new Date(Date.now() - days * 86_400_000);
-    from.setHours(0, 0, 0, 0);
+    const from   = dayStartOf(new Date(Date.now() - days * 86_400_000));   // P4-RPT-11: hotel day (IST), not the server clock
 
     const [dailyRev, totalOrders, totalRevenue] = await Promise.all([
       Order.aggregate([
@@ -1923,11 +1943,12 @@ router.get('/analytics/revenue', superAdminAuth, async (req: Request, res: Respo
         {
           $group: {
             _id: {
-              y: { $year: '$createdAt' },
-              m: { $month: '$createdAt' },
-              d: { $dayOfMonth: '$createdAt' },
+              // IST days, not UTC
+              y: { $year: { date: '$createdAt', timezone: DEFAULT_TZ } },
+              m: { $month: { date: '$createdAt', timezone: DEFAULT_TZ } },
+              d: { $dayOfMonth: { date: '$createdAt', timezone: DEFAULT_TZ } },
             },
-            revenue: { $sum: NET_TOTAL },
+            revenue: { $sum: SALE_VALUE },
             orders:  { $sum: 1 },
           },
         },
@@ -1936,7 +1957,7 @@ router.get('/analytics/revenue', superAdminAuth, async (req: Request, res: Respo
       Order.countDocuments({ status: { $ne: 'cancelled' }, ...PAID_ORDER, createdAt: { $gte: from } }),
       Order.aggregate([
         { $match: { status: { $ne: 'cancelled' }, ...PAID_ORDER, createdAt: { $gte: from } } },
-        { $group: { _id: null, total: { $sum: NET_TOTAL }, count: { $sum: 1 } } },
+        { $group: { _id: null, total: { $sum: SALE_VALUE }, count: { $sum: 1 } } },
       ]),
     ]);
 
@@ -1975,27 +1996,27 @@ router.get('/analytics/revenue', superAdminAuth, async (req: Request, res: Respo
 //
 router.get('/analytics/completed-trends', superAdminAuth, async (_req: Request, res: Response) => {
   try {
-    // Start of today minus 29 days (UTC midnight) → 30-day window
-    const from = new Date(Date.now() - 29 * 86_400_000);
-    from.setUTCHours(0, 0, 0, 0);
+    // Start of the hotel day (IST) 29 days ago → 30-day window
+    const from = dayStartOf(new Date(Date.now() - 29 * 86_400_000));
 
     const raw = await Order.aggregate([
       { $match: { status: 'completed', createdAt: { $gte: from } } },
       {
         $group: {
           _id: {
-            y: { $year:       '$createdAt' },
-            m: { $month:      '$createdAt' },
-            d: { $dayOfMonth: '$createdAt' },
+            // IST days, not UTC
+            y: { $year:       { date: '$createdAt', timezone: DEFAULT_TZ } },
+            m: { $month:      { date: '$createdAt', timezone: DEFAULT_TZ } },
+            d: { $dayOfMonth: { date: '$createdAt', timezone: DEFAULT_TZ } },
           },
-          revenue: { $sum: NET_TOTAL },
+          revenue: { $sum: SALE_VALUE },
           orders:  { $sum: 1 },
         },
       },
       { $sort: { '_id.y': 1, '_id.m': 1, '_id.d': 1 } },
     ]);
 
-    // Build map keyed by 'YYYY-MM-DD' (UTC)
+    // Build map keyed by 'YYYY-MM-DD' (IST)
     const dataMap = new Map<string, { revenue: number; orders: number }>(
       (raw as any[]).map((r: any) => [
         `${r._id.y}-${String(r._id.m).padStart(2, '0')}-${String(r._id.d).padStart(2, '0')}`,
@@ -2003,11 +2024,11 @@ router.get('/analytics/completed-trends', superAdminAuth, async (_req: Request, 
       ]),
     );
 
-    // Zero-fill all 30 UTC date buckets
+    // Zero-fill all 30 IST date buckets
     const points: { date: string; revenue: number; orders: number }[] = [];
     for (let i = 0; i < 30; i++) {
       const d = new Date(from.getTime() + i * 86_400_000);
-      const dateStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+      const dateStr = toBusinessDate(d);
       const entry = dataMap.get(dateStr);
       points.push({ date: dateStr, revenue: entry?.revenue ?? 0, orders: entry?.orders ?? 0 });
     }

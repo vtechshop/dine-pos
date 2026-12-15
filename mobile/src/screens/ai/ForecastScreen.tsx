@@ -12,18 +12,15 @@ import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../../utils/co
 import { getAISalesForecast, getAIInventoryForecast } from '../../services/api';
 import { useSettings } from '../../context/SettingsContext';
 import { OfflineIndicator } from '../../components/OfflineIndicator';
+import { utcHourToIst } from '../../utils/istHours';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AIForecast'>;
 
 function fmt(n: number, cur: string) {
   return `${cur}${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
-function fmtHour(h: number) {
-  if (h === 0) return '12 AM';
-  if (h < 12) return `${h} AM`;
-  if (h === 12) return '12 PM';
-  return `${h - 12} PM`;
-}
+// topPeakHours are UTC hour buckets → IST start time (e.g. "3:30 PM")
+const fmtHour = utcHourToIst;
 function shortDate(iso: string) {
   const d = new Date(iso);
   return d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
@@ -178,7 +175,7 @@ const ForecastScreen: React.FC<Props> = () => {
           {/* Peak Hours */}
           {sales.topPeakHours.length > 0 && (
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Predicted Peak Hours</Text>
+              <Text style={styles.cardTitle}>Predicted Peak Hours (IST)</Text>
               <View style={styles.peakHours}>
                 {sales.topPeakHours.map(h => (
                   <View key={h} style={styles.peakChip}>

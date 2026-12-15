@@ -12,6 +12,7 @@ import {
   getRazorpayOAuthConnectUrl, disconnectRazorpayOAuth,
   type GatewayConfig, type GatewayType, type PaymentRecord, type PaymentReport,
 } from '../api/payments';
+import { istDateString } from '../utils/istDate';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -32,8 +33,8 @@ const STATUS_COLORS: Record<string, string> = {
 const fmtRs  = (n: number, sym = '₹') => `${sym}${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtPct = (n: number) => `${n.toFixed(1)}%`;
 const fmtDt  = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const today  = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+const today  = () => istDateString();   // IST day, not the UTC date
+const daysAgo = (n: number) => istDateString(new Date(Date.now() - n * 86_400_000));
 
 function csv(rows: string[][], name: string) {
   const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });

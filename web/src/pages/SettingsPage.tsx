@@ -19,6 +19,7 @@ import { fetchSessionDevices, logoutDevice, logoutAllDevices } from '../api/devi
 import type { SessionDevice } from '../api/devices';
 import { fetchPrinterDevices } from '../api/dashboard';
 import { apiFetch } from '../api/client';
+import { fetchDiscountPolicy, updateDiscountPolicy } from '../api/orders';
 import { changePassword } from '../api/auth';
 import { StaffDrawer } from '../components/settings/StaffDrawer';
 import { ErrorPopup } from '../components/ui/ErrorPopup';
@@ -125,8 +126,14 @@ function useSave(refresh: () => Promise<void>) {
     [refresh],
   );
 
-  return { save, saving, msg };
+  // Phase 5 · Batch 7: a check on the form failed — show why, send nothing
+  const fail = useCallback((message: string) => setMsg(message), []);
+
+  return { save, saving, msg, fail };
 }
+
+// Phase 5 · Batch 7 (P4-CATALOG-12): a Bluetooth printer address is six hex pairs, e.g. 00:11:22:33:44:55
+const BT_MAC = /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/i;
 
 // ── ProfileSection ────────────────────────────────────────────────────────────
 
@@ -164,7 +171,7 @@ function toProfileDraft(s: Settings): ProfileDraft {
 
 function ProfileSection({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
   const [d, setD] = useState<ProfileDraft>(toProfileDraft(settings));
-  const { save, saving, msg } = useSave(refresh);
+  const { save, saving, msg, fail } = useSave(refresh);
 
   useEffect(() => setD(toProfileDraft(settings)), [settings]);
 
@@ -286,7 +293,14 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
         </div>
       </SectionCard>
 
-      <SaveRow onSave={() => void save(d)} saving={saving} msg={msg} />
+      <SaveRow
+        onSave={() => (d.hotelName.trim()
+          ? void save(d)
+          // P4-CATALOG-11: the name is on every bill — it cannot be blank
+          : fail('Hotel name is required'))}
+        saving={saving}
+        msg={msg}
+      />
     </div>
   );
 }
@@ -453,77 +467,110 @@ interface StaffTableProps {
   onDeleteCancel: () => void;
 }
 
+function initialsOf(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
+}
+
+// Rows are grid <div>s with table roles (not <table>): each row stays the innermost box that
+// holds that person's Edit and Active buttons, which the Staff tests rely on.
 function StaffTable({ members, role, confirmDelId, onAdd, onEdit, onToggle, onDeleteRequest, onDeleteConfirm, onDeleteCancel }: StaffTableProps) {
+  const showTables = role === 'waiter' && members.some(m => m.tablesToday !== undefined);
+  const cols = showTables
+    ? 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_auto_auto]'
+    : 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto_auto]';
+  const label = role === 'cashier' ? 'Cashiers' : 'Waiters';
   return (
-    <div className="rounded-xl border border-border bg-canvas">
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h4 className="text-xs font-semibold text-ink">
-          {role === 'cashier' ? 'Cashiers' : 'Waiters'}
-          <span className="ml-2 rounded-full bg-border/60 px-1.5 py-0.5 text-[10px] text-ink/50">
+    <div className="overflow-hidden rounded-xl border border-border bg-canvas">
+      <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+        <h4 className="text-sm font-semibold text-ink">
+          {label}
+          <span className="ml-2 rounded-full bg-border/60 px-2 py-0.5 text-[11px] font-medium text-ink/55">
             {members.length}
           </span>
         </h4>
         <button
           onClick={onAdd}
-          className="flex items-center gap-1 rounded-lg bg-brand/10 px-2.5 py-1.5 text-[11px] font-semibold text-brand hover:bg-brand/20"
+          className="flex items-center gap-1.5 rounded-lg bg-action px-3 py-2 text-xs font-semibold text-white hover:bg-coffee"
         >
-          <Plus size={12} /> Add {role === 'cashier' ? 'Cashier' : 'Waiter'}
+          <Plus size={13} /> Add {role === 'cashier' ? 'Cashier' : 'Waiter'}
         </button>
       </div>
       {members.length === 0 ? (
-        <p className="px-4 py-6 text-center text-xs text-ink/30">No {role}s added yet.</p>
+        <p className="px-4 py-8 text-center text-sm text-ink/35">No {role}s added yet.</p>
       ) : (
-        <div className="divide-y divide-border/60">
+        <div role="table" aria-label={label}>
+          <div role="row" className={`grid ${cols} items-center gap-3 border-b border-border bg-mist/50 px-5 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink/45`}>
+            <div role="columnheader">Name</div>
+            <div role="columnheader">Code</div>
+            <div role="columnheader">Phone</div>
+            {showTables && <div role="columnheader">Tables served</div>}
+            <div role="columnheader" className="w-[4.5rem] text-center">Status</div>
+            <div role="columnheader" className="w-[5.5rem] text-right">Action</div>
+          </div>
           {members.map(m => (
-            <div key={m._id} className="flex items-center gap-3 px-4 py-3">
-              <span className="w-14 shrink-0 rounded-md bg-ink/5 px-1.5 py-0.5 text-center font-mono text-[10px] font-semibold text-ink/60">
-                {m.employeeCode}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-ink">{m.name}</p>
-                {m.mobile && <p className="text-[10px] text-ink/40">{m.mobile}</p>}
+            <div key={m._id} role="row" className={`grid ${cols} items-center gap-3 border-b border-border/60 px-5 py-3 last:border-b-0 hover:bg-mist/30`}>
+              <div role="cell" className="flex min-w-0 items-center gap-2.5">
+                <div aria-hidden="true" className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                  m.isActive ? 'bg-brand/10 text-brand' : 'bg-ink/5 text-ink/35'
+                }`}>
+                  {initialsOf(m.name)}
+                </div>
+                <p className={`truncate text-sm font-medium ${m.isActive ? 'text-ink' : 'text-ink/45'}`}>{m.name}</p>
               </div>
-              {m.tablesToday !== undefined && (
-                <div
-                  className="shrink-0 text-right"
-                  title="Tables this waiter opened or served an order at"
+              <div role="cell">
+                <span className="rounded-md bg-ink/5 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink/60">
+                  {m.employeeCode}
+                </span>
+              </div>
+              <div role="cell" className="truncate text-xs tabular-nums text-ink/60">{m.mobile || '—'}</div>
+              {showTables && (
+                <div role="cell" title="Tables this waiter opened or served an order at">
+                  {m.tablesToday !== undefined ? (
+                    <>
+                      <p className="text-sm font-semibold tabular-nums text-ink">
+                        {m.tablesToday} <span className="text-[10px] font-normal text-ink/50">{m.tablesToday === 1 ? 'table' : 'tables'} today</span>
+                      </p>
+                      <p className="text-[10px] tabular-nums text-ink/40">{m.tables30d ?? 0} in last 30 days</p>
+                    </>
+                  ) : <span className="text-xs text-ink/30">—</span>}
+                </div>
+              )}
+              <div role="cell" className="w-[4.5rem] text-center">
+                <button
+                  onClick={() => onToggle(m._id)}
+                  title={m.isActive ? 'Click to make inactive' : 'Click to make active'}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    m.isActive
+                      ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                      : 'bg-red-100 text-red-600 hover:bg-red-200'
+                  }`}
                 >
-                  <p className="text-sm font-semibold tabular-nums text-ink">
-                    {m.tablesToday} <span className="text-[10px] font-normal text-ink/50">{m.tablesToday === 1 ? 'table' : 'tables'} today</span>
-                  </p>
-                  <p className="text-[10px] tabular-nums text-ink/40">{m.tables30d ?? 0} in last 30 days</p>
-                </div>
-              )}
-              <button
-                onClick={() => onToggle(m._id)}
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                  m.isActive
-                    ? 'bg-green-100 text-green-700 hover:bg-green-200'
-                    : 'bg-red-100 text-red-600 hover:bg-red-200'
-                }`}
-              >
-                {m.isActive ? 'Active' : 'Inactive'}
-              </button>
-              {confirmDelId === m._id ? (
-                <div className="flex shrink-0 items-center gap-1">
-                  <span className="text-[10px] text-red-500">Delete?</span>
-                  <button onClick={onDeleteConfirm} className="rounded bg-red-500 px-2 py-0.5 text-[10px] text-white">
-                    Yes
-                  </button>
-                  <button onClick={onDeleteCancel} className="rounded border border-border px-2 py-0.5 text-[10px] text-ink/50">
-                    No
-                  </button>
-                </div>
-              ) : (
-                <div className="flex shrink-0 items-center gap-1">
-                  <button onClick={() => onEdit(m)} aria-label={`Edit ${m.name}`} className="rounded-lg p-1.5 text-ink/40 hover:bg-ink/5">
-                    <Pencil size={12} />
-                  </button>
-                  <button onClick={() => onDeleteRequest(m._id)} aria-label={`Delete ${m.name}`} className="rounded-lg p-1.5 text-red-400 hover:bg-red-50">
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              )}
+                  {m.isActive ? 'Active' : 'Inactive'}
+                </button>
+              </div>
+              <div role="cell" className="flex w-[5.5rem] justify-end">
+                {confirmDelId === m._id ? (
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-red-500">Delete?</span>
+                    <button onClick={onDeleteConfirm} className="rounded bg-red-500 px-2 py-0.5 text-[10px] text-white">
+                      Yes
+                    </button>
+                    <button onClick={onDeleteCancel} className="rounded border border-border px-2 py-0.5 text-[10px] text-ink/50">
+                      No
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => onEdit(m)} aria-label={`Edit ${m.name}`} className="rounded-lg border border-border p-1.5 text-ink/55 hover:bg-ink/5">
+                      <Pencil size={13} />
+                    </button>
+                    <button onClick={() => onDeleteRequest(m._id)} aria-label={`Delete ${m.name}`} className="rounded-lg border border-red-200 p-1.5 text-red-500 hover:bg-red-50">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           ))}
         </div>
@@ -633,6 +680,7 @@ function StaffSection() {
         onDeleteConfirm={() => void handleDelete()}
         onDeleteCancel={() => setConfirmDel(null)}
       />
+      <CashierPermissionsCard />
       {drawer && (
         <StaffDrawer
           role={drawer.role}
@@ -642,6 +690,67 @@ function StaffSection() {
         />
       )}
     </div>
+  );
+}
+
+// ── Cashier permissions ───────────────────────────────────────────────────────
+// Phase 5 · Batch 7 (P4-CATALOG-09): the POS tells cashiers to ask the admin for the discount
+// permission, but nothing let the admin grant it. The rule already exists on the server
+// (GET/PATCH /orders/discount-policy, enforced on every order): cashiers may discount up to this
+// % of the bill; 0 = cashiers cannot discount. It applies to every cashier of the hotel.
+
+function CashierPermissionsCard() {
+  const [value, setValue]   = useState<string>('');
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg]       = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchDiscountPolicy()
+      .then(p => { setValue(String(p.maxCashierDiscountPercent ?? 0)); setLoaded(true); })
+      .catch(() => setMsg('Could not load the cashier discount limit'));
+  }, []);
+
+  const save = async () => {
+    const n = Number(value);
+    if (value.trim() === '' || !Number.isFinite(n) || n < 0 || n > 100) {
+      setMsg('Enter a percentage from 0 to 100');
+      return;
+    }
+    setSaving(true);
+    setMsg(null);
+    try {
+      const r = await updateDiscountPolicy(n);
+      setValue(String(r.maxCashierDiscountPercent));
+      setMsg('Saved ✓');
+      setTimeout(() => setMsg(null), 2500);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const pct = Number(value) || 0;
+  return (
+    <SectionCard title="Cashier Permissions">
+      <F label="Cashier discount limit (% of bill)">
+        <input
+          type="number" min={0} max={100} step={1}
+          value={value}
+          disabled={!loaded}
+          onChange={e => setValue(e.target.value)}
+          className={inp}
+        />
+      </F>
+      <p className="mt-2 text-xs text-ink/50">
+        {pct > 0
+          ? `Cashiers can apply a discount of up to ${pct}% of the bill. The server refuses anything above it.`
+          : 'Cashiers cannot apply discounts (0%). Set a percentage to grant the discount permission to all cashiers.'}
+        {' '}Admins can always discount.
+      </p>
+      <SaveRow onSave={() => void save()} saving={saving} msg={msg} />
+    </SectionCard>
   );
 }
 
@@ -695,7 +804,7 @@ function toPrinterDraft(s: Settings): PrinterDraft {
 
 function PrintersSection({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
   const [d, setD] = useState<PrinterDraft>(toPrinterDraft(settings));
-  const { save, saving, msg } = useSave(refresh);
+  const { save, saving, msg, fail } = useSave(refresh);
   const [kitchenPin, setKitchenPin] = useState('');
   const [pinSaving, setPinSaving] = useState(false);
   const [pinMsg, setPinMsg] = useState<string | null>(null);
@@ -785,7 +894,16 @@ function PrintersSection({ settings, refresh }: { settings: Settings; refresh: (
           />
           <span className="text-xs text-ink/70">Auto-print KOT on new order</span>
         </label>
-        <SaveRow onSave={() => void save(d)} saving={saving} msg={msg} />
+        <SaveRow
+          onSave={() => {
+            const bad = [['Cashier', d.cashierPrinterAddress], ['Kitchen', d.kitchenPrinterAddress]]
+              .find(([, a]) => a.trim() !== '' && !BT_MAC.test(a.trim()));
+            if (bad) { fail(`${bad[0]} printer: enter a Bluetooth address like 00:11:22:33:44:55`); return; }
+            void save({ ...d, cashierPrinterAddress: d.cashierPrinterAddress.trim(), kitchenPrinterAddress: d.kitchenPrinterAddress.trim() });
+          }}
+          saving={saving}
+          msg={msg}
+        />
       </SectionCard>
 
       <OrderFlowCard settings={settings} refresh={refresh} />
@@ -1118,7 +1236,23 @@ const FEATURE_LABELS: Record<string, string> = {
   digitalReceipts: 'Digital Receipts',
   customerOrderHistory: 'Order History',
   marketingCampaigns: 'Marketing Campaigns',
+  // Phase 5 · Batch 7 (P4-CATALOG-13): the rest of the hotel's flags were not shown at all
+  shift: 'Shift Management',
+  kiosk: 'Kiosk Mode',
+  ai: 'AI Suite',
+  supplyChain: 'Supply Chain (purchasing)',
+  tally: 'Tally Sync',
+  multiBranch: 'Multi-Branch',
+  orgLoyalty: 'Shared Loyalty (all branches)',
 };
+
+// Any flag the server sends that has no label yet is still listed, by its key
+function featureRows(flags: Record<string, unknown>): [string, string][] {
+  const extra = Object.keys(flags)
+    .filter(k => !(k in FEATURE_LABELS) && (typeof flags[k] === 'boolean' || typeof flags[k] === 'string'))
+    .map(k => [k, k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase())] as [string, string]);
+  return [...Object.entries(FEATURE_LABELS), ...extra];
+}
 
 const PLAN_LABELS: Record<string, string> = {
   trial: 'Free Trial',
@@ -1177,7 +1311,7 @@ function FeaturesSection({ settings }: { settings: Settings }) {
         </p>
         {flags ? (
           <div className="grid grid-cols-2 gap-2">
-            {Object.entries(FEATURE_LABELS).map(([key, label]) => {
+            {featureRows(flags as Record<string, unknown>).map(([key, label]) => {
               const raw = (flags as Record<string, unknown>)[key];
               const isEnum = key === 'customerIdentification';
               const enabled = typeof raw === 'boolean' ? raw : (raw !== undefined && raw !== 'disabled');
@@ -1390,14 +1524,16 @@ const TABS: TabDef[] = [
 // ── SettingsPage ──────────────────────────────────────────────────────────────
 
 export function SettingsPage() {
-  const { settings, loading, refresh } = useSettings();
+  const { settings, refresh } = useSettings();
   // ?tab=staff (etc.) opens that tab (the Get started steps link there)
   const [tab, setTab] = useState<Tab>(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
     return TABS.some(x => x.id === t) ? (t as Tab) : 'profile';
   });
 
-  if (loading || !settings) {
+  // Phase 5 · Batch 7 (P4-CATALOG-10): only the first load shows the placeholder. A reload after
+  // Save kept unmounting the section, so its "Saved ✓" confirmation was never seen.
+  if (!settings) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-ink/30">
         Loading settings…
@@ -1406,34 +1542,35 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="flex h-full overflow-hidden bg-mist">
-      {/* Left nav */}
-      <nav className="flex w-44 shrink-0 flex-col border-r border-border bg-mist pt-5">
-        <p className="px-4 pb-3 text-[9px] font-bold uppercase tracking-widest text-ink/30">
-          Settings
-        </p>
-        <ul className="space-y-0.5 px-2">
-          {TABS.map(({ id, label, Icon }) => (
-            <li key={id}>
-              <button
-                onClick={() => setTab(id)}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors ${
-                  tab === id
-                    ? 'bg-brand text-white'
-                    : 'text-ink/50 hover:bg-ink/5 hover:text-ink'
-                }`}
-              >
-                <Icon size={14} />
-                {label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
+    <div className="flex h-full flex-col overflow-hidden bg-mist">
+      {/* Title and section tabs across the top */}
+      <div className="shrink-0 border-b border-border bg-canvas px-6 pt-4">
+        <h1 className="text-xl font-semibold text-ink">Settings</h1>
+        <nav aria-label="Settings sections" className="-mb-px mt-2 overflow-x-auto">
+          <ul className="flex gap-1">
+            {TABS.map(({ id, label, Icon }) => (
+              <li key={id}>
+                <button
+                  onClick={() => setTab(id)}
+                  aria-current={tab === id ? 'page' : undefined}
+                  className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+                    tab === id
+                      ? 'border-brand text-brand'
+                      : 'border-transparent text-ink/55 hover:text-ink'
+                  }`}
+                >
+                  <Icon size={15} />
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
 
       {/* Content pane */}
       <div className="flex-1 overflow-y-auto p-6">
-        <div className="mx-auto max-w-2xl">
+        <div className="mx-auto max-w-4xl">
           {tab === 'profile'  && <ProfileSection  settings={settings} refresh={refresh} />}
           {tab === 'legal'    && <LegalSection    settings={settings} refresh={refresh} />}
           {tab === 'staff'    && <StaffSection />}

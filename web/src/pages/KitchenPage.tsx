@@ -540,7 +540,7 @@ export function KitchenPage() {
     setClearing(true);
     let failed = 0;
     for (const o of oldOrders) {
-      try { await cancelOrder(o._id); } catch { failed++; }
+      try { await cancelOrder(o._id, 'Cancelled from the kitchen display'); } catch { failed++; }
     }
     setClearing(false);
     setConfirmClear(false);

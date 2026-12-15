@@ -5,6 +5,7 @@
 // Gemini NEVER receives raw series data or performs calculations.
 
 import mongoose from 'mongoose';
+import { todayBusinessDate, yesterdayBusinessDate, startOfBusinessDay, endOfBusinessDay } from '../utils/businessDate';
 import Hotel from '../models/Hotel';
 import DailySnapshot from '../models/DailySnapshot';
 import { computeHealthScore } from './healthScore';
@@ -65,8 +66,8 @@ export async function buildBusinessContext(hotelId: string): Promise<string> {
   const cached = await getCachedContext(hotelId);
   if (cached) return cached;
 
-  const today     = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const today     = todayBusinessDate();   // hotel day (IST), not the UTC date
+  const yesterday = yesterdayBusinessDate();
   const hotelOId  = new mongoose.Types.ObjectId(hotelId);
 
   // ── Parallel: hotel name + snapshots + all Redis caches + vendor/expense ──
@@ -106,7 +107,7 @@ export async function buildBusinessContext(hotelId: string): Promise<string> {
       { $group: { _id: null, outstanding: { $sum: '$runningBalance' }, count: { $sum: 1 } } },
     ]),
     Expense.aggregate([
-      { $match: { hotelId: hotelOId, date: { $gte: new Date(`${yesterday}T00:00:00.000Z`), $lte: new Date(`${yesterday}T23:59:59.999Z`) } } },
+      { $match: { hotelId: hotelOId, date: { $gte: startOfBusinessDay(yesterday), $lte: endOfBusinessDay(yesterday) } } },
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]),
   ]);

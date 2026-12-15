@@ -12,6 +12,7 @@ import {
 import { fetchVendors } from '../api/vendors';
 import type { VendorPayment, VendorLedgerReport, Vendor, VendorPaymentMethod, LedgerEntryType } from '../types';
 import { useSettings } from '../context/SettingsContext';
+import { istDateString } from '../utils/istDate';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -42,7 +43,7 @@ function fmtDate(iso?: string | null) {
   if (!iso) return '—';
   return new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
-function todayISO() { return new Date().toISOString().slice(0, 10); }
+function todayISO() { return istDateString(); }   // IST day, not the UTC date
 
 function downloadCSV(filename: string, headers: string[], rows: (string | number)[][][]) {
   const flat: (string | number)[][] = [headers, ...rows.flat()];

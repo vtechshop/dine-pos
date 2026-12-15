@@ -3,6 +3,7 @@
 // Gemini generates ONLY the human-readable insight text — never calculates KPIs.
 
 import mongoose from 'mongoose';
+import { todayBusinessDate } from '../utils/businessDate';
 import DailySnapshot from '../models/DailySnapshot';
 import { generateNarrative } from '../utils/geminiNarrative';
 import { getCachedNarrative, setCachedNarrative, hashNarrativeInput } from '../utils/aiReportCache';
@@ -258,7 +259,7 @@ export async function buildRecommendations(
   /** Today-so-far dish sales (live view) — used instead of the saved DailySnapshot */
   liveItems?: IItemMetric[],
 ): Promise<RecommendationSet | null> {
-  const today    = new Date().toISOString().slice(0, 10);
+  const today    = todayBusinessDate();   // hotel day (IST), not the UTC date
   const hotelOId = new mongoose.Types.ObjectId(hotelId);
 
   let items: IItemMetric[];

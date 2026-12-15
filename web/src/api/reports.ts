@@ -9,6 +9,8 @@ import type {
   GiftVoucherReport,
   CouponReport,
   VendorProcurementReport,
+  CancellationReport,
+  DeliveryAppReport,
 } from '../types/reports';
 
 function qs(params: Record<string, string>): string {
@@ -62,4 +64,12 @@ export async function fetchCouponReport(from: string, to: string): Promise<Coupo
 
 export async function fetchVendorProcurementReport(from: string, to: string): Promise<VendorProcurementReport> {
   return apiFetch(`/reports/vendor-procurement?${qs({ from, to })}`);
+}
+
+export async function fetchCancellationReport(from: string, to: string): Promise<CancellationReport> {
+  return apiFetch(`/reports/cancellations?${qs({ from, to })}`);
+}
+
+export async function fetchDeliveryAppReport(from: string, to: string): Promise<DeliveryAppReport> {
+  return apiFetch(`/reports/delivery-apps?${qs({ from, to })}`);
 }

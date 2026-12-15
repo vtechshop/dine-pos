@@ -11,6 +11,7 @@ import {
   type InventoryForecast,
   type IngredientPrediction,
 } from '../../api/aiForecast';
+import { utcHourToIst } from '../../utils/istDate';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -20,10 +21,7 @@ function dow(date: string) {
   return new Date(date + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' });
 }
 function utcToIST(utcHour: number): string {
-  const istHour = ((utcHour + 5) % 24);
-  const h12  = istHour % 12 === 0 ? 12 : istHour % 12;
-  const ampm = istHour >= 12 ? 'PM' : 'AM';
-  return `${h12}:30 ${ampm} IST`;
+  return `${utcHourToIst(utcHour)} IST`;
 }
 
 // ── Mini components ───────────────────────────────────────────────────────────

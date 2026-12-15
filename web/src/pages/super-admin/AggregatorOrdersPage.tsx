@@ -7,13 +7,14 @@ import {
   SABadge, SAPageHeader, SASpin, SAError, fmtINR, fmtDateTime,
 } from '../../components/ui/SAShared';
 import { getGlobalOrders, type SAGlobalOrder, type AggPlatform } from '../../api/saAggregator';
+import { istDateString } from '../../utils/istDate';
 
 const csvCell = (v: string | number) => {
   const s = String(v);
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => istDateString();   // IST day, not the UTC date
 
 type StatusFilter = 'all' | 'pending' | 'accepted' | 'preparing' | 'ready' | 'delivered' | 'cancelled';
 

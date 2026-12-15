@@ -1,6 +1,7 @@
 import type { QrOrder } from '../../types/qr.ts';
 
 const STATUS_LABELS: Record<QrOrder['status'], string> = {
+  payment_pending: 'Awaiting payment',
   pending:   'Order received',
   preparing: 'Preparing',
   ready:     'Ready to serve',
@@ -10,6 +11,7 @@ const STATUS_LABELS: Record<QrOrder['status'], string> = {
 };
 
 const STATUS_COLORS: Record<QrOrder['status'], string> = {
+  payment_pending: 'bg-orange-100 text-orange-800',
   pending:   'bg-yellow-100 text-yellow-800',
   preparing: 'bg-blue-100 text-blue-800',
   ready:     'bg-green-100 text-green-800',
@@ -17,6 +19,48 @@ const STATUS_COLORS: Record<QrOrder['status'], string> = {
   paid:      'bg-gray-100 text-gray-600',
   cancelled: 'bg-red-100 text-red-700',
 };
+
+// Kitchen progress steps. How many are done for each status:
+// paid/served = all, payment_pending = none, cancelled = no bar at all.
+const STEPS = ['Order placed', 'Preparing', 'Ready', 'Served'] as const;
+const STEPS_DONE: Partial<Record<QrOrder['status'], number>> = {
+  payment_pending: 0,
+  pending:   1,
+  preparing: 2,
+  ready:     3,
+  served:    4,
+  paid:      4,
+};
+
+function ProgressSteps({ status }: { status: QrOrder['status'] }) {
+  const done = STEPS_DONE[status];
+  if (done === undefined) return null;
+  // Divs only: the status pill must stay the first rounded-full span in the card.
+  return (
+    <div className="mb-3" aria-label={`Progress: ${done} of ${STEPS.length} steps done`} role="img">
+      <div className="flex gap-1">
+        {STEPS.map((s, i) => (
+          <div
+            key={s}
+            className={`h-1.5 flex-1 rounded ${i < done ? 'bg-[#E8380D]' : 'bg-[#E8D5C0]/60'}`}
+          />
+        ))}
+      </div>
+      <div className="mt-1 flex">
+        {STEPS.map((s, i) => (
+          <div
+            key={s}
+            className={`flex-1 text-[10px] ${i === 0 ? 'text-left' : i === STEPS.length - 1 ? 'text-right' : 'text-center'} ${
+              i < done ? 'font-semibold text-[#E8380D]' : 'text-[#1C0800]/45'
+            }`}
+          >
+            {s}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 interface OrderStatusCardProps {
   order:         QrOrder;
@@ -32,6 +76,7 @@ export function OrderStatusCard({ order, currencySymbol }: OrderStatusCardProps)
           {STATUS_LABELS[order.status]}
         </span>
       </div>
+      <ProgressSteps status={order.status} />
       <div className="space-y-1">
         {order.items.map((item, i) => (
           <div key={i} className="flex justify-between text-xs text-[#1C0800]/70">

@@ -8,7 +8,7 @@ import HourlyMetrics from '../models/HourlyMetrics';
 import Order from '../models/Order';
 import Ingredient from '../models/Ingredient';
 import Alert from '../models/Alert';
-import { toBusinessDate } from '../utils/businessDate';
+import { toBusinessDate, todayBusinessDate, todayRange } from '../utils/businessDate';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -238,7 +238,7 @@ function detectPaymentAnomaly(current: SnapMetrics, baseline: Baseline): SmartAl
 
 async function detectKitchenDelay(hotelOId: mongoose.Types.ObjectId): Promise<SmartAlert | null> {
   const now           = new Date();
-  const startOfToday  = new Date(now.toISOString().slice(0, 10) + 'T00:00:00.000Z');
+  const startOfToday  = todayRange(undefined, now).start;   // hotel day (IST), not the UTC date
   const cutoff        = new Date(now.getTime() - T.kitchenDelayMins * 60_000);
 
   const delayed = await Order.countDocuments({
@@ -364,11 +364,11 @@ async function persistAlerts(
 
 /**
  * Work out and save a finished day's alerts (History tab). Called after a day's
- * summary is built. Never throws. Skipped when the date is still "today" by the
- * UTC clock computeAlerts uses, so a just-closed Indian day isn't read as live.
+ * summary is built. Never throws. Skipped when the date is still the hotel's "today"
+ * (IST), as computeAlerts uses, so a day that is still open isn't recorded as closed.
  */
 export async function recordAlertsForDay(hotelId: string, date: string): Promise<void> {
-  if (date >= new Date().toISOString().slice(0, 10)) return;
+  if (date >= todayBusinessDate()) return;
   try {
     await computeAlerts(hotelId, date);
   } catch { /* best-effort */ }
@@ -378,7 +378,7 @@ export async function computeAlerts(
   hotelId: string,
   date:    string,
 ): Promise<AlertResult> {
-  const today    = new Date().toISOString().slice(0, 10);
+  const today    = todayBusinessDate();   // hotel day (IST), not the UTC date
   const isToday  = date === today;
   const hotelOId = new mongoose.Types.ObjectId(hotelId);
 
@@ -388,10 +388,9 @@ export async function computeAlerts(
   if (isToday) {
     // ── Today: aggregate from HourlyMetrics ──────────────────────────────────
     dataSource = 'realtime';
-    const currentUTCHour = new Date().getUTCHours();
-
-    // Only produce alerts if at least 4 hours of trading data exist
-    if (currentUTCHour < 4) {
+    // Only produce alerts if at least 4 hours of the hotel's day (IST) have passed
+    const hoursIntoDay = (Date.now() - todayRange().start.getTime()) / 3_600_000;
+    if (hoursIntoDay < 4) {
       return { date, alerts: [], checkedAt: new Date().toISOString(), dataSource };
     }
 
@@ -429,8 +428,8 @@ export async function computeAlerts(
     };
 
     // Prorate: compare today's partial total against the same fraction of the 7-day avg
-    // proratedFactor = (hoursElapsed) / 24
-    const proratedFactor = (currentUTCHour + 1) / 24;
+    // proratedFactor = (hours elapsed in the hotel's day, IST) / 24
+    const proratedFactor = (Math.floor(hoursIntoDay) + 1) / 24;
     // Stored in `current` unchanged; baseline will be prorated below
 
     const last7 = await DailySnapshot.find(

@@ -16,6 +16,8 @@ import { logAudit } from '../utils/audit';
 import { logger } from '../utils/logger';
 import { addRefundToOrder } from '../utils/orderRefund';
 import { getLoyaltyConfig, calculateEarnedPoints, earnPoints, reverseEarnedPoints } from '../utils/loyaltyUtils';
+import { recordGatewayPayment, recordEntries, r2 } from '../utils/paymentLedger';
+import { dayStartOf, dayEndOf, toBusinessDate, DEFAULT_TZ } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -31,10 +33,9 @@ function generateTxnId(): string {
 }
 
 function parseRange(from?: unknown, to?: unknown) {
-  const start = from ? new Date(String(from)) : new Date(Date.now() - 29 * 86_400_000);
-  const end   = to   ? new Date(String(to))   : new Date();
-  start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 59, 999);
+  // P4-RPT-11: hotel day (IST), not the server clock
+  const start = dayStartOf(from ? String(from) : new Date(Date.now() - 29 * 86_400_000));
+  const end   = dayEndOf(to ? String(to) : new Date());
   return { start, end };
 }
 
@@ -78,7 +79,7 @@ router.get('/reports/summary', async (req: AuthRequest, res: Response) => {
           ],
           dailyTrend: [
             { $match: { status: 'success' } },
-            { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, count: { $sum: 1 }, amount: { $sum: '$amount' } } },
+            { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: DEFAULT_TZ } }, count: { $sum: 1 }, amount: { $sum: '$amount' } } },
             { $sort: { _id: 1 } },
           ],
         },
@@ -89,7 +90,7 @@ router.get('/reports/summary', async (req: AuthRequest, res: Response) => {
     const successRate = ov.total > 0 ? +((ov.successCount / ov.total) * 100).toFixed(1) : 0;
 
     return res.json({
-      period: { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) },
+      period: { from: toBusinessDate(start), to: toBusinessDate(end) },
       summary: {
         total:          ov.total          ?? 0,
         totalAmount:    +(((ov.totalAmount   ?? 0) / 100).toFixed(2)),   // paise → rupees
@@ -356,6 +357,12 @@ router.post('/verify', async (req: AuthRequest, res: Response) => {
       if (gatewayTransactionId) payment.gatewayTransactionId = gatewayTransactionId;
       await payment.save();
 
+      // Batch 2 (2B): money received online → payment ledger (once per gateway payment;
+      // the webhook and the order completion use the same key).
+      if (result.status === 'success' && payment.orderId) {
+        await recordGatewayPayment(req.hotelId!, payment as any, payment.orderId as any, 'gateway_verify', new Date());
+      }
+
       // Loyalty earn — atomic claim prevents double-earn with concurrent webhook
       if (result.status === 'success') {
         ;(async () => {
@@ -519,6 +526,17 @@ router.post('/:id/refund', async (req: AuthRequest, res: Response) => {
       return res.status(500).json({ message: 'Refund commit failed. Check payment status and retry.' });
     }
 
+    // Batch 2 (2B): the refund is a separate ledger entry with its own time (refunds are
+    // reported apart from collections and never change what the order counts as paid).
+    // Same key as the refund webhook, so the refund is recorded once.
+    if (updated.orderId) {
+      await recordEntries(req.hotelId!, [{
+        type: 'refund', method: 'online', amount: r2(amountPaise / 100), paidAt: refundEntry.refundedAt,
+        source: 'gateway_refund', allocations: [{ orderId: updated.orderId as any, amount: r2(amountPaise / 100) }],
+        paymentId: String(updated._id), reference: String(actualRefundId ?? ''), reason: String(reason ?? ''),
+        recordedBy: req.cashierName || req.role || '', idempotencyKey: `refund:${updated._id}:${actualRefundId}`,
+      }]).catch(err => logger.error('[ledger] gateway refund not recorded', { paymentId: String(updated._id), error: String(err) }));
+    }
     // Show the refund on the order too, so sales reports subtract it.
     await addRefundToOrder(updated.orderId, req.hotelId!, amountPaise);
 

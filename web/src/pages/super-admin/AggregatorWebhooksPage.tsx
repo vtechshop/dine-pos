@@ -10,14 +10,15 @@ import {
   getGlobalWebhooks,
   type SAWebhookLog, type AggPlatform,
 } from '../../api/saAggregator';
+import { istDateString } from '../../utils/istDate';
 
 const csvCell = (v: string | number) => {
   const s = String(v);
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+const today = () => istDateString();   // IST day, not the UTC date
+const daysAgo = (n: number) => istDateString(new Date(Date.now() - n * 86_400_000));
 
 export function AggregatorWebhooksPage() {
   const [logs,      setLogs]      = useState<SAWebhookLog[]>([]);

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import {
   Check, X, Loader2, CreditCard, Banknote, Smartphone,
   Star, ChevronDown, ChevronUp, AlertCircle, Search,
+  QrCode, Divide, Send, ExternalLink, Wallet, Delete,
 } from 'lucide-react';
 import { fetchLoyaltyConfig, searchCustomers, fetchCustomer } from '../../api/loyalty';
 import { useAuth } from '../../context/AuthContext';
@@ -13,6 +14,12 @@ import { logAuditEntry } from '../../utils/auditLog';
 import { getCashierName, getCashierId } from '../../utils/cashierIdentity';
 import { getTier, isBirthdayToday, nextTierInfo } from '../../utils/loyaltyUtils';
 import type { LoyaltyConfig, CustomerSummary, CustomerProfile } from '../../types/customers';
+import { formatMoneyAbs, formatMoneySigned } from '../../utils/money';
+import { useCashierPermissions } from '../../hooks/useCashierPermissions';
+import { useCashier } from '../../context/CashierContext';
+
+// Phase 5 · Batch 5 (owner Decision 3): counter payments need an open shift (the server refuses them too)
+const NO_SHIFT = 'Open a shift before taking payments. Go to the Shift tab, open a shift, then take the payment.';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -41,20 +48,27 @@ export interface PaymentModalProps {
   subtotal: number;
   taxTotal: number;
   appliedDiscount: number;
+  /** Batch 3: what is really still owed on this bill. Without it: subtotal + tax − discount. */
+  amountDue?: number;
+  /** Batch 3: the lines between that sum and amountDue (coupon, voucher, already paid …). */
+  adjustments?: { label: string; amount: number }[];
+  /** Batch 3: the phone on the bill. Only this customer can redeem points on it. */
+  billPhone?: string;
+  /** Batch 3: points were already redeemed on this bill (one redemption per bill). */
+  alreadyRedeemed?: boolean;
   onConfirm: (result: PaymentResult) => Promise<void>;
   onClose: () => void;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+// Batch 3 (3A): exact paise (was rounded to the rupee).
 function fmtINR(sym: string, n: number) {
-  const rounded = Math.abs(Math.round(n));
-  return `${sym}${rounded.toLocaleString('en-IN')}`;
+  return formatMoneyAbs(sym, n);
 }
 
 function fmtSign(n: number, sym: string) {
-  const sign = n < 0 ? '-' : n > 0 ? '+' : '';
-  return `${sign}${sym}${Math.abs(Math.round(n)).toLocaleString('en-IN')}`;
+  return formatMoneySigned(sym, n);
 }
 
 // ── Row in the bill summary ───────────────────────────────────────────────────
@@ -92,8 +106,9 @@ function MethodTab({ active, icon, label, onClick }: {
     <button
       type="button"
       onClick={onClick}
-      className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-        active ? 'bg-brand text-white shadow-sm' : 'text-ink/60 hover:bg-mist'
+      aria-pressed={active}
+      className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-semibold transition ${
+        active ? 'border-brand bg-brand/10 text-brand ring-1 ring-brand' : 'border-border bg-canvas text-ink/65 hover:border-brand/40 hover:bg-mist'
       }`}
     >
       {icon}{label}
@@ -104,23 +119,29 @@ function MethodTab({ active, icon, label, onClick }: {
 // ── Loyalty section ───────────────────────────────────────────────────────────
 
 function LoyaltySection({
-  config, sym, finalBeforeLoyalty,
+  config, sym, finalBeforeLoyalty, billPhone,
   customer, setCustomer,
   phone, setPhone,
   points, setPoints,
   searching, setSearching,
 }: {
-  config: LoyaltyConfig; sym: string; finalBeforeLoyalty: number;
+  config: LoyaltyConfig; sym: string; finalBeforeLoyalty: number; billPhone?: string;
   customer: CustomerSummary | null; setCustomer: (c: CustomerSummary | null) => void;
   phone: string; setPhone: (v: string) => void;
   points: string; setPoints: (v: string) => void;
   searching: boolean; setSearching: (v: boolean) => void;
 }) {
   const [notFound, setNotFound] = useState(false);
+  const [wrongCustomer, setWrongCustomer] = useState(false);
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
+  const last10 = (s: string) => s.replace(/\D/g, '').slice(-10);
 
   async function doSearch() {
     if (!phone.trim()) return;
+    // Batch 3: the server only lets the bill's own customer redeem on it.
+    const mismatch = billPhone !== undefined && last10(phone) !== last10(billPhone);
+    setWrongCustomer(mismatch);
+    if (mismatch) { setCustomer(null); setNotFound(false); return; }
     setSearching(true);
     setNotFound(false);
     setProfile(null);
@@ -230,9 +251,7 @@ function LoyaltySection({
           {isBirthday && (
             <div className="rounded-lg border border-pink-200 bg-pink-50 px-3 py-2">
               <p className="text-[11px] font-semibold text-pink-700">🎂 Birthday offer available!</p>
-              <p className="text-[10px] text-pink-600/80 mt-0.5">
-                Discount % requires backend: GET /loyalty/config → birthdayDiscountPercent
-              </p>
+              {/* Batch 3 (3D): a developer note ("Discount % requires backend …") was shown to cashiers here; removed. */}
             </div>
           )}
 
@@ -278,6 +297,11 @@ function LoyaltySection({
       {notFound && !customer && (
         <p className="text-[11px] text-amber-700">No customer found with this number</p>
       )}
+      {wrongCustomer && !customer && (
+        <p className="text-[11px] text-amber-700">
+          {billPhone ? 'Only the customer on this bill can redeem points on it.' : 'This bill has no customer phone, so points cannot be redeemed on it.'}
+        </p>
+      )}
     </div>
   );
 }
@@ -322,10 +346,14 @@ function SuccessScreen({
 export function PaymentModal({
   sym, orderNumber, tableNumber, customerName,
   items, subtotal, taxTotal, appliedDiscount,
+  amountDue, adjustments, billPhone, alreadyRedeemed,
   onConfirm, onClose,
 }: PaymentModalProps) {
   const { hotelId } = useAuth();
   const { settings } = useSettings();
+  const perms = useCashierPermissions();   // Batch 3 (3D): discount only when allowed
+  const { shift } = useCashier();
+  const shiftOpen = shift?.status === 'open';
   const upiId = settings?.upiId?.trim() ?? '';
 
   // Payment method
@@ -339,13 +367,14 @@ export function PaymentModal({
 
   // Adjustments
   const [tip, setTip] = useState('');
+  const TIP_PRESETS = [0, 10, 20, 50, 100];
   const [addDiscount, setAddDiscount] = useState('');
   const [showAdj, setShowAdj] = useState(false);
 
   // Loyalty
   const [loyaltyConfig, setLoyaltyConfig] = useState<LoyaltyConfig | null>(null);
   const [loyaltyCustomer, setLoyaltyCustomer] = useState<CustomerSummary | null>(null);
-  const [loyaltyPhone, setLoyaltyPhone] = useState('');
+  const [loyaltyPhone, setLoyaltyPhone] = useState(billPhone ?? '');
   const [loyaltyPoints, setLoyaltyPoints] = useState('');
   const [loyaltySearching, setLoyaltySearching] = useState(false);
   const [showLoyalty, setShowLoyalty] = useState(false);
@@ -365,12 +394,19 @@ export function PaymentModal({
   const tipAmt         = Math.max(0, parseFloat(tip) || 0);
   const addDiscAmt     = Math.max(0, parseFloat(addDiscount) || 0);
   const ptsClamped     = Math.max(0, parseInt(loyaltyPoints) || 0);
+  const paise = (n: number) => Math.round(n * 100) / 100;
+
+  // Batch 3: start from what is really owed (coupon, voucher, wallet, earlier discounts and part
+  // payments were ignored, so the dialog could ask ₹252 when ₹152 was due). A tip is not part of
+  // the bill: discounts, loyalty limits and split amounts all work on the bill alone.
+  const baseDue       = amountDue ?? paise(subtotal + taxTotal - appliedDiscount);
+  const afterDiscount = Math.max(0, paise(baseDue - addDiscAmt));
 
   const maxPts = loyaltyConfig && loyaltyCustomer
     ? Math.min(
         loyaltyCustomer.loyaltyBalance,
         Math.floor(
-          ((subtotal + taxTotal - appliedDiscount - addDiscAmt + tipAmt) * loyaltyConfig.maximumRedeemPercent / 100)
+          (afterDiscount * loyaltyConfig.maximumRedeemPercent / 100)
           / (loyaltyConfig.pointValueInPaisa / 100),
         ),
       )
@@ -381,28 +417,35 @@ export function PaymentModal({
     ? (pointsToRedeem * loyaltyConfig.pointValueInPaisa) / 100
     : 0;
 
-  const preRound  = subtotal + taxTotal - appliedDiscount - addDiscAmt - loyaltyDiscAmt + tipAmt;
-  const roundOff  = Math.round(preRound) - preRound;
-  const finalTotal = Math.max(0, preRound + roundOff);
+  // Batch 3 (3A) — owner rule: exact paise, no silent rounding. The dialog used to round every
+  // bill to the rupee ("Round Off · auto") for every method; the server never recorded it, so the
+  // counter collected e.g. ₹575 for a ₹574.80 bill, and UPI / card / split amounts were not exact.
+  // The app has no cash-rounding feature, so the amount to collect is the exact bill amount.
+  const roundOff   = 0;
+  const billDue    = Math.max(0, paise(afterDiscount - loyaltyDiscAmt));
+  const finalTotal = paise(billDue + tipAmt);   // to collect: the bill, plus any tip on top
 
   // Validation
   const cashGivenAmt = parseFloat(cashGiven) || 0;
   const cashChange   = cashGivenAmt - finalTotal;
-  const splitSum     = (parseFloat(splitCash) || 0) + (parseFloat(splitUpi) || 0) + (parseFloat(splitCard) || 0);
-  const splitDiff    = splitSum - finalTotal;
+  const splitSum     = Math.round(((parseFloat(splitCash) || 0) + (parseFloat(splitUpi) || 0) + (parseFloat(splitCard) || 0)) * 100) / 100;
+  const splitDiff    = paise(splitSum - billDue);   // the split covers the bill (server rule)
+  const splitBalanced = Math.abs(splitDiff) < 0.005;
 
   const loyaltyOk = !loyaltyConfig || pointsToRedeem === 0 ||
     (loyaltyConfig && pointsToRedeem >= loyaltyConfig.minimumRedeemPoints && pointsToRedeem <= maxPts);
 
   const canConfirm = (
     (method === 'cash'  ? cashGivenAmt >= finalTotal : true) &&
-    (method === 'split' ? Math.abs(splitDiff) < 0.5  : true) &&
+    (method === 'split' ? splitBalanced : true) &&   // to the paisa (server rule)
+    addDiscAmt <= baseDue + 0.005 &&
     loyaltyOk
   );
 
   // ── Confirm ─────────────────────────────────────────────────────────────────
   async function handleConfirm() {
     if (!canConfirm) return;
+    if (!shiftOpen) { setError(NO_SHIFT); return; }
     setConfirming(true);
     setError(null);
     const result: PaymentResult = {
@@ -444,27 +487,60 @@ export function PaymentModal({
   // ── Cash presets ─────────────────────────────────────────────────────────────
   const PRESETS = [50, 100, 200, 500, 1000, 2000].filter(p => p <= finalTotal * 2 || p <= 500);
 
+  // ── Number pad (cash received) ───────────────────────────────────────────────
+  function padPress(k: string) {
+    setCashGiven(prev => {
+      if (k === 'back') return prev.slice(0, -1);
+      if (k === '.') return prev.includes('.') ? prev : (prev === '' ? '0.' : prev + '.');
+      const dot = prev.indexOf('.');
+      if (dot >= 0 && prev.length - dot > 2) return prev;          // paise: two places at most
+      if (prev === '0') return k;
+      return (prev + k).slice(0, 9);
+    });
+  }
+
+  const METHODS: { key: PayMethod; label: string; icon: React.ReactNode }[] = [
+    { key: 'cash',        label: 'Cash',    icon: <Banknote size={20} /> },
+    { key: 'upi',         label: 'UPI',     icon: <Smartphone size={20} /> },
+    { key: 'upi_qr',      label: 'UPI QR',  icon: <QrCode size={20} /> },
+    { key: 'card',        label: 'Card',    icon: <CreditCard size={20} /> },
+    { key: 'split',       label: 'Split',   icon: <Divide size={20} /> },
+    { key: 'upi_collect', label: 'Collect', icon: <Send size={20} /> },
+    { key: 'upi_intent',  label: 'Intent',  icon: <ExternalLink size={20} /> },
+  ];
+
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-3 backdrop-blur-sm">
-      <div className="relative flex w-full max-w-3xl flex-col rounded-2xl border border-border bg-canvas shadow-2xl max-h-[95vh]">
+      <div className="relative flex w-full max-w-5xl flex-col rounded-2xl border border-border bg-canvas shadow-2xl max-h-[95vh]">
 
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border px-5 py-3 shrink-0">
-          <div>
-            <p className="text-sm font-bold text-ink">
-              {done ? 'Payment Complete' : 'Take Payment'}
-            </p>
-            {!done && (
-              <p className="text-xs text-ink/50">
-                {[orderNumber && `#${orderNumber}`, tableNumber && `Table ${tableNumber}`, customerName].filter(Boolean).join(' · ')}
+        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand/10 text-brand"><Wallet size={18} /></span>
+            <div>
+              <p className="text-base font-bold text-ink">
+                {done ? 'Payment Complete' : 'Take Payment'}
               </p>
-            )}
+              {!done && (
+                <p className="text-xs text-ink/50">
+                  {[orderNumber && `#${orderNumber}`, tableNumber && `Table ${tableNumber}`, customerName].filter(Boolean).join(' · ')}
+                </p>
+              )}
+            </div>
           </div>
-          <button type="button" onClick={onClose}
-            className="rounded-lg border border-border p-1.5 text-ink/40 hover:bg-mist">
-            <X size={15} />
-          </button>
+          <div className="flex items-center gap-3">
+            {!done && (
+              <div className="text-right">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-ink/45">To collect</p>
+                <p className="text-2xl font-extrabold leading-none tabular-nums text-brand">{fmtINR(sym, finalTotal)}</p>
+              </div>
+            )}
+            <button type="button" onClick={onClose} aria-label="Close"
+              className="rounded-lg border border-border p-1.5 text-ink/40 hover:bg-mist">
+              <X size={15} />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
@@ -479,76 +555,27 @@ export function PaymentModal({
         ) : (
           <div className="flex min-h-0 flex-col overflow-hidden md:flex-row">
 
-            {/* ── Left: Bill summary ─────────────────────────────────────── */}
-            <div className="shrink-0 overflow-y-auto border-b border-border bg-mist/30 p-4 md:w-56 md:border-b-0 md:border-r">
-              {/* Items */}
-              <div className="space-y-0.5 max-h-28 overflow-y-auto mb-3">
-                {items.map((it, i) => (
-                  <div key={i} className="flex items-start justify-between gap-2">
-                    <p className="text-[11px] text-ink/65 leading-tight flex-1">{it.productName} × {it.quantity}</p>
-                    <p className="text-[11px] font-medium text-ink shrink-0">{fmtINR(sym, it.price * it.quantity)}</p>
-                  </div>
+            {/* ── Left: how the customer pays ─────────────────────────────── */}
+            <div className="min-w-0 flex-1 overflow-y-auto p-5 space-y-4">
+
+              {/* Method tiles */}
+              <div role="group" aria-label="Payment method" className="grid grid-cols-4 gap-2 lg:grid-cols-7">
+                {METHODS.map(m => (
+                  <MethodTab key={m.key} active={method === m.key} icon={m.icon} label={m.label} onClick={() => setMethod(m.key)} />
                 ))}
               </div>
 
-              {/* Totals */}
-              <div className="space-y-1.5">
-                <SumRow label="Subtotal"        value={fmtINR(sym, subtotal)} />
-                <SumRow label="Tax"             value={fmtINR(sym, taxTotal)} />
-                {appliedDiscount > 0 && (
-                  <SumRow label="Discount"      value={`-${fmtINR(sym, appliedDiscount)}`} negative />
-                )}
-                {addDiscAmt > 0 && (
-                  <SumRow label="Extra Discount" value={`-${fmtINR(sym, addDiscAmt)}`} negative />
-                )}
-                {loyaltyDiscAmt > 0 && (
-                  <SumRow label="Loyalty"        value={`-${fmtINR(sym, loyaltyDiscAmt)}`} negative sub={`(${pointsToRedeem} pts)`} />
-                )}
-                {tipAmt > 0 && (
-                  <SumRow label="Tip"           value={`+${fmtINR(sym, tipAmt)}`} />
-                )}
-                {Math.abs(roundOff) >= 0.01 && (
-                  <SumRow label="Round Off"     value={fmtSign(roundOff, sym)} sub="auto" />
-                )}
-                <SumRow label="Grand Total"     value={fmtINR(sym, finalTotal)} bold accent />
-              </div>
-            </div>
-
-            {/* ── Right: Payment ─────────────────────────────────────────── */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-
-              {/* Method tabs */}
-              <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-mist p-1">
-                <MethodTab active={method === 'cash'}        icon={<Banknote size={12} />}   label="Cash"    onClick={() => setMethod('cash')} />
-                <MethodTab active={method === 'upi'}         icon={<Smartphone size={12} />} label="UPI"     onClick={() => setMethod('upi')} />
-                <MethodTab active={method === 'upi_qr'}      icon={<Smartphone size={12} />} label="UPI QR"  onClick={() => setMethod('upi_qr')} />
-                <MethodTab active={method === 'upi_collect'} icon={<Smartphone size={12} />} label="Collect" onClick={() => setMethod('upi_collect')} />
-                <MethodTab active={method === 'upi_intent'}  icon={<Smartphone size={12} />} label="Intent"  onClick={() => setMethod('upi_intent')} />
-                <MethodTab active={method === 'card'}        icon={<CreditCard size={12} />}  label="Card"   onClick={() => setMethod('card')} />
-                <MethodTab active={method === 'split'}       icon={<span className="text-[10px] font-bold">÷</span>} label="Split" onClick={() => setMethod('split')} />
-              </div>
-
-              {/* Cash inputs */}
+              {/* Cash: amount received (the pad and quick amounts are on the right) */}
               {method === 'cash' && (
                 <div className="space-y-2">
-                  <div className="flex flex-wrap gap-1.5">
-                    {PRESETS.map(p => (
-                      <button key={p} type="button" onClick={() => setCashGiven(String(p))}
-                        className="rounded border border-border bg-mist px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas">
-                        {sym}{p}
-                      </button>
-                    ))}
-                    <button type="button" onClick={() => setCashGiven(String(Math.ceil(finalTotal)))}
-                      className="rounded border border-brand/30 bg-brand/5 px-2.5 py-1 text-xs font-semibold text-brand">
-                      Exact
-                    </button>
-                  </div>
+                  <label htmlFor="pay-cash-given" className="block text-sm font-medium text-ink/80">Amount received</label>
                   <input
+                    id="pay-cash-given"
                     type="number"
                     value={cashGiven}
                     onChange={e => setCashGiven(e.target.value)}
                     placeholder={`Amount given (min ${fmtINR(sym, finalTotal)})`}
-                    className="w-full rounded-xl border border-border px-3 py-2.5 text-sm text-ink outline-none transition focus:border-brand/50 focus:ring-2 focus:ring-brand/20"
+                    className="w-full rounded-xl border border-border px-4 py-3 text-xl font-semibold tabular-nums text-ink outline-none transition focus:border-brand/50 focus:ring-2 focus:ring-brand/20"
                     autoFocus
                   />
                   {cashGiven && cashGivenAmt > 0 && (
@@ -695,19 +722,24 @@ export function PaymentModal({
                     </div>
                   ))}
                   <div className={`flex items-center justify-between rounded-xl px-3 py-2 ${
-                    Math.abs(splitDiff) < 0.5
+                    splitBalanced
                       ? 'bg-emerald-50 border border-emerald-200'
                       : 'bg-amber-50 border border-amber-200'
                   }`}>
                     <span className="text-xs font-medium">
-                      {Math.abs(splitDiff) < 0.5 ? '✓ Balanced'
+                      {splitBalanced ? '✓ Balanced'
                         : splitDiff > 0 ? 'Over by'
                         : 'Short by'}
                     </span>
-                    <span className={`text-sm font-bold ${Math.abs(splitDiff) < 0.5 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                      {Math.abs(splitDiff) < 0.5 ? '' : fmtINR(sym, Math.abs(splitDiff))}
+                    <span className={`text-sm font-bold ${splitBalanced ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      {splitBalanced ? '' : fmtINR(sym, Math.abs(splitDiff))}
                     </span>
                   </div>
+                  {tipAmt > 0 && (
+                    <p className="text-[11px] text-ink/60">
+                      Split the bill of {fmtINR(sym, billDue)}. Collect the {fmtINR(sym, tipAmt)} tip on top, in cash.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -723,8 +755,13 @@ export function PaymentModal({
                 </button>
                 {showAdj && (
                   <div className="mt-2 grid grid-cols-2 gap-2">
+                    {/* Batch 3 (3D): only for someone allowed to discount (server policy). It was
+                        offered to every cashier, and the server then refused the payment. */}
+                    {perms.canApplyDiscount && (
                     <div>
-                      <label className="block mb-0.5 text-[10px] font-medium text-ink/50">Extra Discount ({sym})</label>
+                      <label className="block mb-0.5 text-[10px] font-medium text-ink/50">
+                        Extra Discount ({sym}){perms.maxDiscountPercent < 100 ? ` · max ${perms.maxDiscountPercent}%` : ''}
+                      </label>
                       <input
                         type="number"
                         min="0"
@@ -734,10 +771,11 @@ export function PaymentModal({
                         className="w-full rounded-lg border border-border px-2.5 py-1.5 text-sm text-ink outline-none focus:border-brand/50"
                       />
                     </div>
+                    )}
                     <div>
                       <label className="block mb-0.5 text-[10px] font-medium text-ink/50">
                         Tip ({sym})
-                        <span className="ml-1 text-ink/35">• local only</span>
+                        <span className="ml-1 text-ink/35">• not part of the bill</span>
                       </label>
                       <input
                         type="number"
@@ -747,13 +785,33 @@ export function PaymentModal({
                         placeholder="0"
                         className="w-full rounded-lg border border-border px-2.5 py-1.5 text-sm text-ink outline-none focus:border-brand/50"
                       />
+                      {/* Quick tip: only fills the box above (same tip rules, whole rupees) */}
+                      <div role="group" aria-label="Quick tip" className="mt-1.5 flex flex-wrap gap-1">
+                        {TIP_PRESETS.map(t => {
+                          const on = t === 0 ? tipAmt === 0 : tipAmt === t;
+                          return (
+                            <button
+                              key={t}
+                              type="button"
+                              aria-pressed={on}
+                              aria-label={t === 0 ? 'No tip' : `Tip ${sym}${t}`}
+                              onClick={() => setTip(t === 0 ? '' : String(t))}
+                              className={`rounded-md border px-2 py-1 text-xs font-semibold transition ${
+                                on ? 'border-brand bg-brand/10 text-brand' : 'border-border bg-canvas text-ink/60 hover:bg-mist'
+                              }`}
+                            >
+                              {t === 0 ? 'None' : `${sym}${t}`}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 )}
               </div>
 
               {/* ── Loyalty section ────────────────────────────────────────── */}
-              {loyaltyConfig && (
+              {loyaltyConfig && !alreadyRedeemed && (
                 <div>
                   <button
                     type="button"
@@ -771,7 +829,8 @@ export function PaymentModal({
                       <LoyaltySection
                         config={loyaltyConfig}
                         sym={sym}
-                        finalBeforeLoyalty={subtotal + taxTotal - appliedDiscount - addDiscAmt + tipAmt}
+                        finalBeforeLoyalty={afterDiscount}
+                        billPhone={billPhone}
                         customer={loyaltyCustomer}
                         setCustomer={setLoyaltyCustomer}
                         phone={loyaltyPhone}
@@ -786,15 +845,93 @@ export function PaymentModal({
                 </div>
               )}
 
-              {/* Backend-gated: Wallet / Credit */}
-              <div className="rounded-lg border border-dashed border-border px-3 py-2">
-                <p className="text-[10px] text-ink/35">
-                  Wallet &amp; Credit payment — requires backend: add
-                  <code className="mx-1 rounded bg-mist px-1 text-[9px]">'wallet'|'credit'</code>
-                  to PaymentMethod union in shared types.
-                </p>
+              {/* Bill summary */}
+              <div className="rounded-xl border border-border bg-mist/40 p-4">
+                {items.length > 0 && (
+                  <div className="mb-3 max-h-28 space-y-0.5 overflow-y-auto border-b border-border pb-2">
+                    {items.map((it, i) => (
+                      <div key={i} className="flex items-start justify-between gap-2">
+                        <p className="flex-1 text-xs leading-tight text-ink/65">{it.productName} × {it.quantity}</p>
+                        <p className="shrink-0 text-xs font-medium tabular-nums text-ink">{fmtINR(sym, it.price * it.quantity)}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <SumRow label="Subtotal"        value={fmtINR(sym, subtotal)} />
+                  <SumRow label="Tax"             value={fmtINR(sym, taxTotal)} />
+                  {appliedDiscount > 0 && (
+                    <SumRow label="Discount"      value={`-${fmtINR(sym, appliedDiscount)}`} negative />
+                  )}
+                  {adjustments?.filter(a => Math.abs(a.amount) >= 0.005).map(a => (
+                    <SumRow
+                      key={a.label}
+                      label={a.label}
+                      value={`${a.amount < 0 ? '-' : '+'}${fmtINR(sym, a.amount)}`}
+                      negative={a.amount < 0}
+                    />
+                  ))}
+                  {addDiscAmt > 0 && (
+                    <SumRow label="Extra Discount" value={`-${fmtINR(sym, addDiscAmt)}`} negative />
+                  )}
+                  {loyaltyDiscAmt > 0 && (
+                    <SumRow label="Loyalty"        value={`-${fmtINR(sym, loyaltyDiscAmt)}`} negative sub={`(${pointsToRedeem} pts)`} />
+                  )}
+                  {tipAmt > 0 && (
+                    <SumRow label="Tip"           value={`+${fmtINR(sym, tipAmt)}`} />
+                  )}
+                  {Math.abs(roundOff) >= 0.01 && (
+                    <SumRow label="Round Off"     value={fmtSign(roundOff, sym)} sub="auto" />
+                  )}
+                  <SumRow
+                    label={adjustments?.some(a => Math.abs(a.amount) >= 0.005) ? 'Amount Due' : 'Grand Total'}
+                    value={fmtINR(sym, finalTotal)}
+                    bold
+                    accent
+                  />
+                </div>
               </div>
             </div>
+
+            {/* ── Right: quick amounts and number pad (cash) ─────────────── */}
+            {method === 'cash' && (
+              <div className="shrink-0 border-t border-border bg-mist/30 p-5 md:w-80 md:border-l md:border-t-0">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink/45">Quick amount</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {PRESETS.map(p => (
+                    <button key={p} type="button" onClick={() => setCashGiven(String(p))}
+                      className="rounded-xl border border-border bg-canvas py-2.5 text-sm font-semibold tabular-nums text-ink hover:border-brand/40 hover:bg-brand/5">
+                      {sym}{p.toLocaleString('en-IN')}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => setCashGiven(String(finalTotal))}
+                    className="col-span-2 rounded-xl border border-brand/30 bg-brand/5 py-2.5 text-sm font-semibold text-brand hover:bg-brand/10">
+                    Exact
+                  </button>
+                </div>
+                <div role="group" aria-label="Number pad" className="mt-4 grid grid-cols-3 gap-2">
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0'].map(k => (
+                    <button key={k} type="button" onClick={() => padPress(k)}
+                      aria-label={k === '.' ? 'Decimal point' : `Digit ${k}`}
+                      className="rounded-xl border border-border bg-canvas py-3 text-xl font-medium tabular-nums text-ink hover:bg-mist active:bg-border/50">
+                      {k}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => padPress('back')} aria-label="Delete last digit"
+                    className="flex items-center justify-center rounded-xl border border-border bg-canvas py-3 text-ink/70 hover:bg-mist active:bg-border/50">
+                    <Delete size={20} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Batch 5: said up front, before the cashier collects any money */}
+        {!done && !shiftOpen && !error && (
+          <div role="alert" className="mx-5 mt-2 flex shrink-0 items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+            <AlertCircle size={13} className="shrink-0 text-amber-600" />
+            <p className="text-xs text-amber-800">{NO_SHIFT}</p>
           </div>
         )}
 
@@ -808,9 +945,9 @@ export function PaymentModal({
 
         {/* Footer (only shown before done) */}
         {!done && (
-          <div className="flex items-center gap-2 border-t border-border px-5 py-3 shrink-0">
+          <div className="flex items-center gap-3 border-t border-border bg-mist/60 px-5 py-3 shrink-0">
             <button type="button" onClick={onClose}
-              className="flex-1 rounded-xl border border-border py-2.5 text-sm font-semibold text-ink/70 hover:bg-mist">
+              className="flex-1 rounded-xl border border-border bg-canvas py-3 text-sm font-semibold text-ink/70 hover:bg-mist">
               Cancel
             </button>
             <button
@@ -818,7 +955,7 @@ export function PaymentModal({
               onClick={() => void handleConfirm()}
               disabled={confirming || !canConfirm}
               aria-busy={confirming}
-              className="flex flex-[2] items-center justify-center gap-2 rounded-xl bg-action py-2.5 text-sm font-bold text-white shadow-sm transition duration-150 hover:bg-coffee hover:shadow-md active:bg-action-press active:shadow-none disabled:opacity-60"
+              className="flex flex-[2] items-center justify-center gap-2 rounded-xl bg-action py-3 text-base font-bold text-white shadow-sm transition duration-150 hover:bg-coffee hover:shadow-md active:bg-action-press active:shadow-none disabled:opacity-60"
             >
               {confirming
                 ? <><Loader2 size={14} className="animate-spin" /> Processing…</>

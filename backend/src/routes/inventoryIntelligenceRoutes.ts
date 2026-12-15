@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import mongoose from 'mongoose';
 import Order from '../models/Order';
+import { SALE_VALUE } from '../utils/paidOrder';
 import Ingredient from '../models/Ingredient';
 import Product from '../models/Product';
 import GRN from '../models/GRN';
@@ -9,6 +10,7 @@ import StockMovement from '../models/StockMovement';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { sendError } from '../utils/sendError';
 import Vendor from '../models/Vendor';
+import { dayStartOf, dayEndOf, toBusinessDate, DEFAULT_TZ } from '../utils/businessDate';
 
 const router = Router();
 router.use(authMiddleware);
@@ -17,10 +19,9 @@ router.use(requireAdmin);
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function parseRange(from?: unknown, to?: unknown, defaultDays = 29) {
-  const start = from ? new Date(String(from)) : new Date(Date.now() - defaultDays * 86_400_000);
-  const end   = to   ? new Date(String(to))   : new Date();
-  start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 59, 999);
+  // P4-RPT-11: hotel day (IST), not the server clock
+  const start = dayStartOf(from ? String(from) : new Date(Date.now() - defaultDays * 86_400_000));
+  const end   = dayEndOf(to ? String(to) : new Date());
   return { start, end };
 }
 
@@ -92,14 +93,14 @@ router.get('/waste-analysis', async (req: AuthRequest, res: Response) => {
             { $limit: 10 },
           ],
           trend: [
-            { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$date' } }, totalLoss: { $sum: '$estimatedLoss' }, count: { $sum: 1 } } },
+            { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$date', timezone: DEFAULT_TZ } }, totalLoss: { $sum: '$estimatedLoss' }, count: { $sum: 1 } } },
             { $sort: { _id: 1 } },
           ],
         } },
       ]).option({ maxTimeMS: 30_000 }),
       Order.aggregate([
         { $match: { hotelId, status: { $ne: 'cancelled' }, createdAt: { $gte: start, $lte: end } } },
-        { $group: { _id: null, revenue: { $sum: '$grandTotal' } } },
+        { $group: { _id: null, revenue: { $sum: SALE_VALUE } } }, // shared sale value, like the reports
       ]).option({ maxTimeMS: 30_000 }),
     ]);
 
@@ -108,7 +109,7 @@ router.get('/waste-analysis', async (req: AuthRequest, res: Response) => {
     const revenue = revenueAgg[0]?.revenue ?? 0;
 
     return res.json({
-      period:  { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10), days },
+      period:  { from: toBusinessDate(start), to: toBusinessDate(end), days },
       summary: {
         totalCost:    round2(summary.totalCost),
         itemCount:    summary.count,
@@ -485,7 +486,7 @@ router.get('/stock-movement', async (req: AuthRequest, res: Response) => {
     const slowMoving = active.filter((c: ConsumedRow) => c.totalConsumed < mid).map(fmt).slice(0, 20);
 
     return res.json({
-      period:  { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10), days },
+      period:  { from: toBusinessDate(start), to: toBusinessDate(end), days },
       summary: {
         fastMovingCount: fastMoving.length,
         slowMovingCount: slowMoving.length,
@@ -539,7 +540,7 @@ router.get('/stock-turnover', async (req: AuthRequest, res: Response) => {
     const daysOfInventory = cogs > 0      ? round2(inventoryValue / (cogs / days)) : 0;
 
     return res.json({
-      period:         { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10), days },
+      period:         { from: toBusinessDate(start), to: toBusinessDate(end), days },
       cogs:           round2(cogs),
       inventoryValue: round2(inventoryValue),
       annualCOGS:     round2(annualCOGS),
@@ -616,7 +617,7 @@ router.get('/purchase-intelligence', async (req: AuthRequest, res: Response) => 
           monthlySpend: [
             {
               $group: {
-                _id:        { $dateToString: { format: '%Y-%m', date: '$receiveDate' } },
+                _id:        { $dateToString: { format: '%Y-%m', date: '$receiveDate', timezone: DEFAULT_TZ } },
                 totalSpend: { $sum: { $multiply: ['$items.receivedQty', '$items.purchasePrice'] } },
                 grnSet:     { $addToSet: '$grnNumber' },
               },
@@ -632,7 +633,7 @@ router.get('/purchase-intelligence', async (req: AuthRequest, res: Response) => 
     const totalSpend  = sm.totalSpend ?? 0;
 
     return res.json({
-      period:  { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) },
+      period:  { from: toBusinessDate(start), to: toBusinessDate(end) },
       summary: {
         totalGRNs:         sm.totalGRNs         ?? 0,
         totalSpend:        round2(totalSpend),
@@ -891,7 +892,7 @@ router.get('/expiry-alerts', async (req: AuthRequest, res: Response) => {
       batchNumber:     i.batchNumber || '',
       receivedQty:     round2(i.receivedQty),
       unit:            i.unit,
-      expiryDate:      i.expiryDate ? new Date(i.expiryDate).toISOString().slice(0, 10) : '',
+      expiryDate:      i.expiryDate ? toBusinessDate(new Date(i.expiryDate)) : '',
       daysUntilExpiry: Math.round(i.daysUntilExpiry),
       value:           round2(i.value),
       severity:        i.daysUntilExpiry <= 3 ? 'critical' : i.daysUntilExpiry <= 7 ? 'warning' : 'notice',
@@ -899,7 +900,7 @@ router.get('/expiry-alerts', async (req: AuthRequest, res: Response) => {
 
     return res.json({
       lookAheadDays: days,
-      asOf:          now.toISOString().slice(0, 10),
+      asOf:          toBusinessDate(now),
       items:         result,
       summary: {
         total:    result.length,

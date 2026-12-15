@@ -2,6 +2,7 @@ import type { Product } from '@dinepos/shared/types';
 import { QuantityStepper } from '@dinepos/shared/components';
 import { useCart } from '../../context/CartContext.tsx';
 import { useMenu } from '../../context/MenuContext.tsx';
+import { qrBasePrice } from '../../utils/qrMoney.ts';
 
 interface ProductCardProps {
   product: Product;
@@ -11,8 +12,11 @@ interface ProductCardProps {
 export function ProductCard({ product, onClick }: ProductCardProps) {
   const { addItem, removeItem, setQty, getQty, simpleLineId } = useCart();
   const { hotel, features } = useMenu();
-  // QR orders must be prepaid through a table session; without one the menu is view-only.
-  const canOrder = features?.tableSessions === true;
+  const orderingOff = features?.qrOrdering === false;
+  // Owner decision (2 Dec 2026): guests order through a table session, or (without table sessions)
+  // only when they can pay online. Otherwise the menu is view-only. QR ordering must be switched on.
+  const canOrder = !orderingOff && (features?.tableSessions === true || features?.onlinePayment === true);
+  const price  = qrBasePrice(product);
   const qty    = getQty(product._id);
   const symbol = hotel?.currencySymbol ?? '₹';
 
@@ -34,7 +38,7 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
       onClick(product);
       return;
     }
-    addItem({ productId: product._id, name: product.name, price: product.price, modifierTotal: 0, isVeg });
+    addItem({ productId: product._id, name: product.name, price, taxPercent: product.taxPercent, modifierTotal: 0, isVeg });
   }
 
   return (
@@ -76,9 +80,9 @@ export function ProductCard({ product, onClick }: ProductCardProps) {
         )}
         <div className="flex items-center justify-between mt-2">
           <span className="text-sm font-semibold text-[#1C0800]">
-            {symbol}{product.price.toFixed(2)}
+            {symbol}{price.toFixed(2)}
           </span>
-          {isSoldOut ? (
+          {orderingOff ? null : isSoldOut ? (
             <span className="text-xs text-[#1C0800]/30 font-medium">Unavailable</span>
           ) : !canOrder ? null : qty === 0 ? (
             <button
