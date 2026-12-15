@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 
-// Theme: espresso brown + warm ivory. All colours come from the CSS
+// Theme: "Sunshine" — warm cream, coral orange, mango, teal. All colours come from the CSS
 // variables in src/index.css (space-separated RGB, so opacity modifiers work).
 const v = name => `rgb(var(--${name}) / <alpha-value>)`;
 
@@ -32,13 +32,15 @@ function scale(base, baseStep) {
   return out;
 }
 
-const success = scale('#4F8A70', 600);
-const danger  = scale('#D85D5D', 500);
-const warning = scale('#D5A04C', 500);
-const brown   = scale('#A17B5C', 500);   // "orange" / "pink" accents become warm brown (no strong orange)
-const warmGray = scale('#91877E', 500);  // greys lean warm to sit on ivory
-const slate   = scale('#6F7F8C', 600);   // "info" (was blue) — calm, distinct from brown and red
-const lavender = scale('#7A6F8F', 600);  // purple / violet accents, muted
+const success = scale('#16A34A', 600);   // garden green (veg, paid, OK)
+const danger  = scale('#DC2626', 600);   // tomato red (non-veg, errors)
+const warning = scale('#F59E0B', 500);   // mango / marigold
+const coral   = scale('#EA580C', 600);   // coral orange
+const berry   = scale('#DB2777', 600);   // strawberry pink
+const tealS   = scale('#0D9488', 600);   // sky teal (Pay)
+const warmGray = scale('#78716C', 500);  // greys lean warm to sit on cream
+const sky     = scale('#0284C7', 600);   // "info" blue
+const lilac   = scale('#7C3AED', 600);   // purple / violet accents
 
 export default {
   // The app is light-only. Without this, Tailwind's default ('media') applies
@@ -56,35 +58,38 @@ export default {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       colors: {
-        brand:   v('brand'),    // #805A3B espresso — primary buttons, active / selected
-        ink:     v('ink'),      // #35291F — primary text
+        brand:   v('brand'),    // #C2410C coral orange — primary buttons, active / selected
+        ink:     v('ink'),      // #1E1510 — primary text
         canvas:  v('canvas'),   // #FFFFFF — cards, header, inputs
-        mist:    v('mist'),     // #F3F0EB — page background
-        border:  v('border'),   // #E5DED5 — dividers and input borders
-        coffee:  v('coffee'),   // #4A3325 deep coffee — Pay, dark surfaces
-        mocha:   v('mocha'),    // #A17B5C secondary brown
-        ivory:   v('ivory'),    // #F5F1EA warm ivory — sidebar, soft panels
-        beige:   v('beige'),    // #EAE3D9 light beige — hover / neutral buttons
-        muted:   v('muted'),    // #81766D — secondary text
-        umber:   v('umber'),    // #67584B — nav text, unselected categories, labels
-        clay:    v('clay'),     // #817568 — nav icons
-        paper:   v('paper'),    // #FBF9F5 light ivory — total section, photo frames
-        action:  v('action'),   // #68462F — important actions (Add, Pay)
-        'action-press': v('action-press'), // #3D2A20 — pressed
-        success: v('success'),  // #4F8A70
-        warning: v('warning'),  // #D5A04C
-        danger:  v('danger'),   // #D85D5D
+        mist:    v('mist'),     // #FAF8F2 — page background
+        border:  v('border'),   // #F3E6D0 — dividers and input borders
+        'border-strong': v('border-strong'), // #E2C9A0 — a step firmer than border (dish Add buttons)
+        coffee:  v('coffee'),   // #292017 deep espresso — dark surfaces
+        mocha:   v('mocha'),    // #D97706 amber accent
+        ivory:   v('ivory'),    // #FCF6EC sunny cream — sidebar, soft panels
+        beige:   v('beige'),    // #FBEBD3 warm sand — hover / neutral buttons
+        muted:   v('muted'),    // #78716C — secondary text
+        umber:   v('umber'),    // #57534E — nav text, unselected categories, labels
+        clay:    v('clay'),     // #8C7B6B — nav icons
+        paper:   v('paper'),    // #FFFBF3 — total section, photo frames
+        action:  v('action'),   // #C2410C — important actions (Add)
+        'action-press': v('action-press'), // #9A3412 — pressed
+        success: v('success'),  // #16A34A
+        warning: v('warning'),  // #F59E0B
+        danger:  v('danger'),   // #DC2626
+        sun:     v('sun'),      // #F59E0B mango — selected nav item / category
+        pay:     v('pay'),      // #0F766E teal — Pay buttons
         // Status scales derived from the theme (see note above)
-        green: success, emerald: success, teal: success,
+        green: success, emerald: success, teal: tealS,
         red: danger, rose: danger,
         amber: warning, yellow: warning,
-        orange: brown, pink: brown,
+        orange: coral, pink: berry,
         gray: warmGray, slate: warmGray, neutral: warmGray, zinc: warmGray, stone: warmGray,
-        blue: slate, sky: slate, indigo: slate,
-        purple: lavender, violet: lavender,
+        blue: sky, sky, indigo: sky,
+        purple: lilac, violet: lilac,
       },
       textColor: { brand: v('brand-ink') },
-      // Dark surfaces (bg-ink buttons, bg-ink/5 header tints) are deep coffee.
+      // Dark surfaces (bg-ink buttons, bg-ink/5 header tints) are deep espresso.
       backgroundColor: { ink: v('coffee') },
       boxShadow: {
         sm: '0 1px 2px 0 rgb(74 51 37 / 0.05), 0 1px 3px 0 rgb(74 51 37 / 0.04)',

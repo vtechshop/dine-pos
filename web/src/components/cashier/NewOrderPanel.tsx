@@ -133,14 +133,14 @@ function ProductCard({
 
   // − qty + once the dish is in the order; otherwise a small "+" (part of the card's Add button)
   const stepper = (
-    <div className="flex items-center overflow-hidden rounded-md bg-action text-white shadow-sm">
+    <div className="flex items-center overflow-hidden rounded-md border border-border-strong bg-canvas text-ink shadow-sm">
       <button
         type="button"
         onClick={onDec}
         disabled={!onDec}
         aria-label={`Remove one ${product.name}`}
         title={onDec ? 'Remove one' : 'This dish has different sizes / add-ons in the order — change them in Order Summary'}
-        className="flex h-7 w-7 items-center justify-center transition-colors hover:bg-coffee active:bg-action-press disabled:cursor-not-allowed disabled:opacity-40"
+        className="flex h-7 w-7 items-center justify-center text-brand transition-colors hover:bg-beige active:bg-sun/40 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <Minus size={13} />
       </button>
@@ -152,15 +152,15 @@ function ProductCard({
         disabled={atStock}
         aria-label={`Add one more ${product.name}`}
         title={atStock ? `Only ${product.stock} left` : options ? 'Add another (choose size / add-ons)' : 'Add one more'}
-        className="flex h-7 w-7 items-center justify-center transition-colors hover:bg-coffee active:bg-action-press disabled:cursor-not-allowed disabled:opacity-40"
+        className="flex h-7 w-7 items-center justify-center text-brand transition-colors hover:bg-beige active:bg-sun/40 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <Plus size={13} />
       </button>
     </div>
   );
   const plusMark = (
-    <span aria-hidden className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md shadow-sm ${out ? 'bg-ink/15 text-white' : 'bg-action text-white group-hover:bg-coffee'}`}>
-      <Plus size={15} strokeWidth={2.5} />
+    <span aria-hidden className={`flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-semibold shadow-sm ${out ? 'border-border bg-mist text-ink/35' : 'border-border-strong bg-canvas text-brand group-hover:border-brand group-hover:bg-beige'}`}>
+      <Plus size={13} strokeWidth={2.5} />Add
     </span>
   );
 
@@ -297,9 +297,23 @@ function catLabel(name: string): string {
 
 // ── Category tile (picture + name) ──────────────────────────────────────────
 
-function CatTile({ active, label, image, icon, onClick }: {
+// Each category tile gets its own soft colour (cycled), so cashiers find a category at a glance.
+// The selected tile is mango with dark text (white on mango is too faint to read).
+const CAT_TONES = [
+  'border-[#FFD3BC] bg-[#FFE4D6]', // peach
+  'border-[#C8EBD3] bg-[#E1F5E8]', // leaf green
+  'border-[#F9D0E6] bg-[#FCE7F3]', // strawberry
+  'border-[#FDE68A] bg-[#FEF3C7]', // cream gold
+  'border-[#E4D2FD] bg-[#F3E8FF]', // lilac
+  'border-[#C3E5FC] bg-[#E0F2FE]', // sea blue
+  'border-[#FDF08A] bg-[#FEF9C3]', // lemon
+] as const;
+
+function CatTile({ active, label, image, icon, onClick, tone = 0 }: {
   active: boolean; label: string; image?: string; icon: React.ReactNode;
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Index into CAT_TONES (cycled); ignored for the selected tile. */
+  tone?: number;
 }) {
   const [failed, setFailed] = useState(false);
   return (
@@ -309,10 +323,10 @@ function CatTile({ active, label, image, icon, onClick }: {
       onClick={onClick}
       title={label}
       className={`flex w-[5rem] shrink-0 flex-col items-center gap-1 rounded-xl border px-1 pb-1.5 pt-1.5 text-center transition ${
-        active ? 'border-brand bg-brand text-white shadow-sm' : 'border-border bg-canvas text-ink/80 hover:border-brand/40 hover:shadow-sm'
+        active ? 'border-sun bg-sun text-ink shadow-sm' : `${CAT_TONES[tone % CAT_TONES.length]} text-ink/85 hover:border-brand/40 hover:shadow-sm`
       }`}
     >
-      <span className={`flex h-11 w-11 items-center justify-center overflow-hidden rounded-lg ${active && !(image && !failed) ? 'bg-white/15 text-white' : 'bg-mist text-ink/45'}`}>
+      <span className={`flex h-11 w-11 items-center justify-center overflow-hidden rounded-lg ${active && !(image && !failed) ? 'bg-white/35 text-ink' : 'bg-white/70 text-ink/55'}`}>
         {image && !failed
           ? <img src={image} alt="" loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
           : icon}
@@ -593,7 +607,7 @@ function PayDialog({
             onClick={() => onPay(false)}
             disabled={submitting || !canPay}
             aria-busy={submitting}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-green-600 py-3 text-base font-bold text-white shadow-md transition hover:bg-green-700 disabled:opacity-50"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-pay py-3 text-base font-bold text-white shadow-md transition hover:bg-teal-800 disabled:opacity-50"
           >
             {submitting ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
             Pay {fmtINR(sym, grandTotal)}
@@ -1606,9 +1620,10 @@ export function NewOrderPanel() {
               onClick={() => { pillsRef.current?.scrollTo({ left: 0 }); setActiveCat(''); }}
               icon={<LayoutGrid size={20} />}
             />
-            {categories.map(cat => (
+            {categories.map((cat, i) => (
               <CatTile
                 key={cat._id}
+                tone={i}
                 active={activeCat === cat._id}
                 label={catLabel(cat.name)}
                 image={cat.image || undefined}
@@ -2158,7 +2173,7 @@ export function NewOrderPanel() {
                   onClick={() => setShowPayment(true)}
                   disabled={submitting || !canPayOpen}
                   aria-busy={submitting}
-                  className="flex h-12 flex-1 items-center justify-between rounded-xl bg-green-600 px-4 text-base font-bold text-white shadow-md transition hover:bg-green-700 disabled:opacity-50"
+                  className="flex h-12 flex-1 items-center justify-between rounded-xl bg-pay px-4 text-base font-bold text-white shadow-md transition hover:bg-teal-800 disabled:opacity-50"
                 >
                   <span className="flex items-center gap-2">
                     {submitting ? <Loader2 size={17} className="animate-spin" /> : <CreditCard size={17} />}

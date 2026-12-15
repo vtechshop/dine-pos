@@ -169,17 +169,17 @@ function NavItemRow({ item, collapsed = false }: { item: NavItem; collapsed?: bo
       className={({ isActive }) =>
         `group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${collapsed ? 'md:justify-center md:px-0' : ''} ${
           isActive
-            ? 'bg-beige font-semibold text-brand before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-brand'
+            ? 'bg-sun font-semibold text-ink shadow-sm'
             : 'text-umber hover:bg-beige/60 hover:text-coffee'
         }`
       }
     >
       {({ isActive }) => (
         <>
-          <Icon size={16} className={`shrink-0 transition-colors ${isActive ? 'text-brand' : 'text-clay group-hover:text-coffee'}`} />
+          <Icon size={16} className={`shrink-0 transition-colors ${isActive ? 'text-ink' : 'text-clay group-hover:text-coffee'}`} />
           <span className={`flex-1 ${collapsed ? 'md:hidden' : ''}`}>{label}</span>
           {hint && (
-            <span className={`text-[9px] font-mono font-semibold ${collapsed ? 'md:hidden' : ''} ${isActive ? 'text-brand/70' : 'text-clay/70'}`}>
+            <span className={`text-[9px] font-mono font-semibold ${collapsed ? 'md:hidden' : ''} ${isActive ? 'text-ink/70' : 'text-clay/70'}`}>
               {hint}
             </span>
           )}
@@ -219,17 +219,17 @@ export function Sidebar({ isOpen = false, onClose, collapsed = false }: SidebarP
                 aria-label={collapsed ? item.label : undefined}
                 className={`group relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${collapsed ? 'md:justify-center md:px-0' : ''} ${
                   isActive
-                    ? 'bg-beige font-semibold text-brand before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-brand'
+                    ? 'bg-sun font-semibold text-ink shadow-sm'
                     : 'text-umber hover:bg-beige/60 hover:text-coffee'
                 }`}
               >
-                <Icon size={16} className={`shrink-0 transition-colors ${isActive ? 'text-brand' : 'text-clay group-hover:text-coffee'}`} />
+                <Icon size={16} className={`shrink-0 transition-colors ${isActive ? 'text-ink' : 'text-clay group-hover:text-coffee'}`} />
                 {/* One line per item: names like "Kitchen Queue" used to wrap beside the shortcut */}
                 <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-left ${hideMd}`}>{item.label}</span>
                 {/* Shortcut as a small key cap on hover / keyboard focus (also in the tooltip). It floats
                     over the end of the row, so showing it never pushes the name around. */}
                 {item.hint && (
-                  <kbd aria-hidden="true" className={`${hideMd} pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-canvas px-1 py-px font-mono text-[9px] font-semibold opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${isActive ? 'text-brand/80' : 'text-clay'}`}>
+                  <kbd aria-hidden="true" className={`${hideMd} pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-canvas px-1 py-px font-mono text-[9px] font-semibold opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${isActive ? 'text-ink' : 'text-clay'}`}>
                     {item.hint}
                   </kbd>
                 )}
