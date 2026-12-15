@@ -1390,7 +1390,7 @@ const TABS: TabDef[] = [
 // ── SettingsPage ──────────────────────────────────────────────────────────────
 
 export function SettingsPage() {
-  const { settings, loading, refresh } = useSettings();
+  const { settings, loading, refresh, error: loadError } = useSettings();
   // ?tab=staff (etc.) opens that tab (the Get started steps link there)
   const [tab, setTab] = useState<Tab>(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
@@ -1398,6 +1398,22 @@ export function SettingsPage() {
   });
 
   if (loading || !settings) {
+    // A failed load used to leave "Loading settings…" on screen for ever.
+    if (!settings && loadError && !loading) {
+      return (
+        <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+          <p className="text-sm font-semibold text-ink">Couldn't load settings</p>
+          <p className="max-w-sm text-sm text-ink/60">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          >
+            Try again
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="flex h-full items-center justify-center text-sm text-ink/30">
         Loading settings…
