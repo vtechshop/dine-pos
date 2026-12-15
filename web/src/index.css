@@ -53,28 +53,32 @@
 
   :root {
     /* Space-separated RGB — enables Tailwind opacity modifiers (bg-brand/20, text-ink/40).
-       Theme: espresso brown + warm ivory. Every colour in the app comes from these
-       tokens (see tailwind.config.js and src/theme/palette.ts). */
-    --brand:       128  90  59; /* #805A3B espresso — primary buttons, active/selected */
-    --brand-ink:   128  90  59; /* #805A3B — accent text (links, prices, totals) */
-    --coffee:       74  51  37; /* #4A3325 deep coffee — Pay, dark surfaces (bg-ink) */
-    --mocha:       161 123  92; /* #A17B5C secondary brown — hovers, secondary accents */
-    --ivory:       245 241 234; /* #F5F1EA warm ivory — sidebar, soft panels */
-    --beige:       234 227 217; /* #EAE3D9 light beige — hover / neutral buttons / tints */
-    --ink:          53  41  31; /* #35291F — primary text */
-    --muted:       129 118 109; /* #81766D — secondary text */
-    --umber:       103  88  75; /* #67584B — muted dark brown: nav text, unselected categories, labels */
-    --clay:        129 117 104; /* #817568 — nav icons */
-    --paper:       251 249 245; /* #FBF9F5 light ivory — total section, photo frames */
-    --action:      104  70  47; /* #68462F — important actions (Add, Pay); hover = coffee */
-    --action-press: 61  42  32; /* #3D2A20 — pressed state of important actions */
+       Theme: "Sunshine" (Dec 2026) — warm cream canvas, coral orange for selected / links,
+       mango highlight, teal for paying, real green / red / amber status colours. Every colour
+       in the app comes from these tokens (see tailwind.config.js and src/theme/palette.ts).
+       Text colours stay readable (WCAG AA) on white and on the cream canvas. */
+    --brand:       194  65  12; /* #C2410C coral orange — primary buttons, active/selected (white text 5.2:1) */
+    --brand-ink:   194  65  12; /* #C2410C — accent text (links, prices, totals) */
+    --coffee:       41  32  23; /* #292017 deep espresso — dark surfaces (bg-ink), hover text */
+    --mocha:       217 119   6; /* #D97706 amber — hovers, secondary accents */
+    --ivory:       252 246 236; /* #FCF6EC sunny cream — sidebar, soft panels */
+    --beige:       251 235 211; /* #FBEBD3 warm sand — hover / neutral buttons / tints */
+    --ink:          30  21  16; /* #1E1510 espresso charcoal — primary text */
+    --muted:       120 113 108; /* #78716C — secondary text (4.8:1 on white) */
+    --umber:        87  83  78; /* #57534E — nav text, unselected categories, labels */
+    --clay:        140 123 107; /* #8C7B6B — nav icons */
+    --paper:       255 251 243; /* #FFFBF3 — total section, photo frames */
+    --action:      194  65  12; /* #C2410C — important actions (Add) */
+    --action-press: 154  52  18; /* #9A3412 — pressed state of important actions */
     --canvas:      255 255 255; /* #FFFFFF — cards, header, inputs */
-    --mist:        243 240 235; /* #F3F0EB — page background */
-    --border:      229 222 213; /* #E5DED5 — dividers and input borders */
-    --border-strong: 214 204 191; /* #D6CCBF — search fields, a step firmer than --border */
-    --success:      79 138 112; /* #4F8A70 */
-    --warning:     213 160  76; /* #D5A04C */
-    --danger:      216  93  93; /* #D85D5D */
+    --mist:        250 248 242; /* #FAF8F2 — page background */
+    --border:      243 230 208; /* #F3E6D0 — dividers and input borders */
+    --border-strong: 226 201 160; /* #E2C9A0 — search fields, a step firmer than --border */
+    --sun:         245 158  11; /* #F59E0B mango — selected nav item / category (dark text on it) */
+    --pay:          15 118 110; /* #0F766E teal — Pay buttons (white text 5.5:1) */
+    --success:      22 163  74; /* #16A34A */
+    --warning:     245 158  11; /* #F59E0B */
+    --danger:      220  38  38; /* #DC2626 */
   }
 
   /* Tables: white and warm-ivory alternating rows (:where = no specificity, so a row's

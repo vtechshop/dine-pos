@@ -3,19 +3,19 @@
  * canvas, QR). Keep in step with the CSS variables in src/index.css.
  */
 export const PALETTE = {
-  espresso: '#805A3B',
-  coffee:   '#4A3325',
-  mocha:    '#A17B5C',
-  ivory:    '#F5F1EA',
-  beige:    '#EAE3D9',
-  page:     '#F3F0EB',
+  espresso: '#C2410C',
+  coffee:   '#292017',
+  mocha:    '#D97706',
+  ivory:    '#FCF6EC',
+  beige:    '#FBEBD3',
+  page:     '#FAF8F2',
   card:     '#FFFFFF',
-  ink:      '#35291F',
-  muted:    '#91877E',
-  border:   '#E5DED5',
-  success:  '#4F8A70',
-  warning:  '#D5A04C',
-  danger:   '#D85D5D',
+  ink:      '#1E1510',
+  muted:    '#78716C',
+  border:   '#F3E6D0',
+  success:  '#16A34A',
+  warning:  '#F59E0B',
+  danger:   '#DC2626',
 } as const;
 
 /** Series colours for charts, in order of use. */
@@ -23,8 +23,8 @@ export const CHART_COLORS = [
   PALETTE.espresso,
   PALETTE.coffee,
   PALETTE.mocha,
-  '#C9B79F',          // latte
-  '#6F7F8C',          // slate (calm contrast to the browns)
+  '#0D9488',          // teal
+  '#0284C7',          // sky
   PALETTE.warning,
   PALETTE.success,
   PALETTE.muted,

@@ -32,7 +32,7 @@ export function TopBar({ onMenuClick, onRefresh, sidebarCollapsed = false, onTog
 
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-canvas px-3 sm:px-5">
+      <header className="relative flex h-14 shrink-0 items-center justify-between gap-2 bg-canvas px-3 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-gradient-to-r after:from-sun after:via-orange-600 after:to-teal-600 sm:px-5">
         {/* Brand — on phones: logo + hotel name only, so the right-hand controls fit */}
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           {/* Hamburger — mobile only */}
