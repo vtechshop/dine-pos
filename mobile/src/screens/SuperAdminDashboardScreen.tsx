@@ -449,7 +449,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
   useEffect(() => {
     onSATokenExpired(() => {
       showAlert('Session Expired', 'Your session has expired. Please login again.', [
-        { text: 'OK', onPress: () => navigation.replace('SuperAdminLogin') },
+        { text: 'OK', onPress: () => navigation.replace('AdminLogin') },
       ]);
     });
   }, [navigation]);

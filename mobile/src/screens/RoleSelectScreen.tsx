@@ -11,6 +11,8 @@ import { RootStackParamList } from '../types';
 import { useSettings } from '../context/SettingsContext';
 import { useCart } from '../context/CartContext';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
+import { getKioskHotelId } from '../services/api';
+import { getLocalSettings } from '../database/localCacheDao';
 
 export const ROLE_IMG_KEYS = {
   customer: '@role_img_customer',
@@ -62,6 +64,11 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
 
   const [roleImgs, setRoleImgs] = useState({ customer: '', admin: '', staff: '' });
   const [hotelLogo, setHotelLogo] = useState('');
+  const [kioskHotelId, setKioskHotelId] = useState<string | null>(null);
+  useEffect(() => { getKioskHotelId().then(setKioskHotelId).catch(() => {}); }, []);
+  // "New hotel? Register here" shows only on a phone not yet set up for any hotel, so a
+  // hotel's own devices (and its customers) never see it. Settings stay cached after logout.
+  const deviceLinked = settings.isSetupComplete || !!getLocalSettings()?.isSetupComplete || !!kioskHotelId;
 
   useEffect(() => {
     AsyncStorage.multiGet([ROLE_IMG_KEYS.customer, ROLE_IMG_KEYS.admin, ROLE_IMG_KEYS.staff, HOTEL_LOGO_KEY])
@@ -164,16 +171,19 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
           })}
         </View>
 
-        <Pressable
-          style={styles.saLink}
-          onPress={() => navigation.navigate('SuperAdminLogin')}
-          accessibilityRole="link"
-          accessibilityLabel="Platform Admin login"
-        >
-          <MaterialIcons name="shield" size={13} color={Colors.textMuted} />
-          <Text style={styles.saLinkText}>Platform Admin</Text>
-          <MaterialIcons name="chevron-right" size={13} color={Colors.textMuted} />
-        </Pressable>
+        {!deviceLinked && (
+          <Pressable
+            style={styles.registerLink}
+            onPress={() => navigation.navigate('HotelRegister')}
+            accessibilityRole="button"
+            accessibilityLabel="Register a new hotel"
+          >
+            <MaterialIcons name="add-business" size={16} color={Colors.primary} />
+            <Text style={styles.registerLinkText}>
+              New hotel? <Text style={styles.registerLinkStrong}>Register here →</Text>
+            </Text>
+          </Pressable>
+        )}
       </Animated.View>
     </View>
   );
@@ -374,8 +384,8 @@ const styles = StyleSheet.create({
     marginLeft: 54 + Spacing.lg,
   },
 
-  // ── Platform Admin ─────────────────────────────────────────────────────────
-  saLink: {
+  // ── New hotel registration (unlinked phones only) ──────────────────────────
+  registerLink: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -383,11 +393,13 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.lg,
     marginTop: Spacing.xs,
   },
-  saLinkText: {
-    fontSize: FontSize.sm,
-    color: Colors.textMuted,
-    fontWeight: '500',
-    letterSpacing: 0.2,
+  registerLinkText: {
+    fontSize: FontSize.md,
+    color: Colors.textSecondary,
+  },
+  registerLinkStrong: {
+    color: Colors.primary,
+    fontWeight: '800',
   },
 });
 

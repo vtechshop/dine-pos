@@ -53,6 +53,7 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
     if (!hotelName.trim())                   { showAlert('Required', 'Business name is required.');               return; }
     if (!ownerName.trim())                   { showAlert('Required', 'Owner name is required.');                  return; }
     if (!/^\d{10}$/.test(phone.trim()))      { showAlert('Invalid',  'Enter a valid 10-digit mobile number.');   return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { showAlert('Invalid', 'Enter a valid email address.'); return; }
     if (!businessType)                        { showAlert('Required', 'Please select a business type.');           return; }
     if (!stateVal.trim())                    { showAlert('Required', 'State is required.');                       return; }
     if (!city.trim())                        { showAlert('Required', 'City is required.');                        return; }
@@ -63,7 +64,7 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
         hotelName:    hotelName.trim(),
         ownerName:    ownerName.trim(),
         phone:        phone.trim(),
-        ...(email.trim() ? { email: email.trim() } : {}),
+        email:        email.trim(),
         businessType: businessType as BusinessType,
         state:        stateVal.trim(),
         city:         city.trim(),
@@ -134,7 +135,7 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
           />
         </View>
 
-        <Text style={styles.label}>Email (optional)</Text>
+        <Text style={styles.label}>Email *</Text>
         <View style={[styles.inputWrap, emailFocus && styles.inputFocused]}>
           <MaterialIcons name="email" size={20} color={emailFocus ? Colors.primary : Colors.textSecondary} />
           <TextInput
@@ -205,7 +206,7 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
           }
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.loginRow} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.loginRow} onPress={() => navigation.reset({ index: 0, routes: [{ name: 'AdminLogin' }] })}>
           <Text style={styles.loginText}>Already registered? </Text>
           <Text style={[styles.loginText, { color: Colors.primary, fontWeight: '800' }]}>Login →</Text>
         </TouchableOpacity>

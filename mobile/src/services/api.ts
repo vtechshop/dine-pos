@@ -338,6 +338,7 @@ const fetchAPI = async <T>(
         // Don't retry other client errors (4xx)
         if (response.status < 500) {
           const err: any = new Error(errBody.message || 'Request failed');
+          err.status = response.status;
           if (errBody.code) err.code = errBody.code;
           if (errBody.hotelId) err.hotelId = String(errBody.hotelId);
           if (errBody.code === 'TRIAL_EXPIRED' || errBody.code === 'PLAN_EXPIRED') {

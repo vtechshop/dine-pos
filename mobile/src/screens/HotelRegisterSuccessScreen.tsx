@@ -23,7 +23,7 @@ const HotelRegisterSuccessScreen: React.FC<Props> = ({ navigation }) => {
 
       <TouchableOpacity
         style={styles.btn}
-        onPress={() => navigation.navigate('AdminLogin')}
+        onPress={() => navigation.reset({ index: 0, routes: [{ name: 'AdminLogin' }] })}
         activeOpacity={0.85}
       >
         <Text style={styles.btnText}>Back to Login</Text>

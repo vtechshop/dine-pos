@@ -9,7 +9,7 @@ import { RootStackParamList } from '../types';
 import { showAlert } from '../utils/alert';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { adminLogin, getSettings, requestCredentialReset, checkResetStatus, registerDevice, saveRefreshToken } from '../services/api';
+import { adminLogin, getSettings, requestCredentialReset, checkResetStatus, registerDevice, saveRefreshToken, superAdminLogin, setSuperAdminCredentials } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useFeatureFlags } from '../context/FeatureFlagsContext';
 import { APP_VERSION } from '../utils/constants';
@@ -126,6 +126,16 @@ const AdminLoginScreen: React.FC<Props> = ({ navigation, route }) => {
       if (msg.toLowerCase().includes('suspended')) {
         navigation.replace('HotelStatus', { status: 'suspended', hotelName: '' });
         return;
+      }
+      // Platform (Super Admin) credentials also sign in here. Tried only after the hotel login
+      // answers "wrong ID or password" (401); if that fails too, the hotel error is shown.
+      if ((error as any).status === 401) {
+        try {
+          await superAdminLogin(userId.trim(), password.trim());
+          setSuperAdminCredentials(userId.trim(), password.trim());
+          navigation.replace('SuperAdminDashboard');
+          return;
+        } catch { /* not Super Admin either */ }
       }
       shake();
       showAlert('Login Failed', msg || 'Invalid credentials');
