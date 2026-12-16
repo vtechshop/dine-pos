@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, Pressable, StyleSheet, StatusBar,
-  Animated, Easing, Image, Linking,
+  Animated, Easing, Image, Linking, Alert,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +27,7 @@ const DEFAULT_LOGO = require('../../assets/dinepos-logo.png');
 // DinePOS sales / support line, shown on a phone not yet set up for any hotel.
 const CONTACT_PHONE   = '6381356683';
 const CONTACT_DISPLAY = '+91 63813 56683';
+const CONTACT_EMAIL   = 'info@happya.in';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RoleSelect'>;
 
@@ -82,8 +83,12 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
   const showWelcome = kioskChecked && !deviceLinked;
 
   const openContact = () => {
-    showAlert('Contact us', `Call or WhatsApp us on ${CONTACT_DISPLAY}`, [
-      { text: 'Cancel', style: 'cancel' },
+    // Android shows at most 3 buttons, so no Cancel: tap outside or Back to close.
+    Alert.alert('Contact us', `Call or WhatsApp: ${CONTACT_DISPLAY}\nEmail: ${CONTACT_EMAIL}`, [
+      { text: 'Email', onPress: () => {
+        Linking.openURL(`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('DinePOS for my hotel')}`)
+          .catch(() => showAlert('Email', `Could not open an email app. Write to us at ${CONTACT_EMAIL}.`));
+      } },
       { text: 'WhatsApp', onPress: () => {
         Linking.openURL(`https://wa.me/91${CONTACT_PHONE}?text=${encodeURIComponent('Hi, I would like to know about DinePOS for my hotel.')}`)
           .catch(() => showAlert('WhatsApp', `Could not open WhatsApp. Message us on ${CONTACT_DISPLAY}.`));
@@ -92,7 +97,7 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
         Linking.openURL(`tel:+91${CONTACT_PHONE}`)
           .catch(() => showAlert('Call', `Could not start a call. Please call ${CONTACT_DISPLAY}.`));
       } },
-    ]);
+    ], { cancelable: true });
   };
 
   useEffect(() => {
