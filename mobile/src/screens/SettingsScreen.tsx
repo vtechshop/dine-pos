@@ -434,7 +434,7 @@ const SettingsScreen: React.FC = () => {
               ) : hotelLogo ? (
                 <Image source={{ uri: hotelLogo }} style={styles.roleImgPreview} resizeMode="cover" />
               ) : (
-                <Text style={{ fontSize: 28 }}>🏨</Text>
+                <Image source={require('../../assets/dinepos-logo.png')} style={styles.roleImgPreview} resizeMode="contain" />
               )}
               <View style={styles.roleImgEditBadge}>
                 <MaterialIcons name={uploadingLogo ? 'hourglass-empty' : 'edit'} size={11} color={Colors.white} />
@@ -442,7 +442,7 @@ const SettingsScreen: React.FC = () => {
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
               <Text style={styles.roleImgLabel}>Hotel Logo</Text>
-              <Text style={styles.roleImgSub}>{hotelLogo ? 'Custom logo set' : 'Using default 🏨 emoji'}</Text>
+              <Text style={styles.roleImgSub}>{hotelLogo ? 'Custom logo set' : 'Using the DinePOS logo'}</Text>
             </View>
             {hotelLogo ? (
               <TouchableOpacity onPress={removeHotelLogo} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>

@@ -22,6 +22,7 @@ export const ROLE_IMG_KEYS = {
 };
 
 export const HOTEL_LOGO_KEY = '@hotel_logo';
+const DEFAULT_LOGO = require('../../assets/dinepos-logo.png');
 
 // DinePOS sales / support line, shown on a phone not yet set up for any hotel.
 const CONTACT_PHONE   = '6381356683';
@@ -155,7 +156,7 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
             {hotelLogo ? (
               <Image source={{ uri: hotelLogo }} style={styles.brandLogoImage} resizeMode="cover" />
             ) : (
-              <Text style={styles.brandEmoji}>🏨</Text>
+              <Image source={DEFAULT_LOGO} style={styles.brandDefaultLogo} resizeMode="contain" />
             )}
           </View>
           <Text style={styles.brandName} numberOfLines={1}>
@@ -352,7 +353,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: Spacing.sm,
   },
-  brandEmoji: { fontSize: 38 },
+  brandDefaultLogo: { width: 74, height: 74 },
   brandLogoImage: { width: 80, height: 80, borderRadius: 40 },
   brandName: {
     fontSize: FontSize.xxxl,
