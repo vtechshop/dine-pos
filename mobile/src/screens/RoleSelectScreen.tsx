@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, Pressable, StyleSheet, StatusBar,
-  Animated, Easing, Image,
+  Animated, Easing, Image, Linking,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { useCart } from '../context/CartContext';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
 import { getKioskHotelId } from '../services/api';
 import { getLocalSettings } from '../database/localCacheDao';
+import { showAlert } from '../utils/alert';
 
 export const ROLE_IMG_KEYS = {
   customer: '@role_img_customer',
@@ -21,6 +22,10 @@ export const ROLE_IMG_KEYS = {
 };
 
 export const HOTEL_LOGO_KEY = '@hotel_logo';
+
+// DinePOS sales / support line, shown on a phone not yet set up for any hotel.
+const CONTACT_PHONE   = '6381356683';
+const CONTACT_DISPLAY = '+91 63813 56683';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RoleSelect'>;
 
@@ -65,10 +70,29 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
   const [roleImgs, setRoleImgs] = useState({ customer: '', admin: '', staff: '' });
   const [hotelLogo, setHotelLogo] = useState('');
   const [kioskHotelId, setKioskHotelId] = useState<string | null>(null);
-  useEffect(() => { getKioskHotelId().then(setKioskHotelId).catch(() => {}); }, []);
-  // "New hotel? Register here" shows only on a phone not yet set up for any hotel, so a
-  // hotel's own devices (and its customers) never see it. Settings stay cached after logout.
+  const [kioskChecked, setKioskChecked] = useState(false);
+  useEffect(() => {
+    getKioskHotelId().then(setKioskHotelId).catch(() => {}).finally(() => setKioskChecked(true));
+  }, []);
+  // A phone not yet set up for any hotel shows a welcome (Register / Contact us / Login)
+  // instead of the role list, so a hotel's own devices and its customers never see it.
+  // Settings stay cached after logout, so a set-up phone stays set up.
   const deviceLinked = settings.isSetupComplete || !!getLocalSettings()?.isSetupComplete || !!kioskHotelId;
+  const showWelcome = kioskChecked && !deviceLinked;
+
+  const openContact = () => {
+    showAlert('Contact us', `Call or WhatsApp us on ${CONTACT_DISPLAY}`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'WhatsApp', onPress: () => {
+        Linking.openURL(`https://wa.me/91${CONTACT_PHONE}?text=${encodeURIComponent('Hi, I would like to know about DinePOS for my hotel.')}`)
+          .catch(() => showAlert('WhatsApp', `Could not open WhatsApp. Message us on ${CONTACT_DISPLAY}.`));
+      } },
+      { text: 'Call', onPress: () => {
+        Linking.openURL(`tel:+91${CONTACT_PHONE}`)
+          .catch(() => showAlert('Call', `Could not start a call. Please call ${CONTACT_DISPLAY}.`));
+      } },
+    ]);
+  };
 
   useEffect(() => {
     AsyncStorage.multiGet([ROLE_IMG_KEYS.customer, ROLE_IMG_KEYS.admin, ROLE_IMG_KEYS.staff, HOTEL_LOGO_KEY])
@@ -135,9 +159,11 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
             )}
           </View>
           <Text style={styles.brandName} numberOfLines={1}>
-            {settings.hotelName || 'Dine POS'}
+            {deviceLinked ? (settings.hotelName || 'Dine POS') : 'DinePOS'}
           </Text>
-          <Text style={styles.brandTagline}>Hospitality Management System</Text>
+          <Text style={styles.brandTagline}>
+            {showWelcome ? 'Billing & POS for restaurants and hotels' : 'Hospitality Management System'}
+          </Text>
         </Animated.View>
       </View>
 
@@ -145,45 +171,72 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
       <Animated.View style={[styles.sheet, { paddingBottom: bottom + Spacing.md, transform: [{ translateY: sheetAnim }] }]}>
         <View style={styles.sheetHandle} />
 
-        <Text style={styles.sheetLabel}>SELECT YOUR ROLE</Text>
+        {showWelcome ? (
+          <Animated.View style={[styles.welcome, { opacity: rowAnims[0] }]}>
+            <Text style={styles.sheetLabel}>WELCOME</Text>
+            <Text style={styles.welcomeTitle}>Run your hotel on DinePOS</Text>
+            <Text style={styles.welcomeDesc}>Register your hotel to get started, or talk to us first.</Text>
 
-        <View style={styles.roleList}>
-          {ROLES.map(({ key, icon, label, desc, accent, accentBg }, i) => {
-            const imgUri = roleImgs[key as keyof typeof roleImgs];
-            const rowTranslateX = rowAnims[i].interpolate({ inputRange: [0, 1], outputRange: [24, 0] });
-            return (
-              <Animated.View
-                key={key}
-                style={{ opacity: rowAnims[i], transform: [{ translateX: rowTranslateX }] }}
-              >
-                <RoleRow
-                  icon={icon}
-                  label={label}
-                  desc={desc}
-                  accent={accent}
-                  accentBg={accentBg}
-                  imageUri={imgUri}
-                  isLast={i === ROLES.length - 1}
-                  onPress={() => handlePress(key)}
-                />
-              </Animated.View>
-            );
-          })}
-        </View>
+            <Pressable
+              style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}
+              onPress={() => navigation.navigate('HotelRegister')}
+              accessibilityRole="button"
+              accessibilityLabel="Register your hotel"
+            >
+              <MaterialIcons name="add-business" size={20} color={Colors.white} />
+              <Text style={styles.primaryBtnText}>Register your hotel</Text>
+            </Pressable>
 
-        {!deviceLinked && (
-          <Pressable
-            style={styles.registerLink}
-            onPress={() => navigation.navigate('HotelRegister')}
-            accessibilityRole="button"
-            accessibilityLabel="Register a new hotel"
-          >
-            <MaterialIcons name="add-business" size={16} color={Colors.primary} />
-            <Text style={styles.registerLinkText}>
-              New hotel? <Text style={styles.registerLinkStrong}>Register here →</Text>
-            </Text>
-          </Pressable>
-        )}
+            <Pressable
+              style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.85 }]}
+              onPress={openContact}
+              accessibilityRole="button"
+              accessibilityLabel="Contact us"
+            >
+              <MaterialIcons name="support-agent" size={20} color={Colors.primary} />
+              <Text style={styles.secondaryBtnText}>Contact us</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.loginLink}
+              onPress={() => navigation.replace('AdminLogin')}
+              accessibilityRole="button"
+              accessibilityLabel="Already registered? Login"
+            >
+              <Text style={styles.loginLinkText}>
+                Already registered? <Text style={styles.loginLinkStrong}>Login →</Text>
+              </Text>
+            </Pressable>
+          </Animated.View>
+        ) : deviceLinked ? (
+          <>
+          <Text style={styles.sheetLabel}>SELECT YOUR ROLE</Text>
+
+          <View style={styles.roleList}>
+            {ROLES.map(({ key, icon, label, desc, accent, accentBg }, i) => {
+              const imgUri = roleImgs[key as keyof typeof roleImgs];
+              const rowTranslateX = rowAnims[i].interpolate({ inputRange: [0, 1], outputRange: [24, 0] });
+              return (
+                <Animated.View
+                  key={key}
+                  style={{ opacity: rowAnims[i], transform: [{ translateX: rowTranslateX }] }}
+                >
+                  <RoleRow
+                    icon={icon}
+                    label={label}
+                    desc={desc}
+                    accent={accent}
+                    accentBg={accentBg}
+                    imageUri={imgUri}
+                    isLast={i === ROLES.length - 1}
+                    onPress={() => handlePress(key)}
+                  />
+                </Animated.View>
+              );
+            })}
+          </View>
+          </>
+        ) : null}
       </Animated.View>
     </View>
   );
@@ -384,23 +437,45 @@ const styles = StyleSheet.create({
     marginLeft: 54 + Spacing.lg,
   },
 
-  // ── New hotel registration (unlinked phones only) ──────────────────────────
-  registerLink: {
+  // ── Welcome (phone not set up for any hotel) ───────────────────────────────
+  welcome: { paddingBottom: Spacing.sm },
+  welcomeTitle: {
+    fontSize: FontSize.xl,
+    fontWeight: '800',
+    color: Colors.text,
+    letterSpacing: -0.2,
+  },
+  welcomeDesc: {
+    fontSize: FontSize.sm,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+    marginBottom: Spacing.xl,
+  },
+  primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.xs,
+    gap: Spacing.sm,
+    backgroundColor: Colors.primary,
+    borderRadius: BorderRadius.lg,
     paddingVertical: Spacing.lg,
-    marginTop: Spacing.xs,
   },
-  registerLinkText: {
-    fontSize: FontSize.md,
-    color: Colors.textSecondary,
+  primaryBtnText: { color: Colors.white, fontSize: FontSize.lg, fontWeight: '800' },
+  secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    borderRadius: BorderRadius.lg,
+    paddingVertical: Spacing.lg,
+    marginTop: Spacing.md,
   },
-  registerLinkStrong: {
-    color: Colors.primary,
-    fontWeight: '800',
-  },
+  secondaryBtnText: { color: Colors.primary, fontSize: FontSize.lg, fontWeight: '700' },
+  loginLink: { alignItems: 'center', paddingVertical: Spacing.lg, marginTop: Spacing.xs },
+  loginLinkText: { fontSize: FontSize.md, color: Colors.textSecondary },
+  loginLinkStrong: { color: Colors.primary, fontWeight: '800' },
 });
 
 export default RoleSelectScreen;
