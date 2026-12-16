@@ -102,8 +102,8 @@ android {
         applicationId 'com.jegatheswar.dinepos'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 93
-        versionName "1.5.27"
+        versionCode 94
+        versionName "1.5.28"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
@@ -193,4 +193,12 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+}
+
+// expo-updates writes the embedded app.manifest (the list of bundled images).
+// Gradle treats that task as up to date even when JS assets change, so a new
+// require()'d image was left out of the manifest and rendered blank in release.
+// Always regenerate it.
+tasks.matching { it.name.startsWith('create') && it.name.endsWith('UpdatesResources') }.configureEach {
+    outputs.upToDateWhen { false }
 }
