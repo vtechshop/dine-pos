@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import { markOwnOrder } from '../utils/orderChime';
 import type { OrdersResponse, KDSOrder } from '../types';
 
 export interface OrderCustomer {
@@ -112,10 +113,12 @@ export interface CreateOrderPayload {
 }
 
 export async function createOrder(payload: CreateOrderPayload): Promise<CashierOrderItem> {
-  return apiFetch<CashierOrderItem>('/orders', {
+  const created = await apiFetch<CashierOrderItem>('/orders', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  markOwnOrder(created?._id);   // placed on this screen: no new-order chime here
+  return created;
 }
 
 export async function cancelOrder(orderId: string): Promise<void> {
@@ -180,6 +183,7 @@ export async function payOrder(
   paymentMethod: string,
   splitDetails?: { cash: number; upi: number; card: number },
 ): Promise<CashierOrderItem> {
+  markOwnOrder(orderId);   // a held order sent to the kitchen from here: no chime here
   return apiFetch<CashierOrderItem>(`/orders/${orderId}/pay`, {
     method: 'POST',
     body: JSON.stringify({ paymentMethod, ...(splitDetails ? { splitDetails } : {}) }),
