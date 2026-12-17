@@ -29,33 +29,64 @@ export function configureAuth(opts: {
 }
 
 // ── Silent token refresh — singleton promise prevents concurrent refresh storms ─
-let _refreshPromise: Promise<boolean> | null = null;
+//   ok          – a fresh token is in localStorage; retry the request
+//   rejected    – the server refused the login (revoked / expired / inactive): sign out
+//   unavailable – the server could not answer (restarting, busy, offline): keep the login
+export type RefreshResult = 'ok' | 'rejected' | 'unavailable';
 
-async function silentRefresh(): Promise<boolean> {
+/** Only a definite "no" from the server ends the session; anything else is temporary. */
+export function refreshFailureOutcome(status: number | null): Exclude<RefreshResult, 'ok'> {
+  return status === 400 || status === 401 || status === 403 ? 'rejected' : 'unavailable';
+}
+
+const REFRESH_TIMEOUT_MS = 20_000;
+let _refreshPromise: Promise<RefreshResult> | null = null;
+
+async function refreshOnce(usedToken: string | null): Promise<RefreshResult> {
+  // Another tab (or an earlier refresh in this tab) already renewed the login since this
+  // request was sent: use that token. Refreshing again with the old refresh token would look
+  // like token theft to the server, which then signs out every tab.
+  const current = localStorage.getItem('pos_token');
+  if (current && current !== usedToken) {
+    const rt = localStorage.getItem('pos_refresh_token');
+    if (rt) _onTokenUpdated?.(current, rt);
+    return 'ok';
+  }
+  const rt = localStorage.getItem('pos_refresh_token');
+  if (!rt) return 'rejected';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ refreshToken: rt }),
+      signal:  controller.signal,
+    });
+    if (!res.ok) return refreshFailureOutcome(res.status);
+    const data = (await res.json()) as { token: string; refreshToken: string };
+    localStorage.setItem('pos_token',         data.token);
+    localStorage.setItem('pos_refresh_token', data.refreshToken);
+    _onTokenUpdated?.(data.token, data.refreshToken);
+    return 'ok';
+  } catch {
+    return 'unavailable';   // network error, timeout, or an unreadable reply
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function silentRefresh(usedToken: string | null): Promise<RefreshResult> {
   // Reuse an in-flight refresh rather than firing multiple concurrent ones
   if (_refreshPromise) return _refreshPromise;
-
-  _refreshPromise = (async (): Promise<boolean> => {
-    const rt = localStorage.getItem('pos_refresh_token');
-    if (!rt) return false;
-    try {
-      const res = await fetch(`${API_BASE}/auth/refresh`, {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ refreshToken: rt }),
-      });
-      if (!res.ok) return false;
-      const data = (await res.json()) as { token: string; refreshToken: string };
-      localStorage.setItem('pos_token',         data.token);
-      localStorage.setItem('pos_refresh_token', data.refreshToken);
-      _onTokenUpdated?.(data.token, data.refreshToken);
-      return true;
-    } catch {
-      return false;
-    }
-  })().finally(() => { _refreshPromise = null; });
-
-  return _refreshPromise;
+  const run = () => refreshOnce(usedToken);
+  // One refresh at a time across all open DinePOS tabs (Web Locks; run directly where missing)
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  const p: Promise<RefreshResult> = (async () => (
+    locks?.request ? await locks.request('dinepos-token-refresh', run) : run()
+  ))().finally(() => { _refreshPromise = null; });
+  _refreshPromise = p;
+  return p;
 }
 
 // Exposed so SocketContext can read the current token without importing React context
@@ -92,10 +123,15 @@ export async function apiFetch<T>(path: string, init: ExtendedInit = {}): Promis
     // not an expired session, so the page-reload redirect must not fire.
     const isAuthEndpoint = path === '/auth/login' || path === '/auth/cashier' || path === '/auth/kitchen';
     if (res.status === 401 && !_isRetry && !isAuthEndpoint) {
-      const refreshed = await silentRefresh();
-      if (refreshed) {
+      const refreshed = await silentRefresh(token);
+      if (refreshed === 'ok') {
         // Retry the original request with the new token now in localStorage
         return apiFetch<T>(path, { ...init, _isRetry: true });
+      }
+      if (refreshed === 'unavailable') {
+        // The server could not answer (restart, busy, no internet). Keep the login; the next
+        // request tries the refresh again.
+        throw new ApiError(503, 'Could not reach the server. You are still signed in — try again in a moment.', 'REFRESH_UNAVAILABLE');
       }
       // Refresh failed: clear auth state and force back to correct login page.
       // Super admin sessions have no refresh token — hotel API 401s fired from
