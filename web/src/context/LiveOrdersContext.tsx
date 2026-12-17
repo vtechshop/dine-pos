@@ -4,26 +4,7 @@ import type { LiveOrder, LiveOrderItem } from '../types';
 import { useSocket } from './SocketContext';
 import { apiFetch } from '../api/client';
 import { istDateString } from '../utils/istDate';
-
-function playNewOrderBeep() {
-  try {
-    const AudioCtx = window.AudioContext ?? (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx() as AudioContext;
-    const osc  = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.35, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.4);
-    osc.onended = () => ctx.close().catch(() => {});
-  } catch {
-    // audio not available — do not break order processing
-  }
-}
+import { playNewOrderChime, unlockOrderSound, isOwnOrder, OWN_ORDER_WAIT_MS } from '../utils/orderChime';
 
 interface LiveOrdersContextType {
   orders: LiveOrder[];
@@ -140,6 +121,17 @@ export function LiveOrdersProvider({ children }: { children: ReactNode }) {
   // back-fill (SEED) and any duplicate socket events don't double-beep.
   const beepedIds = useRef<Set<string>>(new Set());
 
+  // Browsers only allow sound after a click / key press on the page: switch it on then.
+  useEffect(() => {
+    const unlock = () => unlockOrderSound();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
   useEffect(() => {
     if (!socket) return;
 
@@ -150,10 +142,15 @@ export function LiveOrdersProvider({ children }: { children: ReactNode }) {
 
       dispatch({ type: 'ADD', order });
 
-      // Play beep once per unique order — not on SEED / reconnect back-fill
+      // Ring once per unique order — not on SEED / reconnect back-fill, and not for a bill
+      // placed on this screen (its id is known once our own request returns, hence the wait).
       if (!beepedIds.current.has(order.id)) {
         beepedIds.current.add(order.id);
-        playNewOrderBeep();
+        const ring = setTimeout(() => {
+          fadeTimers.current.delete(ring);
+          if (!isOwnOrder(order.id)) playNewOrderChime();
+        }, OWN_ORDER_WAIT_MS);
+        fadeTimers.current.add(ring);
       }
 
       // Highlight fades after 6 seconds

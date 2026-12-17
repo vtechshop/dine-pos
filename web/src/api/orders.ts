@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import { markOwnOrder } from '../utils/orderChime';
 import type { OrdersResponse, KDSOrder } from '../types';
 
 export interface OrderCustomer {
@@ -137,10 +138,12 @@ export interface CreateOrderPayload {
 }
 
 export async function createOrder(payload: CreateOrderPayload): Promise<CashierOrderItem> {
-  return apiFetch<CashierOrderItem>('/orders', {
+  const created = await apiFetch<CashierOrderItem>('/orders', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  markOwnOrder(created?._id);   // placed on this screen: no new-order chime here
+  return created;
 }
 
 // Batch 3 (3C): the reason is sent and stored (it was dropped). `refund: true` confirms that
@@ -223,6 +226,7 @@ export async function payOrder(
   splitDetails?: { cash: number; upi: number; card: number },
   reference = '',   // Batch 3 (3D): UPI / card reference, stored with the payment
 ): Promise<CashierOrderItem> {
+  markOwnOrder(orderId);   // a held order sent to the kitchen from here: no chime here
   return apiFetch<CashierOrderItem>(`/orders/${orderId}/pay`, {
     method: 'POST',
     body: JSON.stringify({ paymentMethod, ...(splitDetails ? { splitDetails } : {}), ...(reference ? { reference } : {}) }),
