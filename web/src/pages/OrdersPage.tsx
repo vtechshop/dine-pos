@@ -332,32 +332,12 @@ function OrderDetailDrawer({ order, sym, upiId, hotelName, onClose, onUpdated }:
         {/* ── Footer: contextual actions ── */}
         <div className="shrink-0 border-t border-border bg-canvas">
 
-          {/* pending → preparing */}
-          {order.status === 'pending' && (
-            <div className="px-5 py-3">
-              {actionErr && <p className="mb-2 text-xs text-rose-600">{actionErr}</p>}
-              <button
-                onClick={() => void doAction('preparing')}
-                disabled={acting}
-                className="w-full rounded-lg bg-brand py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand/90 disabled:opacity-50"
-              >
-                {acting ? 'Updating…' : 'Start Preparing'}
-              </button>
-            </div>
-          )}
-
-          {/* preparing → ready */}
-          {order.status === 'preparing' && (
-            <div className="px-5 py-3">
-              {actionErr && <p className="mb-2 text-xs text-rose-600">{actionErr}</p>}
-              <button
-                onClick={() => void doAction('ready')}
-                disabled={acting}
-                className="w-full rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-              >
-                {acting ? 'Updating…' : 'Mark Ready'}
-              </button>
-            </div>
+          {/* pending / preparing: kitchen steps belong to the Kitchen screen, not the admin
+              (owner, Dec 2026: "why admin should do start preparing") */}
+          {(order.status === 'pending' || order.status === 'preparing') && (
+            <p className="px-5 py-3 text-center text-xs text-ink/50" data-testid="kitchen-steps-note">
+              The kitchen updates this order from the Kitchen screen.
+            </p>
           )}
 
           {/* ready → served */}
