@@ -15,6 +15,15 @@ const PRINT_CAPTURE_DIR = process.env.DINEPOS_PRINT_CAPTURE_DIR || '';
 // fall back to its own print window (a black pop-up and sometimes a second copy).
 const PRINT_TIMEOUT_MS = 120_000;
 
+// Faster start on Windows: run the graphics and network parts inside the app instead of as
+// two extra helper programs. Antivirus (seen with McAfee) scans the app again every time it
+// starts a helper, and on one shop PC those two helpers alone added ~25 s before the window
+// appeared. Web pages still run in their own sandboxed helper.
+if (process.platform === 'win32') {
+  app.commandLine.appendSwitch('in-process-gpu');
+  app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
+}
+
 let mainWindow = null;
 
 // ── Saved settings (chosen receipt printer) ─────────────────────────────────
