@@ -784,6 +784,7 @@ export function NewOrderPanel() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts]     = useState<Product[]>([]);
   const [tables, setTables]         = useState<Table[]>([]);
+  const [tablesLoading, setTablesLoading] = useState(true);
   const [prodLoading, setProdLoading] = useState(true);
   const [activeCat, setActiveCat]   = useState<string>('');
   const pillsRef = useRef<HTMLDivElement | null>(null);
@@ -959,10 +960,17 @@ export function NewOrderPanel() {
     let cancelled = false;
     setProdLoading(true);
     const today = istDateString();
-    const [catRes, prodRes, tableRes, topRes] = await Promise.allSettled([
+    // Tables go into the Table drop-down as soon as they arrive. They used to wait for the menu
+    // and today's sales report too, so on a slow server the drop-down showed only
+    // "Walk-in / No table" for a while and a dine-in bill could go out without its table.
+    setTablesLoading(true);
+    void fetchTables()
+      .then(list => { if (!cancelled) setTables(list.filter((t: Table) => t.status !== 'inactive')); })
+      .catch(() => { /* no tables (feature off / offline): walk-in only */ })
+      .finally(() => { if (!cancelled) setTablesLoading(false); });
+    const [catRes, prodRes, topRes] = await Promise.allSettled([
       fetchCategories(),
       fetchProducts(),   // all dishes: out-of-stock ones show greyed and can be switched back on
-      fetchTables(),
       // "Top Today" uses the admin-only product report; cashiers would get 403
       role === 'admin' ? fetchProductSalesReport(today) : Promise.reject(new Error('admin only')),
     ]);
@@ -1006,7 +1014,6 @@ export function NewOrderPanel() {
         setServedFromCache(false);
       }
 
-      if (tableRes.status === 'fulfilled') setTables(tableRes.value.filter((t: Table) => t.status !== 'inactive'));
       if (topRes.status === 'fulfilled') {
         setTopToday(
           [...topRes.value.products]
@@ -1787,6 +1794,9 @@ export function NewOrderPanel() {
                 className="min-w-0 rounded-lg border border-border bg-canvas px-2.5 py-2 text-[13px] text-ink outline-none focus:border-brand/50"
               >
                 <option value="">Walk-in / No table</option>
+                {tablesLoading && tables.length === 0 && (
+                  <option value="__loading" disabled>Loading tables…</option>
+                )}
                 {/* Free tables, plus one picked from a table screen (it may already be occupied) */}
                 {tables.filter(t => t.status === 'available' || t._id === dineIn.tableId).map(t => (
                   <option key={t._id} value={t._id}>
