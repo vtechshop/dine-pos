@@ -945,7 +945,7 @@ export function NewOrderPanel() {
   const loadProducts = useCallback(async () => {
     let cancelled = false;
     setProdLoading(true);
-    const today = new Date().toISOString().split('T')[0];
+    const today = new Date().toISOString().split('T')[0];
     // Tables go into the Table drop-down as soon as they arrive. They used to wait for the menu
     // and today's sales report too, so on a slow server the drop-down showed only
     // "Walk-in / No table" for a while and a dine-in bill could go out without its table.
