@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useSettings } from '../../context/SettingsContext';
 import { Link } from 'react-router-dom';
-import { RefreshCw, AlertTriangle, TrendingUp, CreditCard, Smartphone, Trophy, CalendarCheck } from 'lucide-react';
+import { RefreshCw, AlertTriangle, TrendingUp, CreditCard, Smartphone, Trophy, CalendarCheck, UserPlus } from 'lucide-react';
 import { useLeadNotifications } from '../../context/LeadNotificationContext';
+import { pickNewRegistrations, NEW_REGISTRATION_DAYS } from '../../utils/newRegistrations';
 import {
   getDashboard,
   getSubscriptionRevenue,
@@ -408,6 +409,45 @@ function NewDemoRequestsCard() {
   );
 }
 
+/** Hotels that registered in the last few days — shown at the top so they are not missed. */
+function NewRegistrationsCard({ hotels }: { hotels: DashboardData['latestRegistrations'] }) {
+  const fresh = pickNewRegistrations(hotels);
+  if (fresh.length === 0) return null;
+  return (
+    <section className="rounded-xl border border-brand/30 bg-brand/5 p-4" aria-label="New registrations">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <UserPlus size={15} className="text-brand" />
+          {/* The server sends only the newest few hotels; if all of them are new there may be more. */}
+          {fresh.length}{fresh.length === hotels.length && hotels.length >= 10 ? '+' : ''} new registration{fresh.length === 1 ? '' : 's'}{' '}
+          <span className="font-normal text-ink/45">— last {NEW_REGISTRATION_DAYS} days</span>
+        </h2>
+        <Link to="/super-admin/hotels" className="shrink-0 text-xs font-medium text-brand hover:underline">
+          View all →
+        </Link>
+      </div>
+      <ul className="divide-y divide-brand/10">
+        {fresh.map(h => (
+          <li key={h._id}>
+            <Link
+              to={`/super-admin/hotels/${h._id}`}
+              className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2 text-sm hover:text-brand"
+            >
+              <span className="font-medium text-ink">{h.hotelName}</span>
+              <span className="text-ink/50">{h.ownerName} · {h.city || h.state}</span>
+              {h.phone && <span className="font-mono text-xs text-ink/60">{h.phone}</span>}
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${STATUS_BADGE[h.status] ?? ''}`}>
+                {h.status}
+              </span>
+              <span className="ml-auto text-xs text-ink/40">{fmtAgo(h.createdAt)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function SADashboardPage() {
   const { settings } = useSettings();
   const sym = settings?.currencySymbol ?? '₹';
@@ -526,6 +566,8 @@ export function SADashboardPage() {
           Refresh
         </button>
       </div>
+
+      <NewRegistrationsCard hotels={data!.latestRegistrations} />
 
       <NewDemoRequestsCard />
 
