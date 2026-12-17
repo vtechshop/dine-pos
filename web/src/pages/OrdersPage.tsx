@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCashier } from '../context/CashierContext';
-import { RefreshCw, Search, ChevronLeft, ChevronRight, Calendar, X, Banknote, CreditCard, Smartphone, CheckCircle2, Plus, ShoppingBag, Bike, QrCode, UtensilsCrossed } from 'lucide-react';
+import { RefreshCw, Search, ChevronLeft, ChevronRight, Calendar, X, Banknote, CreditCard, Smartphone, CheckCircle2, Plus, ShoppingBag, Bike, QrCode, UtensilsCrossed, Printer } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import type { OrderListItem } from '../types';
 import { fetchOrders, updateOrderStatus } from '../api/orders';
 import { Spinner } from '../components/ui/Spinner';
 import { useSettings } from '../context/SettingsContext';
 import { generateUpiUri } from '../utils/upiHelpers';
+import { printBill, type BillHeader } from '../utils/printBill';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -134,11 +135,12 @@ interface DrawerProps {
   sym: string;
   upiId: string;
   hotelName: string;
+  billHeader: BillHeader;
   onClose: () => void;
   onUpdated: (patch: Partial<OrderListItem> & { _id: string }) => void;
 }
 
-function OrderDetailDrawer({ order, sym, upiId, hotelName, onClose, onUpdated }: DrawerProps) {
+function OrderDetailDrawer({ order, sym, upiId, hotelName, billHeader, onClose, onUpdated }: DrawerProps) {
   const [acting,       setActing]     = useState(false);
   const [actionErr,    setActionErr]  = useState<string | null>(null);
   const [payMethod,    setPayMethod]  = useState<string>('cash');
@@ -149,22 +151,29 @@ function OrderDetailDrawer({ order, sym, upiId, hotelName, onClose, onUpdated }:
   const src     = SOURCE_BADGE[order.orderSource];
   const flowIdx = STATUS_FLOW.findIndex(s => s.key === order.status);
 
-  async function doAction(toStatus: string, extras?: { paymentMethod?: string }) {
+  async function doAction(toStatus: string, extras?: { paymentMethod?: string }): Promise<boolean> {
     setActing(true);
     setActionErr(null);
     try {
       await updateOrderStatus(order._id, toStatus, extras);
       onUpdated({ _id: order._id, status: toStatus as OrderListItem['status'] });
+      return true;
     } catch (e) {
       setActionErr(e instanceof Error ? e.message : 'Update failed');
+      return false;
     } finally {
       setActing(false);
     }
   }
 
-  // Collect payment: served → completed with payment method
+  // Collect payment: served → completed with payment method, then print the paid bill
+  // (owner, Dec 2026: the bill didn't print after "Payment Received").
   async function doCollectPayment() {
-    await doAction('completed', { paymentMethod: payMethod });
+    const method = payMethod;
+    if (!(await doAction('completed', { paymentMethod: method }))) return;
+    const completedAt = new Date().toISOString();
+    onUpdated({ _id: order._id, paymentMethod: method, completedAt });
+    printBill({ ...order, status: 'completed', paymentMethod: method }, billHeader);
   }
 
   return (
@@ -331,6 +340,20 @@ function OrderDetailDrawer({ order, sym, upiId, hotelName, onClose, onUpdated }:
 
         {/* ── Footer: contextual actions ── */}
         <div className="shrink-0 border-t border-border bg-canvas">
+
+          {/* Print / reprint the bill — any order that isn't cancelled */}
+          {order.status !== 'cancelled' && (
+            <div className="px-5 pt-3">
+              <button
+                type="button"
+                onClick={() => printBill(order, billHeader)}
+                data-testid="drawer-print-bill"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-sm font-medium text-ink/70 transition-colors hover:bg-mist"
+              >
+                <Printer size={14} /> Print bill
+              </button>
+            </div>
+          )}
 
           {/* pending / preparing: kitchen steps belong to the Kitchen screen, not the admin
               (owner, Dec 2026: "why admin should do start preparing") */}
@@ -800,6 +823,10 @@ export function OrdersPage() {
           sym={sym}
           upiId={settings?.upiId ?? ''}
           hotelName={settings?.hotelName ?? ''}
+          billHeader={{
+            hotelName: settings?.hotelName, address: settings?.address, phone: settings?.phone,
+            gstNumber: settings?.gstNumber, footerText: settings?.footerText, currencySymbol: sym,
+          }}
           onClose={() => setSelected(null)}
           onUpdated={handleUpdated}
         />
