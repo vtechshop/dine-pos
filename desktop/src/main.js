@@ -6,6 +6,8 @@ const path = require('path');
 const fs = require('fs');
 const { app, BrowserWindow, Menu, ipcMain, shell, dialog } = require('electron');
 const { appUrl, isAppUrl, linkAction, checkPrintRequest, choosePrinter } = require('./config');
+const { checkReceipt, receiptBytes, receiptText } = require('./receipt');
+const { sendRaw } = require('./rawPrint');
 
 const APP = appUrl();
 // Test hook: save each bill the site hands over to this folder instead of printing it.
@@ -79,6 +81,38 @@ async function printNow(html) {
   }
 }
 
+// ── Fast printing (plain-text receipt straight to the print queue) ──────────
+// About 1 s a bill instead of ~30 s on PCs where antivirus scans the browser's print helpers.
+// Answers fallback: true when the bill should be printed the normal way instead (fast printing
+// off, not Windows, or text the printer's font can't show such as ₹ or Tamil letters).
+const fastPrintOn = () => readSettings().fastPrint !== false;
+const paperMm = () => (readSettings().paperMm === 80 ? 80 : 58);
+
+function printReceipt(receipt) {
+  const job = printQueue.then(() => withTimeout(printReceiptNow(receipt), PRINT_TIMEOUT_MS));
+  printQueue = job.catch(() => {});
+  return job;
+}
+
+async function printReceiptNow(receipt) {
+  const bytes = receiptBytes(receipt, paperMm());
+  if (!bytes) return { ok: false, fallback: true, error: 'The bill has letters the printer font cannot print' };
+  if (PRINT_CAPTURE_DIR) {
+    fs.mkdirSync(PRINT_CAPTURE_DIR, { recursive: true });
+    const file = path.join(PRINT_CAPTURE_DIR, `receipt-${Date.now()}.txt`);
+    fs.writeFileSync(file, receiptText(receipt, paperMm()));
+    return { ok: true, printer: 'capture', file };
+  }
+  if (!fastPrintOn()) return { ok: false, fallback: true, error: 'Fast printing is off' };
+  if (process.platform !== 'win32') return { ok: false, fallback: true, error: 'Fast printing works on Windows only' };
+  // The printer list isn't asked for here: that starts one of the browser's print helpers
+  // (seconds on a PC with antivirus). The raw sender checks the printer and falls back to the
+  // Windows default itself.
+  const r = await sendRaw({ printer: readSettings().printer || '', doc: receipt.title || 'Bill', bytes, dir: app.getPath('userData') });
+  if (r.ok) return { ok: true, printer: r.printer || 'default', fast: true };
+  return { ok: false, fallback: !r.maybePrinted, error: r.error };
+}
+
 // One hidden window is kept ready for printing and reused for every bill. Opening a new
 // window per bill took 15-40 s on PCs where antivirus scans the app each time it starts a
 // window. Its page allows no scripts, no links and nothing loaded from outside (the CSP below),
@@ -134,9 +168,21 @@ ipcMain.handle('dinepos:print-html', async (event, html) => {
   return result;
 });
 
+ipcMain.handle('dinepos:print-receipt', async (event, receipt) => {
+  const from = event.senderFrame ? event.senderFrame.url : '';
+  if (!isAppUrl(from, APP)) { console.log('[print] refused: not the DinePOS site'); return { ok: false, error: 'Not allowed' }; }
+  const problem = checkReceipt(receipt);
+  if (problem) { console.log(`[print] refused: ${problem}`); return { ok: false, fallback: true, error: problem }; }
+  const result = await printReceipt(receipt);
+  console.log(`[print] fast ${result.ok ? 'ok' : 'failed'}: ${result.ok ? result.printer : result.error}`);
+  return result;
+});
+
 ipcMain.handle('dinepos:info', async () => ({
   version: app.getVersion(),
   printer: readSettings().printer || '',
+  fastPrint: fastPrintOn(),
+  paperMm: paperMm(),
 }));
 
 // ── Menu (receipt printer choice lives here) ─────────────────────────────────
@@ -146,11 +192,28 @@ const SAMPLE_BILL = `<!doctype html><html><head><meta charset="utf-8"><style>
 </style></head><body><h1>DinePOS</h1><div style="text-align:center">Test print</div><hr>
 <div>If you can read this, bills will print here.</div><hr><div style="text-align:center">${new Date().toLocaleString('en-IN')}</div></body></html>`;
 
+const SAMPLE_RECEIPT = () => ({
+  title: 'DinePOS test print',
+  lines: [
+    { type: 'text', text: 'DinePOS', align: 'center', bold: true, big: true },
+    { type: 'text', text: 'Test print', align: 'center' },
+    { type: 'rule' },
+    { type: 'text', text: 'If you can read this, bills will print here.' },
+    { type: 'pair', left: 'Sample item', right: 'Rs.100.00' },
+    { type: 'pair', left: 'TOTAL', right: 'Rs.100.00', bold: true, big: true },
+    { type: 'rule' },
+    { type: 'text', text: new Date().toLocaleString('en-IN'), align: 'center' },
+  ],
+});
+
 async function buildMenu() {
   const printers = await installedPrinters();
   const saved = readSettings().printer || '';
   const current = choosePrinter(saved, printers);
   const pick = name => { writeSettings({ ...readSettings(), printer: name }); void buildMenu(); };
+  const set = patch => { writeSettings({ ...readSettings(), ...patch }); void buildMenu(); };
+  const fast = fastPrintOn();
+  const paper = paperMm();
 
   const printerMenu = [
     { label: 'System default printer', type: 'radio', checked: current === '', click: () => pick('') },
@@ -161,11 +224,23 @@ async function buildMenu() {
     {
       label: 'Print a test bill',
       click: async () => {
-        const r = await printHtml(SAMPLE_BILL);
+        let r = await printReceipt(SAMPLE_RECEIPT());
+        if (!r.ok && r.fallback) r = await printHtml(SAMPLE_BILL);
         if (!r.ok) dialog.showErrorBox('Test print failed', `${r.error}\n\nCheck the printer is on, connected and has paper.`);
       },
     },
     { label: 'Refresh printer list', click: () => void buildMenu() },
+    { type: 'separator' },
+    ...(process.platform === 'win32' ? [{
+      label: 'Fast printing (plain text bills)', type: 'checkbox', checked: fast, click: () => set({ fastPrint: !fast }),
+    }] : []),
+    {
+      label: 'Paper width',
+      submenu: [
+        { label: '58 mm (2 inch)', type: 'radio', checked: paper === 58, click: () => set({ paperMm: 58 }) },
+        { label: '80 mm (3 inch)', type: 'radio', checked: paper === 80, click: () => set({ paperMm: 80 }) },
+      ],
+    },
   ];
 
   const template = [
