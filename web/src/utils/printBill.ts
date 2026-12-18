@@ -91,10 +91,87 @@ export function billHtml(bill: PrintableBill, h: BillHeader): string {
 </body></html>`;
 }
 
+// ── Plain-text receipt (desktop app fast printing) ──────────────────────────
+// The desktop app (1.0.3+) prints this as plain text straight to the receipt printer in about a
+// second. The printer's own font has no ₹, so amounts read "Rs."; a bill with other letters the
+// font can't show (Tamil, etc.) is refused there and printed the normal way instead.
+
+export type ReceiptLine =
+  | { type: 'text'; text: string; align?: 'left' | 'center' | 'right'; bold?: boolean; big?: boolean }
+  | { type: 'pair'; left: string; right: string; bold?: boolean; big?: boolean }
+  | { type: 'rule' };
+export interface Receipt { title: string; lines: ReceiptLine[] }
+
+/** Typographic characters the printer font lacks, swapped for plain ones. */
+const plain = (s: unknown) => String(s ?? '')
+  .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+  .replace(/[–—−]/g, '-').replace(/×/g, 'x').replace(/·/g, '-')
+  .replace(/…/g, '...').replace(/[ \t\r\n]+/g, ' ').trim();
+
+export function billReceipt(bill: PrintableBill, h: BillHeader): Receipt {
+  const sym = (h.currencySymbol ?? '₹') === '₹' ? 'Rs.' : plain(h.currencySymbol);
+  const money = (n: number) => `${sym}${(Math.round(n * 100) / 100).toFixed(2)}`;
+  const when = new Date(bill.createdAt).toLocaleString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+  const paid = bill.status === 'completed' || !!bill.paymentTime;
+  const tenders   = (bill.giftVoucherAmount || 0) + (bill.walletAmount || 0);
+  const settled   = bill.amountSettled || 0;
+  const partPaid  = !paid && settled > 0.005 && settled < bill.grandTotal - 0.005;
+  const where = bill.isParcel ? 'Takeaway' : bill.tableNumber ? `Table ${bill.tableNumber}` : '';
+
+  const L: ReceiptLine[] = [];
+  const indented = (s: string) => (/^ */.exec(s)?.[0] ?? '') + plain(s);    // keeps the indent of item lines
+  const text = (t: string, o: Omit<Extract<ReceiptLine, { type: 'text' }>, 'type' | 'text'> = {}) => L.push({ type: 'text', text: indented(t), ...o });
+  const pair = (l: string, r: string, o: { bold?: boolean; big?: boolean } = {}) => L.push({ type: 'pair', left: indented(l), right: plain(r), ...o });
+  const rule = () => L.push({ type: 'rule' });
+
+  text(h.hotelName || 'Bill', { align: 'center', bold: true, big: true });
+  if (h.address)   text(h.address, { align: 'center' });
+  if (h.phone)     text(`Ph: ${h.phone}`, { align: 'center' });
+  if (h.gstNumber) text(`GSTIN: ${h.gstNumber}`, { align: 'center' });
+  rule();
+  text(`Bill: ${bill.orderNumber}`);
+  text(when);
+  if (where) text(where);
+  if (bill.customerName) text(`Customer: ${bill.customerName}`);
+  rule();
+  for (const i of bill.items) {
+    text(`${i.productName}${i.variantName ? ` (${i.variantName})` : ''}`);
+    for (const m of i.selectedModifiers ?? []) text(`  + ${m.modifierOptionName}${m.modifierPrice ? ` ${money(m.modifierPrice)}` : ''}`);
+    if (i.notes) text(`  Note: ${i.notes}`);
+    pair(`  ${i.quantity} x ${money(i.price)}`, money(i.total));
+  }
+  rule();
+  pair('Subtotal', money(bill.subtotal));
+  pair('Tax', money(bill.taxTotal));
+  if (bill.discountAmount)    pair('Discount', `-${money(bill.discountAmount)}`);
+  if (bill.couponDiscount)    pair('Coupon', `-${money(bill.couponDiscount)}`);
+  if (bill.loyaltyDiscount)   pair('Loyalty', `-${money(bill.loyaltyDiscount)}`);
+  if (bill.paymentDiscount)   pair('Discount at payment', `-${money(bill.paymentDiscount)}`);
+  if (bill.deliveryFee)       pair('Delivery', money(bill.deliveryFee));
+  if (tenders > 0)            pair('Bill total', money(bill.grandTotal + tenders));
+  if (bill.giftVoucherAmount) pair('Gift voucher', `-${money(bill.giftVoucherAmount)}`);
+  if (bill.walletAmount)      pair('Wallet', `-${money(bill.walletAmount)}`);
+  pair(tenders > 0 ? 'TO PAY' : 'TOTAL', money(bill.grandTotal), { bold: true, big: true });
+  if (partPaid) {
+    pair('Paid', money(settled));
+    pair('Balance due', money(bill.grandTotal - settled), { bold: true });
+  }
+  text(paid ? `[ PAID${bill.paymentMethod ? ' - ' + String(bill.paymentMethod).toUpperCase() : ''} ]` : '[ NOT PAID ]', { align: 'center', bold: true });
+  rule();
+  text(h.footerText || 'Thank you! Visit again.', { align: 'center' });
+  return { title: plain(`Bill ${bill.orderNumber}`), lines: L };
+}
+
+type DesktopResult = { ok: boolean; fallback?: boolean; error?: string };
+
 /** The DinePOS desktop app (Windows / Mac) adds this to the page; plain browsers don't have it. */
 interface DineposDesktop {
   isDesktop: true;
-  printHtml(html: string): Promise<{ ok: boolean; error?: string }>;
+  printHtml(html: string): Promise<DesktopResult>;
+  /** Desktop app 1.0.3 and later */
+  printReceipt?(receipt: Receipt): Promise<DesktopResult>;
 }
 
 export function desktopApp(): DineposDesktop | null {
@@ -110,9 +187,21 @@ export function printBill(bill: PrintableBill, header: BillHeader): void {
   const html = billHtml(bill, header);
   const desk = desktopApp();
   if (desk) {
-    desk.printHtml(html)
+    const viaHtml = () => desk.printHtml(html)
       .then(r => { if (!r || !r.ok) printInFrame(html); })
       .catch(() => printInFrame(html));
+    if (typeof desk.printReceipt !== 'function') { void viaHtml(); return; }
+    // Fast plain-text printing first; the normal print only when the app says to (never both,
+    // so a bill is not printed twice).
+    desk.printReceipt(billReceipt(bill, header))
+      .then(
+        r => {
+          if (r && r.ok) return;
+          if (r && r.fallback) { void viaHtml(); return; }
+          printInFrame(html);           // may or may not have printed: let the person decide
+        },
+        () => { void viaHtml(); },      // the request never reached the app
+      );
     return;
   }
   printInFrame(html);
