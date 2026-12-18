@@ -115,11 +115,9 @@ export function billReceipt(bill: PrintableBill, h: BillHeader): Receipt {
     day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
   const paid = bill.status === 'completed' || !!bill.paymentTime;
-  const tenders   = (bill.giftVoucherAmount || 0) + (bill.walletAmount || 0);
-  const settled   = bill.amountSettled || 0;
-  const partPaid  = !paid && settled > 0.005 && settled < bill.grandTotal - 0.005;
   const where = bill.isParcel ? 'Takeaway' : bill.tableNumber ? `Table ${bill.tableNumber}` : '';
 
+  // Same lines as billHtml on this branch (it has no coupon / wallet / item-option lines).
   const L: ReceiptLine[] = [];
   const indented = (s: string) => (/^ */.exec(s)?.[0] ?? '') + plain(s);    // keeps the indent of item lines
   const text = (t: string, o: Omit<Extract<ReceiptLine, { type: 'text' }>, 'type' | 'text'> = {}) => L.push({ type: 'text', text: indented(t), ...o });
@@ -137,27 +135,14 @@ export function billReceipt(bill: PrintableBill, h: BillHeader): Receipt {
   if (bill.customerName) text(`Customer: ${bill.customerName}`);
   rule();
   for (const i of bill.items) {
-    text(`${i.productName}${i.variantName ? ` (${i.variantName})` : ''}`);
-    for (const m of i.selectedModifiers ?? []) text(`  + ${m.modifierOptionName}${m.modifierPrice ? ` ${money(m.modifierPrice)}` : ''}`);
-    if (i.notes) text(`  Note: ${i.notes}`);
+    text(i.productName);
     pair(`  ${i.quantity} x ${money(i.price)}`, money(i.total));
   }
   rule();
   pair('Subtotal', money(bill.subtotal));
   pair('Tax', money(bill.taxTotal));
-  if (bill.discountAmount)    pair('Discount', `-${money(bill.discountAmount)}`);
-  if (bill.couponDiscount)    pair('Coupon', `-${money(bill.couponDiscount)}`);
-  if (bill.loyaltyDiscount)   pair('Loyalty', `-${money(bill.loyaltyDiscount)}`);
-  if (bill.paymentDiscount)   pair('Discount at payment', `-${money(bill.paymentDiscount)}`);
-  if (bill.deliveryFee)       pair('Delivery', money(bill.deliveryFee));
-  if (tenders > 0)            pair('Bill total', money(bill.grandTotal + tenders));
-  if (bill.giftVoucherAmount) pair('Gift voucher', `-${money(bill.giftVoucherAmount)}`);
-  if (bill.walletAmount)      pair('Wallet', `-${money(bill.walletAmount)}`);
-  pair(tenders > 0 ? 'TO PAY' : 'TOTAL', money(bill.grandTotal), { bold: true, big: true });
-  if (partPaid) {
-    pair('Paid', money(settled));
-    pair('Balance due', money(bill.grandTotal - settled), { bold: true });
-  }
+  if (bill.discountAmount) pair('Discount', `-${money(bill.discountAmount)}`);
+  pair('TOTAL', money(bill.grandTotal), { bold: true, big: true });
   text(paid ? `[ PAID${bill.paymentMethod ? ' - ' + String(bill.paymentMethod).toUpperCase() : ''} ]` : '[ NOT PAID ]', { align: 'center', bold: true });
   rule();
   text(h.footerText || 'Thank you! Visit again.', { align: 'center' });

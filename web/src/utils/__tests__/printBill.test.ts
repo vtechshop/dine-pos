@@ -135,14 +135,9 @@ describe('billReceipt (plain-text bill for fast printing)', () => {
     expect(JSON.stringify(r)).not.toContain('₹');
   });
 
-  it('keeps every amount line that the HTML bill has (discounts, tenders, part payment)', () => {
-    const t = texts(billReceipt({
-      ...bill, discountAmount: 5, couponDiscount: 10, loyaltyDiscount: 2, paymentDiscount: 1, deliveryFee: 30,
-      giftVoucherAmount: 20, walletAmount: 3, amountSettled: 40, grandTotal: 92,
-    }, {}));
-    for (const s of ['Discount|-Rs.5.00', 'Coupon|-Rs.10.00', 'Loyalty|-Rs.2.00', 'Discount at payment|-Rs.1.00',
-      'Delivery|Rs.30.00', 'Bill total|Rs.115.00', 'Gift voucher|-Rs.20.00', 'Wallet|-Rs.3.00', 'TO PAY|Rs.92.00',
-      'Paid|Rs.40.00', 'Balance due|Rs.52.00', '[ NOT PAID ]']) expect(t).toContain(s);
+  it('keeps every amount line that the HTML bill has on this branch (discount)', () => {
+    const t = texts(billReceipt({ ...bill, discountAmount: 5, grandTotal: 98.95 }, {}));
+    for (const s of ['Subtotal|Rs.99.00', 'Tax|Rs.4.95', 'Discount|-Rs.5.00', 'TOTAL|Rs.98.95', '[ NOT PAID ]']) expect(t).toContain(s);
   });
 
   it('swaps typographic marks for plain ones, but leaves Tamil as it is (the app then prints the normal way)', () => {
