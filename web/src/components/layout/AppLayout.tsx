@@ -9,6 +9,8 @@ import { StatusBar } from './StatusBar';
 import { WaiterCallAlerts } from './WaiterCallAlerts';
 import { MaintenancePage } from '../../pages/MaintenancePage';
 import { getPublicRemoteConfig } from '../../api/remoteConfig';
+import { SetupLockProvider } from '../../context/SetupLockContext';
+import { SetupGate } from './SetupGate';
 
 
 export function AppLayout() {
@@ -70,6 +72,7 @@ export function AppLayout() {
   }
 
   return (
+    <SetupLockProvider>
     <div data-print-expand className="flex h-full flex-col overflow-hidden bg-mist">
       {/* data-print-hide / data-print-expand: see index.css (P4-RPT-10) */}
       <div data-print-hide className="contents">
@@ -90,7 +93,7 @@ export function AppLayout() {
           {/* Pages size themselves with h-full; this wrapper is what's left
               below the banner, so the banner can't push their bottom off-screen. */}
           <div data-print-expand className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <Fragment key={refreshKey}><Outlet /></Fragment>
+            <Fragment key={refreshKey}><SetupGate><Outlet /></SetupGate></Fragment>
           </div>
         </main>
 
@@ -105,5 +108,6 @@ export function AppLayout() {
       {/* Phase 5 · Batch 4: QR guests' waiter calls (not on the kitchen display) */}
       {role !== 'kitchen' && <WaiterCallAlerts />}
     </div>
+    </SetupLockProvider>
   );
 }

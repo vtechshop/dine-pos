@@ -2,79 +2,17 @@
 // hotel's own data (nothing is stored for it). Only for hotels still setting up: once the hotel has
 // taken any order it is up and running and the card never shows again (owner, 10 Dec 2026). It also
 // hides once every step is done, or when the admin dismisses it on this device.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, X, ArrowRight } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import { useAuth } from '../../context/AuthContext';
 import { useCashier } from '../../context/CashierContext';
-import { fetchTables } from '../../api/tables';
-import { fetchCategories, fetchProducts } from '../../api/products';
-import { fetchCashiers } from '../../api/staff';
-import { fetchOrders } from '../../api/orders';
+import { useSetupLock } from '../../context/SetupLockContext';
 
-export interface SetupCounts {
-  tables: number;
-  categories: number;
-  items: number;
-  cashiers: number;
-  orders: number;
-}
-
-export interface SetupStep {
-  key: string;
-  title: string;
-  detail: string;
-  done: boolean;
-  to: string;
-  action: string;
-}
-
-/** The steps, in order, with whether each is done. Pure — tested in utils/__tests__/getStarted.test.ts. */
-export function setupSteps(
-  s: { hotelName?: string; address?: string; phone?: string } | null | undefined,
-  c: SetupCounts,
-): SetupStep[] {
-  return [
-    {
-      key: 'details', title: 'Add your hotel details',
-      detail: 'Name, address and phone for your bills (GSTIN and FSSAI too, if you have them).',
-      done: !!(s?.hotelName?.trim() && s?.address?.trim() && s?.phone?.trim()),
-      to: '/settings', action: 'Open settings',
-    },
-    {
-      key: 'tables', title: 'Add your tables',
-      detail: 'Name and number the tables guests sit at, so dine-in orders go to the right table.',
-      done: c.tables > 0, to: '/tables', action: 'Add tables',
-    },
-    {
-      key: 'categories', title: 'Build your menu',
-      detail: 'Start with categories like Starters, Biryani or Drinks.',
-      done: c.categories > 0, to: '/products?tab=categories', action: 'Add categories',
-    },
-    {
-      key: 'items', title: 'Add items to your menu',
-      detail: 'Add each dish with its price, tax and a photo.',
-      done: c.items > 0, to: '/products', action: 'Add items',
-    },
-    {
-      key: 'cashier', title: 'Add a cashier',
-      detail: 'Give your counter staff their own login PIN.',
-      done: c.cashiers > 0, to: '/settings?tab=staff', action: 'Add cashier',
-    },
-    {
-      key: 'order', title: 'Take your first order',
-      detail: 'Try a bill end to end: pick dishes, take payment and print.',
-      done: c.orders > 0, to: '/cashier', action: 'New order',
-    },
-  ];
-}
-
-/** Show the card only while the hotel is still setting up: no order yet, and a step left to do. */
-export function showGetStarted(steps: SetupStep[], c: SetupCounts): boolean {
-  if (c.orders > 0) return false;            // already taking orders = up and running
-  return steps.some(s => !s.done);
-}
+import { setupSteps, showGetStarted } from '../../utils/getStarted';
+export { setupSteps, showGetStarted } from '../../utils/getStarted';
+export type { SetupCounts, SetupStep } from '../../utils/getStarted';
 
 const dismissKey = (hotelId: string | null) => `pos_getstarted_dismissed_${hotelId ?? 'x'}`;
 
@@ -82,30 +20,17 @@ export function GetStartedCard() {
   const { settings } = useSettings();
   const { hotelId } = useAuth();
   const { setActiveTab } = useCashier();
-  const [counts, setCounts] = useState<SetupCounts | null>(null);
+  // Counts come from the setup lock (loaded once for the whole app, see SetupLockContext).
+  const { counts, locked, required } = useSetupLock();
   const [dismissed, setDismissed] = useState(() => {
     try { return localStorage.getItem(dismissKey(hotelId)) === '1'; } catch { return false; }
   });
 
-  useEffect(() => {
-    if (dismissed) return;
-    let live = true;
-    const n = <T,>(p: Promise<T[]>) => p.then(a => a.length).catch(() => 0);
-    void Promise.all([
-      n(fetchTables()),
-      n(fetchCategories()),
-      n(fetchProducts()),
-      n(fetchCashiers()),
-      fetchOrders({ limit: 1 }).then(r => r.total).catch(() => 0),
-    ]).then(([tables, categories, items, cashiers, orders]) => {
-      if (live) setCounts({ tables, categories, items, cashiers, orders });
-    });
-    return () => { live = false; };
-  }, [dismissed]);
 
-  if (dismissed || !counts) return null;
-  const steps = setupSteps(settings, counts);
-  if (!showGetStarted(steps, counts)) return null;
+  if (!counts) return null;
+  // Locked: only the steps that unlock DinePOS, always shown, no Hide button.
+  const steps = locked ? required : setupSteps(settings, counts);
+  if (!locked && (dismissed || !showGetStarted(steps, counts))) return null;
   const doneCount = steps.filter(s => s.done).length;
   const next = steps.find(s => !s.done)!;
   const who = settings?.ownerName?.trim() || settings?.hotelName?.trim() || 'there';
@@ -115,11 +40,13 @@ export function GetStartedCard() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold text-ink">Hello {who}!</h2>
-          <p className="mt-1 text-sm font-medium text-ink/70">Complete these steps to get started</p>
+          <p className="mt-1 text-sm font-medium text-ink/70">
+            {locked ? 'Finish these steps to unlock DinePOS' : 'Complete these steps to get started'}
+          </p>
         </div>
         <div className="flex items-center gap-3">
           <span className="whitespace-nowrap text-xs font-medium text-ink/55">{doneCount} of {steps.length} done</span>
-          <button
+          {!locked && <button
             type="button"
             onClick={() => { setDismissed(true); try { localStorage.setItem(dismissKey(hotelId), '1'); } catch { /* private mode */ } }}
             aria-label="Hide the get started steps"
@@ -127,7 +54,7 @@ export function GetStartedCard() {
             className="rounded-md p-1 text-ink/35 hover:bg-mist hover:text-ink/70"
           >
             <X size={16} />
-          </button>
+          </button>}
         </div>
       </div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-mist" aria-hidden>
@@ -166,6 +93,11 @@ export function GetStartedCard() {
           </li>
         ))}
       </ol>
+      {locked && (
+        <p className="mt-2 text-xs text-ink/50" data-testid="setup-optional">
+          After that, you can also add a cashier and take your first order.
+        </p>
+      )}
     </section>
   );
 }
