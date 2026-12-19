@@ -21,6 +21,14 @@ test('the switches are set before the app is ready (top level, ahead of whenRead
   assert.ok(src.indexOf("appendSwitch('in-process-gpu')") < src.indexOf('app.whenReady('));
 });
 
+// Regression (Dec 2026, 1.0.3): with in-process GPU the main window stayed completely black on
+// the shop PC; the same build with GPU drawing turned off showed the login page.
+test('Windows start turns off GPU drawing (black window with in-process GPU)', () => {
+  const block = src.match(/if \(process\.platform === 'win32'\) \{([\s\S]*?)\n\}/);
+  assert.match(block[1], /app\.disableHardwareAcceleration\(\)/);
+  assert.ok(src.indexOf('app.disableHardwareAcceleration()') < src.indexOf('app.whenReady('));
+});
+
 test('web pages keep their sandbox (no-sandbox switches are never added)', () => {
   assert.doesNotMatch(src, /appendSwitch\('no-sandbox'\)|disable-gpu-sandbox|sandbox:\s*false/);
 });
