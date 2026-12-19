@@ -66,10 +66,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.name }}
+          # latest*.yml + .blockmap: the files the installed app reads to update itself
+          # (desktop/src/autoUpdate.js). The Mac one is unused (unsigned apps cannot self-update).
           path: |
             desktop/dist/DinePOS-Setup.exe
+            desktop/dist/DinePOS-Setup.exe.blockmap
+            desktop/dist/latest.yml
             desktop/dist/DinePOS-Mac.dmg
             desktop/dist/DinePOS-Linux.AppImage
+            desktop/dist/latest-linux.yml
           if-no-files-found: error
           retention-days: 14
 
@@ -94,6 +99,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la installers
+          # The installed apps update themselves from these; a release without them breaks updates.
+          for f in latest.yml latest-linux.yml DinePOS-Setup.exe.blockmap; do
+            [ -f "installers/$f" ] || { echo "Missing $f (needed for app self-update)"; exit 1; }
+          done
           version="${GITHUB_REF_NAME#desktop-v}"
           gh release create "$GITHUB_REF_NAME" installers/* \
             --repo "$GITHUB_REPOSITORY" \
