@@ -107,15 +107,31 @@ export async function apiFetch<T>(path: string, init: ExtendedInit = {}): Promis
   const timeoutId = setTimeout(() => controller.abort(), 20_000);
 
   const isFormData = fetchInit.body instanceof FormData;
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...fetchInit,
-    signal: fetchInit.signal ?? controller.signal,
-    headers: {
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(fetchInit.headers as Record<string, string> | undefined),
-    },
-  }).finally(() => clearTimeout(timeoutId));
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...fetchInit,
+      signal: fetchInit.signal ?? controller.signal,
+      headers: {
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(fetchInit.headers as Record<string, string> | undefined),
+      },
+    }).finally(() => clearTimeout(timeoutId));
+  } catch (err) {
+    // Pages show error.message as is. The browser's own texts ("signal is aborted without
+    // reason", "Failed to fetch") mean nothing to staff, so say what happened. The error kinds
+    // stay the same (timeout / network) so the offline bill queue still retries them.
+    if (!fetchInit.signal && controller.signal.aborted) {
+      const timeout = new Error('The server took too long to answer. Please try again.');
+      timeout.name = 'TimeoutError';
+      throw timeout;
+    }
+    if (err instanceof TypeError) {
+      throw new TypeError('Could not reach the server. Check the internet connection and try again.');
+    }
+    throw err;
+  }
 
   if (!res.ok) {
     // ── H-03: 401 interception — attempt silent refresh then retry once ─────
