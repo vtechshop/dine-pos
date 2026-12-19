@@ -1,7 +1,7 @@
 {
   "name": "dinepos-desktop",
   "productName": "DinePOS",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "DinePOS for Windows and Mac - prints bills straight to the receipt printer",
   "author": "DinePOS",
@@ -54,11 +54,20 @@
       "icon": "assets/icon.png",
       "category": "Office",
       "artifactName": "DinePOS-Linux.${ext}"
-    }
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/vtechshop/dine-pos/releases/latest/download"
+      }
+    ]
   },
   "devDependencies": {
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0"
   },
-  "homepage": "https://dinepos.happya.in/download"
+  "homepage": "https://dinepos.happya.in/download",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
 }

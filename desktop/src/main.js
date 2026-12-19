@@ -4,7 +4,8 @@
 
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, Menu, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, shell, dialog, Notification } = require('electron');
+const { startAutoUpdate } = require('./autoUpdate');
 const { appUrl, isAppUrl, linkAction, checkPrintRequest, choosePrinter } = require('./config');
 const { checkReceipt, receiptBytes, receiptText } = require('./receipt');
 const { sendRaw } = require('./rawPrint');
@@ -31,6 +32,9 @@ if (process.platform === 'win32') {
 }
 
 let mainWindow = null;
+// Self-update (see autoUpdate.js): null where not possible; updateReady = downloaded version.
+let updater = null;
+let updateReady = '';
 
 // ── Saved settings (chosen receipt printer) ─────────────────────────────────
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -252,6 +256,10 @@ async function buildMenu() {
     {
       label: 'DinePOS',
       submenu: [
+        ...(updateReady ? [
+          { label: `Restart to update (version ${updateReady})`, click: () => updater && updater.restartNow() },
+          { type: 'separator' },
+        ] : []),
         { label: 'Home', accelerator: 'Alt+Home', click: () => mainWindow && mainWindow.loadURL(APP.href) },
         { role: 'reload' },
         { type: 'separator' },
@@ -266,11 +274,24 @@ async function buildMenu() {
       label: 'Help',
       submenu: [
         { label: `DinePOS desktop ${app.getVersion()}`, enabled: false },
+        ...(updater ? [{ label: 'Check for updates', click: () => checkForUpdatesFromMenu() }] : []),
         { label: 'Developer tools (for support)', accelerator: 'CmdOrCtrl+Shift+I', click: () => mainWindow && mainWindow.webContents.toggleDevTools() },
       ],
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// Help → Check for updates: says what happened (the background checks stay quiet).
+function checkForUpdatesFromMenu() {
+  if (!updater) return;
+  void updater.checkNow(r => {
+    const say = message => dialog.showMessageBox(mainWindow, { type: 'info', title: 'DinePOS updates', message });
+    if (!r.ok) void say('Could not check for updates right now. Check the internet connection and try again later.');
+    else if (updateReady) void say(`Version ${updateReady} is ready. Use DinePOS → Restart to update.`);
+    else if (r.newer) void say(`Version ${r.latest} is downloading. You will be told when it is ready.`);
+    else void say(`You have the latest version (${app.getVersion()}).`);
+  });
 }
 
 // ── Window ───────────────────────────────────────────────────────────────────
@@ -342,6 +363,19 @@ if (!app.requestSingleInstanceLock()) {
       cb(fromApp && ['media', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(permission));
     });
     createWindow();
+    updater = startAutoUpdate({
+      app,
+      onReady: version => {
+        updateReady = version || 'new';
+        void buildMenu();
+        if (Notification.isSupported()) {
+          new Notification({
+            title: 'DinePOS update ready',
+            body: 'It installs when you close DinePOS. To install now: DinePOS menu → Restart to update.',
+          }).show();
+        }
+      },
+    });
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
