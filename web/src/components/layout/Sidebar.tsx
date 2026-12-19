@@ -1,4 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
+import { Lock } from 'lucide-react';
+import { useSetupLock } from '../../context/SetupLockContext';
+import { pathOpenWhileLocked } from '../../utils/setupLock';
 import {
   LayoutDashboard, ShoppingCart, LayoutGrid, Users, Package, Archive, BarChart2,
   Settings, CalendarDays, ChefHat, CreditCard, Truck, Link2, RefreshCw,
@@ -160,17 +163,21 @@ interface SidebarProps {
 
 function NavItemRow({ item, collapsed = false }: { item: NavItem; collapsed?: boolean }) {
   const { to, icon: Icon, label, hint, end } = item;
+  // Setup not finished: pages other than the setup ones show a lock (they open the Finish setup screen).
+  const { locked: setupLocked } = useSetupLock();
+  const locked = setupLocked && !pathOpenWhileLocked(to);
   return (
     <NavLink
       to={to}
       end={end}
-      title={collapsed ? (hint ? `${label} (${hint})` : label) : undefined}
+      title={locked ? `${label} — finish setup first` : collapsed ? (hint ? `${label} (${hint})` : label) : undefined}
+      data-locked={locked || undefined}
       aria-label={collapsed ? label : undefined}
       className={({ isActive }) =>
         `group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${collapsed ? 'md:justify-center md:px-0' : ''} ${
           isActive
             ? 'bg-sun font-semibold text-ink shadow-sm'
-            : 'text-umber hover:bg-beige/60 hover:text-coffee'
+            : locked ? 'text-umber/45 hover:bg-beige/40' : 'text-umber hover:bg-beige/60 hover:text-coffee'
         }`
       }
     >
@@ -178,7 +185,8 @@ function NavItemRow({ item, collapsed = false }: { item: NavItem; collapsed?: bo
         <>
           <Icon size={16} className={`shrink-0 transition-colors ${isActive ? 'text-ink' : 'text-clay group-hover:text-coffee'}`} />
           <span className={`flex-1 ${collapsed ? 'md:hidden' : ''}`}>{label}</span>
-          {hint && (
+          {locked && <Lock size={12} aria-label="Locked until setup is finished" className={`shrink-0 text-clay/60 ${collapsed ? 'md:hidden' : ''}`} />}
+          {hint && !locked && (
             <span className={`text-[9px] font-mono font-semibold ${collapsed ? 'md:hidden' : ''} ${isActive ? 'text-ink/70' : 'text-clay/70'}`}>
               {hint}
             </span>

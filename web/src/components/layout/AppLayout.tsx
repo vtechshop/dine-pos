@@ -8,6 +8,8 @@ import { RightPanel } from './RightPanel';
 import { StatusBar } from './StatusBar';
 import { MaintenancePage } from '../../pages/MaintenancePage';
 import { getPublicRemoteConfig } from '../../api/remoteConfig';
+import { SetupLockProvider } from '../../context/SetupLockContext';
+import { SetupGate } from './SetupGate';
 
 
 export function AppLayout() {
@@ -65,6 +67,7 @@ export function AppLayout() {
   }
 
   return (
+    <SetupLockProvider>
     <div className="flex h-full flex-col overflow-hidden bg-mist">
       <TopBar
         onMenuClick={() => setSidebarOpen(true)}
@@ -80,7 +83,7 @@ export function AppLayout() {
           {/* Pages size themselves with h-full; this wrapper is what's left
               below the banner, so the banner can't push their bottom off-screen. */}
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <Fragment key={refreshKey}><Outlet /></Fragment>
+            <Fragment key={refreshKey}><SetupGate><Outlet /></SetupGate></Fragment>
           </div>
         </main>
 
@@ -91,5 +94,6 @@ export function AppLayout() {
 
       <StatusBar />
     </div>
+    </SetupLockProvider>
   );
 }
