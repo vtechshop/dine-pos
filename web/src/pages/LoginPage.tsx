@@ -206,7 +206,7 @@ export function LoginPage() {
                 {/* User ID */}
                 <div>
                   <label htmlFor="userId" className="block text-sm font-medium text-ink/70">
-                    Hotel ID / User ID
+                    Admin ID or Email
                   </label>
                   <input
                     id="userId"
@@ -216,7 +216,7 @@ export function LoginPage() {
                     value={userId}
                     onChange={e => setUserId(e.target.value)}
                     className="mt-1.5 block w-full rounded-lg border border-border px-3.5 py-2.5 text-sm text-ink placeholder-ink/40 outline-none transition focus:border-brand/50 focus:ring-2 focus:ring-brand/20"
-                    placeholder="Enter your ID"
+                    placeholder="Enter your ID or email"
                   />
                 </div>
 

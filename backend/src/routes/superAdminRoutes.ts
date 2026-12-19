@@ -150,17 +150,26 @@ router.put('/hotels/:id/approve', superAdminAuth, async (req: Request, res: Resp
     const { trialDays = 14, features } = req.body;
     const days = Math.max(1, Math.min(365, parseInt(trialDays) || 14));
 
+    // The owner may have chosen a login on the registration form. Use it if the ID is still free;
+    // their password is never known here (only its hash), so nothing is shown for it.
+    const requested = await Hotel.findById(req.params.id)
+      .select('requestedAdminId +requestedPasswordHash').lean() as { requestedAdminId?: string; requestedPasswordHash?: string } | null;
+    const ownerLogin = requested?.requestedAdminId && requested.requestedPasswordHash
+      && !(await Hotel.exists({ adminId: new RegExp(`^${requested.requestedAdminId.replace(/[^a-z0-9]/gi, '')}$`, 'i'), _id: { $ne: req.params.id } }))
+      ? { adminId: requested.requestedAdminId, hash: requested.requestedPasswordHash }
+      : null;
+
     // Generate credentials FIRST (before DB write) to avoid partial-write on retry
-    let adminId = '';
-    for (let attempt = 0; attempt < 10; attempt++) {
+    let adminId = ownerLogin?.adminId ?? '';
+    for (let attempt = 0; !adminId && attempt < 10; attempt++) {
       const candidate = generateAdminId();
       const taken = await Hotel.findOne({ adminId: candidate, _id: { $ne: req.params.id } });
       if (!taken) { adminId = candidate; break; }
     }
     if (!adminId) return res.status(500).json({ message: 'Could not generate unique Admin ID' });
 
-    const plainPassword = generatePassword();
-    const adminPasswordHash = await bcrypt.hash(plainPassword, 12);
+    const plainPassword = ownerLogin ? '' : generatePassword();
+    const adminPasswordHash = ownerLogin ? ownerLogin.hash : await bcrypt.hash(plainPassword, 12);
 
     const trialStartDate = new Date();
     const trialEndDate = new Date();
@@ -202,6 +211,8 @@ router.put('/hotels/:id/approve', superAdminAuth, async (req: Request, res: Resp
           rejectionReason: '',
           resetRequested: false,
           resetFulfilledAt: null,
+          requestedAdminId: '',
+          requestedPasswordHash: '',
           ...featureUpdate,
         },
       },
@@ -240,7 +251,9 @@ router.put('/hotels/:id/approve', superAdminAuth, async (req: Request, res: Resp
     });
 
     const kitchenPin = bootstrapResult.kitchenPin;
-    const credentials = { adminId, password: plainPassword, kitchenPin };
+    // password is '' when the owner chose it; passwordSetByOwner tells the screens to say so.
+    const passwordSetByOwner = Boolean(ownerLogin);
+    const credentials = { adminId, password: plainPassword, kitchenPin, passwordSetByOwner };
 
     const emailPayload = {
       to: hotel.email,
@@ -260,13 +273,15 @@ router.put('/hotels/:id/approve', superAdminAuth, async (req: Request, res: Resp
         `Hi ${hotel.ownerName}! 🎉\n` +
         `Your *Dine POS* account for *${hotel.hotelName}* is approved!\n\n` +
         `*Admin ID:* ${adminId}\n` +
-        `*Password:* ${plainPassword}\n` +
+        (passwordSetByOwner
+          ? `*Password:* the one you chose when you registered\n`
+          : `*Password:* ${plainPassword}\n`) +
         `*Kitchen PIN:* ${kitchenPin}\n\n` +
         `Trial active until: ${trialEndDate.toLocaleDateString('en-IN')}\n` +
         `Download the app and login to get started.`,
     };
 
-    logAuditRaw({ hotelId: req.params.id, actorRole: 'superadmin', action: 'hotel.approved', targetType: 'hotel', targetId: req.params.id, metadata: { trialDays: days, adminId }, ip: req.ip });
+    logAuditRaw({ hotelId: req.params.id, actorRole: 'superadmin', action: 'hotel.approved', targetType: 'hotel', targetId: req.params.id, metadata: { trialDays: days, adminId, passwordSetByOwner }, ip: req.ip });
     return res.json({
       message: `${hotel.hotelName} approved — ${days}-day trial started`,
       hotel,

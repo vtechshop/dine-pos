@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useId, isValidElement, cloneElement }
 import type { ReactElement } from 'react';
 import {
   User, Building2, Users, Printer, Heart, Flag, Shield,
-  Plus, Pencil, Trash2, RefreshCw, LogOut, Wifi, WifiOff, Check, Lock,
+  Plus, Pencil, Trash2, RefreshCw, LogOut, Wifi, WifiOff, Check, Lock, Eye, EyeOff,
   type LucideIcon,
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
@@ -39,6 +39,25 @@ function F({ label, children }: { label: string; children: React.ReactNode }) {
       {children && isValidElement(children)
         ? cloneElement(children as ReactElement<{ id?: string }>, { id })
         : children}
+    </div>
+  );
+}
+
+/** Password box with an eye button to show / hide what was typed. */
+function PasswordField({ id, value, onChange, autoComplete }: {
+  id: string; value: string; onChange: (v: string) => void; autoComplete: string;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input id={id} type={show ? 'text' : 'password'} autoComplete={autoComplete} required value={value}
+        onChange={e => onChange(e.target.value)}
+        className="w-full rounded-lg border border-border bg-canvas py-2 pl-3 pr-10 text-sm text-ink outline-none focus:border-brand/50" />
+      <button type="button" onClick={() => setShow(s => !s)}
+        aria-label={show ? 'Hide password' : 'Show password'} data-testid={`${id}-eye`}
+        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-ink/40 hover:text-ink/70">
+        {show ? <EyeOff size={16} /> : <Eye size={16} />}
+      </button>
     </div>
   );
 }
@@ -1343,11 +1362,10 @@ function SecuritySection({ settings }: { settings: Settings }) {
             { id: 'new-pwd',  label: 'New password',         value: newPwd,  set: setNewPwd,  auto: 'new-password' },
             { id: 'new-pwd2', label: 'New password (again)', value: newPwd2, set: setNewPwd2, auto: 'new-password' },
           ].map(f => (
-            <label key={f.id} htmlFor={f.id} className="block">
-              <span className="mb-1 block text-xs font-medium text-ink/60">{f.label}</span>
-              <input id={f.id} type="password" autoComplete={f.auto} required value={f.value} onChange={e => f.set(e.target.value)}
-                className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-brand/50" />
-            </label>
+            <div key={f.id}>
+              <label htmlFor={f.id} className="mb-1 block text-xs font-medium text-ink/60">{f.label}</label>
+              <PasswordField id={f.id} value={f.value} onChange={f.set} autoComplete={f.auto} />
+            </div>
           ))}
           <p className="text-[11px] text-ink/45">At least 8 characters, with letters and numbers.</p>
           {pwdMsg && (

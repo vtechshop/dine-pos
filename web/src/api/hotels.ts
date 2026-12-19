@@ -8,6 +8,18 @@ export interface RegisterPayload {
   businessType: string;
   state:        string;
   city:         string;
+  /** Login the owner chooses; it starts working once Super Admin approves. */
+  loginId:      string;
+  password:     string;
+}
+
+export interface LoginIdCheck {
+  available: boolean;
+  message?: string;
+}
+
+export function checkLoginId(id: string): Promise<LoginIdCheck> {
+  return apiFetch<LoginIdCheck>(`/hotels/login-id-available?id=${encodeURIComponent(id)}`);
 }
 
 export interface RegisterResponse {

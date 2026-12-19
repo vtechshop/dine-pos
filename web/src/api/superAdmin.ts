@@ -73,6 +73,8 @@ export interface Hotel {
   pincode:               string;
   status:                'pending' | 'trial' | 'active' | 'expired' | 'suspended' | 'rejected';
   adminId:               string;
+  /** Login ID the owner chose; set only while waiting for approval. */
+  requestedAdminId?:     string;
   trialStartDate:        string | null;
   trialEndDate:          string | null;
   approvedAt:            string | null;
@@ -146,7 +148,8 @@ export interface ApprovePayload {
 export interface ApproveResponse {
   message:     string;
   hotel:       Hotel;
-  credentials: { adminId: string; password: string; kitchenPin: string };
+  /** password is '' when passwordSetByOwner: the owner chose it on the registration form. */
+  credentials: { adminId: string; password: string; kitchenPin: string; passwordSetByOwner?: boolean };
 }
 
 export function approveHotel(id: string, payload: ApprovePayload): Promise<ApproveResponse> {

@@ -122,6 +122,12 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+// Login IDs are shown exactly as typed (no capitalising). A pending hotel shows the ID the owner chose.
+function adminIdText(hotel: { adminId: string; requestedAdminId?: string }): string {
+  if (hotel.adminId) return hotel.adminId;
+  return hotel.requestedAdminId ? `${hotel.requestedAdminId} (chosen by owner)` : '—';
+}
+
 function CredentialBox({ creds }: { creds: ApproveResponse['credentials'] }) {
   const [showPwd, setShowPwd] = useState(false);
   return (
@@ -138,16 +144,23 @@ function CredentialBox({ creds }: { creds: ApproveResponse['credentials'] }) {
             <CopyButton text={value} />
           </div>
         ))}
-        <div className="flex items-center gap-2">
-          <span className="w-28 font-medium text-green-700">Password</span>
-          <code className="font-mono text-green-900">
-            {showPwd ? creds.password : '••••••••'}
-          </code>
-          <button onClick={() => setShowPwd(v => !v)} className="text-green-700 hover:text-green-900 transition">
-            {showPwd ? <EyeOff size={13} /> : <Eye size={13} />}
-          </button>
-          <CopyButton text={creds.password} />
-        </div>
+        {creds.passwordSetByOwner ? (
+          <div className="flex items-center gap-2" data-testid="cred-password-owner">
+            <span className="w-28 font-medium text-green-700">Password</span>
+            <span className="text-green-900">Set by the owner (not shown)</span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="w-28 font-medium text-green-700">Password</span>
+            <code className="font-mono text-green-900">
+              {showPwd ? creds.password : '••••••••'}
+            </code>
+            <button onClick={() => setShowPwd(v => !v)} className="text-green-700 hover:text-green-900 transition">
+              {showPwd ? <EyeOff size={13} /> : <Eye size={13} />}
+            </button>
+            <CopyButton text={creds.password} />
+          </div>
+        )}
       </div>
       <p className="mt-3 text-xs text-green-700">These credentials will not be shown again.</p>
     </div>
@@ -657,14 +670,14 @@ export function HotelDetailPage() {
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink/40">Account</p>
           <dl className="space-y-2 text-sm">
             {[
-              { label: 'Admin ID',      value: hotel.adminId || '—' },
+              { label: 'Admin ID',      value: adminIdText(hotel) },
               { label: 'Plan',          value: hotel.subscriptionType || '—' },
               { label: 'Approved',      value: fmt(hotel.approvedAt) },
               { label: 'Trial End',     value: fmt(hotel.trialEndDate) },
             ].map(({ label, value }) => (
               <div key={label} className="flex justify-between gap-2">
                 <dt className="text-ink/50">{label}</dt>
-                <dd className="text-right font-medium text-ink capitalize">{value}</dd>
+                <dd className={`text-right font-medium text-ink ${label === 'Admin ID' ? '' : 'capitalize'}`}>{value}</dd>
               </div>
             ))}
           </dl>
@@ -887,11 +900,11 @@ export function HotelDetailPage() {
               { label: 'City',          value: hotel.city || '—' },
               { label: 'State',         value: hotel.state || '—' },
               { label: 'Pincode',       value: hotel.pincode || '—' },
-              { label: 'Admin ID',      value: hotel.adminId || '—' },
+              { label: 'Admin ID',      value: adminIdText(hotel) },
             ].map(({ label, value }) => (
               <div key={label} className="flex justify-between gap-2">
                 <dt className="text-ink/50">{label}</dt>
-                <dd className="text-right font-medium text-ink capitalize">{value}</dd>
+                <dd className={`text-right font-medium text-ink ${label === 'Admin ID' ? '' : 'capitalize'}`}>{value}</dd>
               </div>
             ))}
           </dl>
