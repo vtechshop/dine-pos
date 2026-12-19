@@ -88,6 +88,9 @@ export interface IHotel extends Document {
   // Auth credentials (set by super admin on approval)
   adminId: string;
   adminPasswordHash: string;
+  // Login the owner chose on the registration form; becomes adminId / adminPasswordHash on approval
+  requestedAdminId: string;
+  requestedPasswordHash: string;
 
   // Status — 'trial' = approved + within trial period
   status: 'pending' | 'trial' | 'active' | 'expired' | 'suspended' | 'rejected';
@@ -193,6 +196,8 @@ const HotelSchema: Schema = new Schema(
 
     adminId:          { type: String, default: '' },
     adminPasswordHash:{ type: String, default: '' },
+    requestedAdminId:     { type: String, default: '' },
+    requestedPasswordHash:{ type: String, default: '', select: false },
 
     status:             { type: String, enum: ['pending', 'trial', 'active', 'expired', 'suspended', 'rejected'], default: 'pending' },
     rejectionReason:    { type: String, default: '' },

@@ -1,7 +1,8 @@
-import { useState, type FormEvent, type ChangeEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronDown } from 'lucide-react';
-import { registerHotel } from '../api/hotels';
+import { ArrowLeft, ChevronDown, Eye, EyeOff, Check } from 'lucide-react';
+import { registerHotel, checkLoginId } from '../api/hotels';
+import { cleanLoginId, loginIdProblem, passwordProblem, LOGIN_ID_MIN, LOGIN_ID_MAX, PASSWORD_MAX } from '../utils/ownerLogin';
 import { ApiError } from '../api/client';
 import { Spinner } from '../components/ui/Spinner';
 
@@ -31,7 +32,29 @@ export function RegisterPage() {
   const [form, setForm] = useState({
     hotelName: '', ownerName: '', phone: '', email: '',
     businessType: '', state: '', city: '',
+    loginId: '', password: '', confirm: '',
   });
+  const [showPw, setShowPw] = useState(false);
+  // Live "is this ID free?" — null while unknown, so nothing is shown.
+  const [idCheck, setIdCheck] = useState<{ id: string; ok: boolean; message?: string } | null>(null);
+
+  useEffect(() => {
+    const id = form.loginId;
+    if (loginIdProblem(id)) { setIdCheck(null); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      checkLoginId(id)
+        .then(r => { if (live) setIdCheck({ id, ok: r.available, message: r.message }); })
+        .catch(() => { if (live) setIdCheck(null); }); // checked again on submit
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [form.loginId]);
+
+  const idProblem = form.loginId ? loginIdProblem(form.loginId) : null;
+  const idTaken = idCheck && idCheck.id === form.loginId && !idCheck.ok ? (idCheck.message || 'This login ID is already taken') : null;
+  const idFree = Boolean(idCheck && idCheck.id === form.loginId && idCheck.ok);
+  const pwProblem = form.password ? passwordProblem(form.password) : null;
+  const confirmProblem = form.confirm && form.confirm !== form.password ? 'Passwords do not match' : null;
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState<string | null>(null);
 
@@ -56,11 +79,18 @@ export function RegisterPage() {
       setError('Email address is required.');
       return;
     }
+    const loginProblem = loginIdProblem(form.loginId) || passwordProblem(form.password)
+      || (form.confirm !== form.password ? 'Passwords do not match' : null);
+    if (loginProblem) {
+      setError(loginProblem);
+      return;
+    }
 
     setLoading(true);
     try {
+      const { confirm: _confirm, ...fields } = form;
       await registerHotel({
-        ...form,
+        ...fields,
         hotelName: form.hotelName.trim(), ownerName: form.ownerName.trim(),
         email: form.email.trim(), state: form.state.trim(), city: form.city.trim(),
       });
@@ -190,6 +220,70 @@ export function RegisterPage() {
               </div>
             </div>
 
+            {/* The owner's own login. It starts working once Super Admin approves the hotel. */}
+            <div className="border-t border-border pt-3.5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink/45">Your login</p>
+              <p className="mt-0.5 text-xs text-ink/45">You can also sign in with your email.</p>
+            </div>
+
+            <div>
+              <label htmlFor="loginId" className={labelCls}>Login ID *</label>
+              <input
+                id="loginId" type="text" required autoComplete="username"
+                autoCapitalize="none" spellCheck={false} maxLength={LOGIN_ID_MAX}
+                value={form.loginId}
+                onChange={e => setForm(f => ({ ...f, loginId: cleanLoginId(e.target.value) }))}
+                placeholder="e.g. abcrestaurant"
+                aria-invalid={Boolean(idProblem || idTaken)}
+                className={inputCls}
+                data-testid="register-login-id"
+              />
+              {idProblem || idTaken ? (
+                <p className="mt-1 text-xs text-red-600" data-testid="register-login-id-msg">{idProblem || idTaken}</p>
+              ) : idFree ? (
+                <p className="mt-1 flex items-center gap-1 text-xs text-green-700" data-testid="register-login-id-msg"><Check size={13} /> Available</p>
+              ) : (
+                <p className="mt-1 text-xs text-ink/45">{LOGIN_ID_MIN}–{LOGIN_ID_MAX} letters or numbers</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
+              <div>
+                <label htmlFor="password" className={labelCls}>Password *</label>
+                <div className="relative">
+                  <input
+                    id="password" type={showPw ? 'text' : 'password'} required autoComplete="new-password"
+                    maxLength={PASSWORD_MAX}
+                    value={form.password} onChange={field('password')}
+                    placeholder="At least 8 characters"
+                    className={`${inputCls} pr-10`}
+                    data-testid="register-password"
+                  />
+                  <button
+                    type="button" onClick={() => setShowPw(v => !v)}
+                    aria-label={showPw ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 mt-[3px] -translate-y-1/2 text-ink/40 hover:text-ink/70"
+                  >
+                    {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label htmlFor="confirm" className={labelCls}>Confirm Password *</label>
+                <input
+                  id="confirm" type={showPw ? 'text' : 'password'} required autoComplete="new-password"
+                  maxLength={PASSWORD_MAX}
+                  value={form.confirm} onChange={field('confirm')}
+                  placeholder="Type it again"
+                  className={inputCls}
+                  data-testid="register-confirm"
+                />
+              </div>
+            </div>
+            <p className={`-mt-2 text-xs ${pwProblem || confirmProblem ? 'text-red-600' : 'text-ink/45'}`} data-testid="register-password-msg">
+              {pwProblem || confirmProblem || 'At least 8 characters, with letters and numbers'}
+            </p>
+
             {error && (
               <div role="alert" className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
                 {error}
@@ -205,7 +299,7 @@ export function RegisterPage() {
               {loading ? 'Submitting…' : 'Start Free Trial'}
             </button>
             <p className="text-center text-xs text-ink/45">
-              We'll review your details and share your login within 24–48 hours.
+              We'll review your details within 24–48 hours. Your login works once approved.
             </p>
           </form>
         </div>

@@ -13,6 +13,7 @@ import Waiter from '../models/Waiter';
 import Cashier from '../models/Cashier';
 import { logAuditRaw } from '../utils/audit';
 import { sendError } from '../utils/sendError';
+import { findHotelForLogin } from '../utils/ownerLogin';
 
 // Token refresh — 20 requests / 15 min per IP (prevents refresh-token brute-force)
 const refreshLimiter = makeRateLimiter({
@@ -170,7 +171,21 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
   }
 
   try {
-    const hotel = await Hotel.findOne({ adminId: userId.trim() });
+    // "Admin ID or email" — see findHotelForLogin for how each is matched.
+    const lookup = await findHotelForLogin(userId);
+    if (lookup.kind === 'email-shared') {
+      return res.status(401).json({ message: 'This email is used by more than one hotel. Please log in with your Admin ID.' });
+    }
+    const hotel = lookup.kind === 'found' ? lookup.hotel : null;
+    // Owner chose a login on the form but is not approved yet: with the right password, say so
+    // instead of "invalid". A wrong password still gets the usual answer.
+    if (hotel && !hotel.adminPasswordHash && hotel.requestedPasswordHash
+        && (hotel.status === 'pending' || hotel.status === 'rejected')
+        && await bcrypt.compare(password, hotel.requestedPasswordHash)) {
+      return res.status(403).json({ message: hotel.status === 'pending'
+        ? 'Your registration is still pending approval.'
+        : 'Your registration was rejected. Please resubmit.' });
+    }
     if (!hotel || !hotel.adminPasswordHash) {
       return res.status(401).json({ message: 'Invalid User ID or Password' });
     }

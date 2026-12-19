@@ -5,6 +5,16 @@ import Hotel from '../models/Hotel';
 import { sendError } from '../utils/sendError';
 import { validatePhone, validateEmail, validateGST, validateFSSAI, validatePincode } from '../utils/validation';
 import { filePasswordResetTicket } from '../utils/passwordResetTicket';
+import bcrypt from 'bcryptjs';
+import { normalizeLoginId, loginIdProblem, passwordProblem, loginIdTaken } from '../utils/ownerLogin';
+
+// "Is this login ID free?" while typing on the registration form
+const loginIdCheckLimiter = makeRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 60,
+  skip: () => process.env.NODE_ENV === 'test',
+  message: { message: 'Too many checks. Please wait a few minutes.' },
+});
 
 // 5 registration / resubmit attempts per hour per IP — prevents registration spam
 const registrationLimiter = makeRateLimiter({
@@ -67,6 +77,17 @@ router.post('/register', registrationLimiter, async (req: Request, res: Response
     if (!state?.trim()) return res.status(400).json({ message: 'State is required' });
     if (!city?.trim())  return res.status(400).json({ message: 'City is required' });
 
+    // Login the owner chooses (web form). Optional so older app versions that do not send it still
+    // register; those hotels get a generated login on approval, as before.
+    const wantsOwnLogin = req.body.loginId !== undefined || req.body.password !== undefined;
+    const loginId = normalizeLoginId(req.body.loginId);
+    if (wantsOwnLogin) {
+      const idProblem = loginIdProblem(loginId);
+      if (idProblem) return res.status(400).json({ message: idProblem, field: 'loginId' });
+      const pwProblem = passwordProblem(req.body.password);
+      if (pwProblem) return res.status(400).json({ message: pwProblem, field: 'password' });
+    }
+
     const existingPhone = await Hotel.findOne({ phone: String(phone).trim() });
     if (existingPhone) {
       return res.status(409).json({ message: 'A hotel with this phone number is already registered' });
@@ -77,6 +98,11 @@ router.post('/register', registrationLimiter, async (req: Request, res: Response
       return res.status(409).json({ message: 'This email address is already registered' });
     }
 
+    if (wantsOwnLogin && await loginIdTaken(loginId)) {
+      return res.status(409).json({ message: 'This login ID is already taken. Please choose another.', field: 'loginId' });
+    }
+    const requestedPasswordHash = wantsOwnLogin ? await bcrypt.hash(String(req.body.password), 12) : '';
+
     const hotel = await Hotel.create({
       hotelName: String(hotelName).trim(),
       ownerName: String(ownerName).trim(),
@@ -86,6 +112,7 @@ router.post('/register', registrationLimiter, async (req: Request, res: Response
       state: String(state).trim(),
       city: String(city).trim(),
       address: typeof req.body.address === 'string' ? req.body.address.trim() : undefined,
+      ...(wantsOwnLogin ? { requestedAdminId: loginId, requestedPasswordHash } : {}),
       status: 'pending',
     });
 
@@ -95,6 +122,19 @@ router.post('/register', registrationLimiter, async (req: Request, res: Response
     });
   } catch (error: any) {
     return sendError(res, 400, error.message || 'Registration failed', error);
+  }
+});
+
+// GET /api/hotels/login-id-available?id=… — live check for the registration form
+router.get('/login-id-available', loginIdCheckLimiter, async (req: Request, res: Response) => {
+  try {
+    const id = normalizeLoginId(req.query.id);
+    const problem = loginIdProblem(id);
+    if (problem) return res.json({ available: false, message: problem });
+    if (await loginIdTaken(id)) return res.json({ available: false, message: 'This login ID is already taken' });
+    return res.json({ available: true });
+  } catch (error) {
+    return sendError(res, 500, 'Server error', error);
   }
 });
 
@@ -126,6 +166,10 @@ router.put('/resubmit/:phone', registrationLimiter, async (req: Request, res: Re
 
     if (email && !validateEmail(String(email))) {
       return res.status(400).json({ message: 'Please provide a valid email address' });
+    }
+    // Email is also a login name, so it must stay unique across hotels.
+    if (email && await Hotel.exists({ email: String(email).trim().toLowerCase(), _id: { $ne: hotel._id } })) {
+      return res.status(409).json({ message: 'This email address is already registered' });
     }
     if (gstNumber && !validateGST(String(gstNumber))) {
       return res.status(400).json({ message: 'Invalid GST number format' });
