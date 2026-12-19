@@ -21,9 +21,13 @@ const PRINT_TIMEOUT_MS = 120_000;
 // two extra helper programs. Antivirus (seen with McAfee) scans the app again every time it
 // starts a helper, and on one shop PC those two helpers alone added ~25 s before the window
 // appeared. Web pages still run in their own sandboxed helper.
+// Drawing is done in software: with the graphics card's drawing running inside the app, the
+// window stayed completely black on a shop PC (1.0.3). Software drawing showed the page at once
+// and is plenty for a billing screen.
 if (process.platform === 'win32') {
   app.commandLine.appendSwitch('in-process-gpu');
   app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
+  app.disableHardwareAcceleration();
 }
 
 let mainWindow = null;
