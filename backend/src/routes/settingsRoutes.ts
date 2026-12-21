@@ -35,7 +35,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     // Run both queries in parallel — they have no data dependency
     const [settingsDoc, hotel] = await Promise.all([
       Settings.findOne({ hotelId: req.hotelId }),
-      Hotel.findById(req.hotelId).select('isPremium premiumPlan premiumExpiry trialEndsAt features parentHotelId'),
+      Hotel.findById(req.hotelId).select('isPremium premiumPlan premiumExpiry trialEndsAt features parentHotelId status'),
     ]);
     // Atomic upsert prevents the E11000 duplicate-key race on first-time hotel setup
     const settings = settingsDoc ?? await Settings.findOneAndUpdate(
@@ -88,6 +88,8 @@ router.get('/', async (req: AuthRequest, res: Response) => {
       features: hotel?.features ?? {},
       qrAppUrl: process.env.QR_APP_URL || 'https://dine-pos-qr-rho.vercel.app',
       isOrgBranch,
+      // The owner is setting up before approval: only the setup pages work until then.
+      approvalPending: (hotel as any)?.status === 'pending',
     };
 
     // Strip sensitive fields for non-admin callers (kitchen, cashier, waiter tablets)

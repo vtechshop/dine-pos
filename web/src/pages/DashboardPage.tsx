@@ -364,7 +364,7 @@ function HourlyRevenueCard({ symbol }: { symbol: string }) {
 export function DashboardPage() {
   const navigate                   = useNavigate();
   const { setActiveTab, setOrderPrefill } = useCashier();
-  const { settings }               = useSettings();
+  const { settings, refresh: refreshSettings } = useSettings();
   const { socket, reconnectCount } = useSocket();
   const { role }                   = useAuth();
   const { orders: liveOrders, unreadCount, markRead } = useLiveOrders();
@@ -538,14 +538,14 @@ export function DashboardPage() {
   }, []);
 
   const handleAvailableTableClick = useCallback(async (tableId: string) => {
-    if (!sessionsOn) {
-      // No table sessions on this plan: start a dine-in order for the table directly.
+    // No table sessions on this plan: start a dine-in order for the table directly.
+    const orderAtTable = () => {
       const tableNumber = String(tables.find(t => t._id === tableId)?.number ?? '');
       setOrderPrefill({ orderType: 'dine-in', tableId, tableNumber });
       setActiveTab('new-order');
       navigate('/cashier');
-      return;
-    }
+    };
+    if (!sessionsOn) { orderAtTable(); return; }
     setOpeningTableId(tableId);
     try {
       const { session } = await openSession(tableId);
@@ -555,6 +555,13 @@ export function DashboardPage() {
     } catch (err) {
       // 409 = the table already has an open session (a race, or a session left
       // open while the table was marked available). Open that session instead.
+      // 403 FEATURE_DISABLED = Table Sessions was switched off for this hotel after this screen
+      // loaded its settings. Take the order the plain way instead of showing the plan error.
+      if (err instanceof ApiError && err.status === 403 && err.code === 'FEATURE_DISABLED') {
+        void refreshSettings();
+        orderAtTable();
+        return;
+      }
       void load();
       if (err instanceof ApiError && err.status === 409) {
         const tableNumber = String(tables.find(t => t._id === tableId)?.number ?? '');
@@ -568,7 +575,7 @@ export function DashboardPage() {
     } finally {
       setOpeningTableId(null);
     }
-  }, [load, tables, sessionsOn, setOrderPrefill, setActiveTab, navigate]);
+  }, [load, tables, sessionsOn, setOrderPrefill, setActiveTab, navigate, refreshSettings]);
 
   // ── Build joined table grid items ────────────────────────────────────────────
 

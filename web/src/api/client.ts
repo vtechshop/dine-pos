@@ -94,6 +94,9 @@ export function getStoredToken(): string | null {
   return localStorage.getItem('pos_token');
 }
 
+/** Fired on window after any successful change (POST, PUT, PATCH, DELETE); detail = { path, method }. */
+export const SAVED_EVENT = 'dinepos:saved';
+
 // ── Extended RequestInit — internal flag prevents recursive refresh on retry ───
 interface ExtendedInit extends RequestInit {
   _isRetry?: boolean;
@@ -177,6 +180,12 @@ export async function apiFetch<T>(path: string, init: ExtendedInit = {}): Promis
       throw new ApiError(403, body.message ?? 'Subscription expired', body.code);
     }
     throw new ApiError(res.status, body.message ?? `HTTP ${res.status}`, body.code);
+  }
+
+  // Tell the app something was saved (the setup guide re-checks its steps on it).
+  const method = (fetchInit.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && typeof window !== 'undefined') {
+    try { window.dispatchEvent(new CustomEvent(SAVED_EVENT, { detail: { path, method } })); } catch { /* old browser */ }
   }
 
   return res.json() as Promise<T>;

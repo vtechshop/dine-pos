@@ -8,7 +8,8 @@
  * OL-3  Approval turns the chosen login into the real one; Super Admin never sees the password.
  *       A registration without a chosen login (older app) still gets a generated one.
  * OL-4  Login with the Admin ID (any case for chosen IDs) or the email; a shared email asks for
- *       the Admin ID; before approval the right password says "pending", a wrong one "invalid".
+ *       the Admin ID; before approval the right password signs the owner in to set up (status
+ *       "pending", setup pages only — see setupWhilePending.test.ts), a wrong one says "invalid".
  */
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-owner-login-tests-0123456789';
@@ -25,6 +26,11 @@ jest.mock('../../src/server', () => ({
 jest.mock('../../src/utils/audit',() => ({ logAuditRaw: jest.fn(), logAudit: jest.fn() }));
 jest.mock('../../src/services/bootstrapHotel', () => ({
   bootstrapNewHotel: jest.fn().mockResolvedValue({ kitchenPin: '4821' }),
+  prepareHotelForSetup: jest.fn().mockResolvedValue({ kitchenPin: '' }),
+}));
+jest.mock('../../src/models/RefreshToken', () => ({
+  __esModule: true,
+  default: { create: jest.fn().mockResolvedValue({}), findOneAndUpdate: jest.fn() },
 }));
 jest.mock('../../src/models/Hotel', () => ({
   __esModule: true,
@@ -264,16 +270,29 @@ describe('OL-4 — login with Admin ID or email', () => {
     expect(res.body.message).toBe('Invalid User ID or Password');
   });
 
-  it('before approval: right password → "pending"; wrong password → "invalid"', async () => {
+  it('before approval: right password → signed in to set up (status "pending"); wrong → "invalid"', async () => {
+    // Owner, 21 Dec 2026: "let them go inside and do all the details work" while waiting.
     const hash = await bcrypt.hash('bava2026', 4);
-    const pending = { _id: HOTEL_ID, adminId: '', adminPasswordHash: '', requestedAdminId: 'bavahotel', requestedPasswordHash: hash, status: 'pending' };
+    const pending = { _id: HOTEL_ID, hotelName: 'Bava hotal', phone: '9123556683', adminId: '', adminPasswordHash: '', requestedAdminId: 'bavahotel', requestedPasswordHash: hash, status: 'pending' };
     Hotel.findOne.mockImplementation((f: any) => q(f.requestedAdminId === 'bavahotel' ? pending : null));
+    const { prepareHotelForSetup } = jest.requireMock('../../src/services/bootstrapHotel');
 
     let res = mockRes();
     await login({ body: { userId: 'bavahotel', password: 'bava2026' }, ip: '1.1.1.1' }, res);
-    expect(res.statusCode).toBe(403);
-    expect(res.body.message).toMatch(/pending approval/);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.status).toBe('pending');
+    expect(typeof res.body.token).toBe('string');
+    expect(prepareHotelForSetup).toHaveBeenCalledWith(HOTEL_ID, { hotelName: 'Bava hotal', phone: '9123556683' });
 
+    // Rejected: still no way in.
+    Hotel.findOne.mockImplementation((f: any) => q(f.requestedAdminId === 'bavahotel' ? { ...pending, status: 'rejected' } : null));
+    res = mockRes();
+    await login({ body: { userId: 'bavahotel', password: 'bava2026' }, ip: '1.1.1.1' }, res);
+    expect(res.statusCode).toBe(403);
+    expect(res.body.message).toMatch(/rejected/);
+    expect(res.body.token).toBeUndefined();
+
+    Hotel.findOne.mockImplementation((f: any) => q(f.requestedAdminId === 'bavahotel' ? pending : null));
     res = mockRes();
     await login({ body: { userId: 'bavahotel', password: 'wrong123' }, ip: '1.1.1.1' }, res);
     expect(res.statusCode).toBe(401);

@@ -1,7 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { useSetupLock } from '../../context/SetupLockContext';
-import { pathOpenWhileLocked } from '../../utils/setupLock';
 import {
   LayoutDashboard, ShoppingCart, LayoutGrid, Users, Package, Archive, BarChart2,
   Settings, CalendarDays, ChefHat, CreditCard, Truck, Link2, RefreshCw,
@@ -164,13 +163,13 @@ interface SidebarProps {
 function NavItemRow({ item, collapsed = false }: { item: NavItem; collapsed?: boolean }) {
   const { to, icon: Icon, label, hint, end } = item;
   // Setup not finished: pages other than the setup ones show a lock (they open the Finish setup screen).
-  const { locked: setupLocked } = useSetupLock();
-  const locked = setupLocked && !pathOpenWhileLocked(to);
+  const { isOpen, approvalPending } = useSetupLock();
+  const locked = !isOpen(to);
   return (
     <NavLink
       to={to}
       end={end}
-      title={locked ? `${label} — finish setup first` : collapsed ? (hint ? `${label} (${hint})` : label) : undefined}
+      title={locked ? `${label} — ${approvalPending ? 'opens after approval' : 'finish setup first'}` : collapsed ? (hint ? `${label} (${hint})` : label) : undefined}
       data-locked={locked || undefined}
       aria-label={collapsed ? label : undefined}
       className={({ isActive }) =>

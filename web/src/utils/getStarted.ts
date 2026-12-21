@@ -63,3 +63,51 @@ export function showGetStarted(steps: SetupStep[], c: SetupCounts): boolean {
   if (c.orders > 0) return false;            // already taking orders = up and running
   return steps.some(s => !s.done);
 }
+
+// ── Guided setup (owner, 21 Dec 2026: "mention what is needed, one by one, walk everyone
+// through it, don't make them go here and there — take them to the next step") ──────────
+
+type DetailsLike = { hotelName?: string; address?: string; phone?: string } | null | undefined;
+
+/** The hotel-detail boxes still empty, in the order they sit on the Settings page. */
+export function missingDetails(s: DetailsLike): string[] {
+  const out: string[] = [];
+  if (!s?.hotelName?.trim()) out.push('Hotel name');
+  if (!s?.phone?.trim()) out.push('Phone');
+  if (!s?.address?.trim()) out.push('Address');
+  return out;
+}
+
+/** One plain line saying exactly what this step still needs. */
+export function stepNeed(step: SetupStep, s: DetailsLike): string {
+  if (step.done) return 'Done';
+  switch (step.key) {
+    case 'details': {
+      const miss = missingDetails(s);
+      return miss.length ? `Fill in: ${miss.join(', ')}` : 'Press Save and continue';
+    }
+    case 'tables':     return 'Add at least 1 table';
+    case 'categories': return 'Add at least 1 category, for example Starters';
+    case 'items':      return 'Add at least 1 dish with its price';
+    default:           return step.detail;
+  }
+}
+
+/** The page a step lives on (its link without the ?query). */
+export function stepPage(step: SetupStep): string {
+  return step.to.split('?')[0];
+}
+
+/**
+ * The step the admin is working on, given the page they are on: the first unfinished step that
+ * lives on this page, else the last finished step on it (so its "Next" button shows), else null.
+ */
+export function stepOnPage(steps: SetupStep[], pathname: string): SetupStep | null {
+  const here = steps.filter(s => pathname === stepPage(s) || pathname.startsWith(`${stepPage(s)}/`));
+  return here.find(s => !s.done) ?? here[here.length - 1] ?? null;
+}
+
+/** The first unfinished step, or null when all are done. */
+export function nextStep(steps: SetupStep[]): SetupStep | null {
+  return steps.find(s => !s.done) ?? null;
+}

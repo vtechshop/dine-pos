@@ -10,7 +10,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useCashier } from '../../context/CashierContext';
 import { useSetupLock } from '../../context/SetupLockContext';
 
-import { setupSteps, showGetStarted } from '../../utils/getStarted';
+import { setupSteps, showGetStarted, missingDetails } from '../../utils/getStarted';
 export { setupSteps, showGetStarted } from '../../utils/getStarted';
 export type { SetupCounts, SetupStep } from '../../utils/getStarted';
 
@@ -21,7 +21,7 @@ export function GetStartedCard() {
   const { hotelId } = useAuth();
   const { setActiveTab } = useCashier();
   // Counts come from the setup lock (loaded once for the whole app, see SetupLockContext).
-  const { counts, locked, required } = useSetupLock();
+  const { counts, locked, required, approvalPending } = useSetupLock();
   const [dismissed, setDismissed] = useState(() => {
     try { return localStorage.getItem(dismissKey(hotelId)) === '1'; } catch { return false; }
   });
@@ -41,7 +41,9 @@ export function GetStartedCard() {
         <div>
           <h2 className="text-xl font-semibold text-ink">Hello {who}!</h2>
           <p className="mt-1 text-sm font-medium text-ink/70">
-            {locked ? 'Finish these steps to unlock DinePOS' : 'Complete these steps to get started'}
+            {approvalPending && required.every(s => s.done)
+              ? 'Setup done — DinePOS opens as soon as your registration is approved'
+              : locked ? 'Finish these steps to unlock DinePOS' : 'Complete these steps to get started'}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -78,6 +80,11 @@ export function GetStartedCard() {
                 <span className="sr-only">{s.done ? ' (done)' : ' (to do)'}</span>
               </p>
               <p className="text-xs leading-snug text-ink/55">{s.detail}</p>
+              {!s.done && s.key === 'details' && missingDetails(settings).length > 0 && (
+                <p className="mt-0.5 text-xs font-semibold text-brand" data-testid="setup-missing">
+                  Missing: {missingDetails(settings).join(', ')}
+                </p>
+              )}
               {!s.done && (
                 <Link
                   to={s.to}

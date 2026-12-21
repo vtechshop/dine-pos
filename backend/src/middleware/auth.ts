@@ -6,6 +6,7 @@ import RefreshToken from '../models/RefreshToken';
 import RemoteConfig from '../models/RemoteConfig';
 import { getRedisClient } from '../config/redis';
 import { logger } from '../utils/logger';
+import { openWhilePending, PENDING_SETUP_MESSAGE } from '../utils/setupWhilePending';
 
 export interface AuthRequest extends Request {
   hotelId?: string;
@@ -257,10 +258,13 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
         return;
 
       case 'pending':
+        // The owner may set up the hotel before approval — the setup pages only, and only with
+        // the hotel admin's own login (see utils/setupWhilePending.ts).
+        if (decoded.role === 'admin' && openWhilePending(req.method, req.originalUrl || '')) break;
         logger.warn('[AUTH] 403 HOTEL_PENDING_APPROVAL', { hotelId: decoded.hotelId, path: (req as any).path });
         res.status(403).json({
           code: 'HOTEL_PENDING_APPROVAL',
-          message: 'Your registration is under review. Please wait for approval.',
+          message: decoded.role === 'admin' ? PENDING_SETUP_MESSAGE : 'Your registration is under review. Please wait for approval.',
         });
         return;
 
@@ -318,25 +322,36 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
 // ── JWT-only middleware (no status gate) ─────────────────────────────────────
 // Use ONLY for SaaS billing endpoints that expired/trial hotels must reach.
 // Does NOT check hotel.status — the route handler is responsible for any
-// additional access control beyond identity.
-export const requireHotelJwt = (req: AuthRequest, res: Response, next: NextFunction): void => {
+// additional access control beyond identity. The one exception: a hotel still waiting for
+// approval (its owner may be signed in to set up, see utils/setupWhilePending.ts) cannot use
+// billing until it is approved.
+export const requireHotelJwt = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) {
     res.status(401).json({ message: 'Authentication required.' });
     return;
   }
   const token = authHeader.split(' ')[1];
+  let decoded: { hotelId: string; hotelName?: string; role?: string };
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as {
-      hotelId: string; hotelName?: string; role?: string;
-    };
-    req.hotelId   = decoded.hotelId;
-    req.hotelName = decoded.hotelName;
-    req.role      = decoded.role;
-    next();
+    decoded = jwt.verify(token, JWT_SECRET) as typeof decoded;
   } catch {
     res.status(401).json({ message: 'Invalid or expired session. Please login again.' });
+    return;
   }
+  req.hotelId   = decoded.hotelId;
+  req.hotelName = decoded.hotelName;
+  req.role      = decoded.role;
+  let pending = false;
+  try {
+    pending = typeof decoded.hotelId === 'string' && /^[a-f\d]{24}$/i.test(decoded.hotelId)
+      && (await resolveHotelStatus(decoded.hotelId)).status === 'pending';
+  } catch { /* status lookup failed: billing keeps working as before */ }
+  if (pending) {
+    res.status(403).json({ code: 'HOTEL_PENDING_APPROVAL', message: PENDING_SETUP_MESSAGE });
+    return;
+  }
+  next();
 };
 
 // ── Role guard middleware ─────────────────────────────────────────────────────

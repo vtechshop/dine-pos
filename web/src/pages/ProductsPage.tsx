@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ScrollRow } from '../components/ui/ScrollRow';
 import { categoryEmoji } from '../utils/categoryEmoji';
 import { Plus, Search, RefreshCw, Download, Upload, Edit2, Trash2, FileText, UtensilsCrossed, LayoutGrid, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -73,6 +74,15 @@ function parseCSVRow(line: string): string[] {
 export function ProductsPage() {
   // ?tab=categories opens the Categories tab (the Get started steps link there)
   const [tab, setTab] = useState<Tab>(() => new URLSearchParams(window.location.search).get('tab') === 'categories' ? 'categories' : 'products');
+  // A link to /products or /products?tab=categories while already here (the setup guide's
+  // "Next" button) switches tab too.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const firstLocation = useState(location.key)[0];
+  useEffect(() => {
+    if (location.key === firstLocation) return;
+    setTab(new URLSearchParams(location.search).get('tab') === 'categories' ? 'categories' : 'products');
+  }, [location.key, location.search, firstLocation]);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [catLoading, setCatLoading] = useState(false);
@@ -103,7 +113,7 @@ export function ProductsPage() {
           {(['products', 'categories'] as Tab[]).map(t => (
             <button
               key={t}
-              onClick={() => setTab(t)}
+              onClick={() => { setTab(t); navigate(t === 'categories' ? '/products?tab=categories' : '/products', { replace: true }); }}
               aria-current={tab === t ? 'true' : undefined}
               className={`-mb-px border-b-2 px-5 py-2.5 text-base font-medium capitalize transition-colors ${
                 tab === t

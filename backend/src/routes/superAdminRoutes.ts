@@ -317,7 +317,8 @@ router.post('/hotels/:id/bootstrap', superAdminAuth, async (req: Request, res: R
     // Check whether Settings already exist (bootstrapNewHotel uses $setOnInsert — if yes,
     // no data is written and the returned kitchenPin is a fresh random that was never stored)
     const Settings = (await import('../models/Settings')).default;
-    const settingsExist = await Settings.exists({ hotelId: hotel._id });
+    // (Settings made while the owner set up before approval have no kitchen PIN yet: not complete.)
+    const settingsExist = await Settings.exists({ hotelId: hotel._id, kitchenPin: { $nin: ['', null] } });
 
     if (settingsExist) {
       // Settings are present — bootstrap is functionally complete.

@@ -60,6 +60,8 @@ export interface Settings {
   trialEndsAt?: string | null;
   features?: import('@dinepos/shared/types').FeatureFlags;
   isOrgBranch?: boolean;
+  /** The owner is setting up before approval: only the setup pages work until it is approved. */
+  approvalPending?: boolean;
   _inheritedFromOrg?: string[];
 }
 

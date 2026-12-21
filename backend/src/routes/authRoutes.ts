@@ -14,6 +14,7 @@ import Cashier from '../models/Cashier';
 import { logAuditRaw } from '../utils/audit';
 import { sendError } from '../utils/sendError';
 import { findHotelForLogin } from '../utils/ownerLogin';
+import { prepareHotelForSetup } from '../services/bootstrapHotel';
 
 // Token refresh — 20 requests / 15 min per IP (prevents refresh-token brute-force)
 const refreshLimiter = makeRateLimiter({
@@ -177,14 +178,45 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
       return res.status(401).json({ message: 'This email is used by more than one hotel. Please log in with your Admin ID.' });
     }
     const hotel = lookup.kind === 'found' ? lookup.hotel : null;
-    // Owner chose a login on the form but is not approved yet: with the right password, say so
-    // instead of "invalid". A wrong password still gets the usual answer.
+    // Owner chose a login on the form but is not approved yet. With the right password:
+    //  - pending: let them in to set up their hotel while they wait (owner, 21 Dec 2026). Until
+    //    approval the server only opens the setup pages to them (see setupWhilePending).
+    //  - rejected: say so instead of "invalid".
+    // A wrong password still gets the usual answer.
     if (hotel && !hotel.adminPasswordHash && hotel.requestedPasswordHash
         && (hotel.status === 'pending' || hotel.status === 'rejected')
         && await bcrypt.compare(password, hotel.requestedPasswordHash)) {
-      return res.status(403).json({ message: hotel.status === 'pending'
-        ? 'Your registration is still pending approval.'
-        : 'Your registration was rejected. Please resubmit.' });
+      if (hotel.status === 'rejected') {
+        return res.status(403).json({ message: 'Your registration was rejected. Please resubmit.' });
+      }
+      const hotelId = hotel._id.toString();
+      try {
+        await prepareHotelForSetup(hotelId, { hotelName: hotel.hotelName, phone: hotel.phone });
+      } catch (err) {
+        return sendError(res, 503, 'Could not get your hotel ready. Please try again in a minute.', err);
+      }
+      const [token, { token: refreshToken }] = await Promise.all([
+        Promise.resolve(generateToken(hotelId, hotel.hotelName)),
+        generateRefreshToken(hotelId),
+      ]);
+      logAuditRaw({ hotelId, action: 'login.success', targetType: 'hotel', targetId: hotelId, metadata: { userId, beforeApproval: true }, ip: req.ip });
+      return res.json({
+        success: true,
+        token,
+        refreshToken,
+        hotelId: hotel._id,
+        hotelName: hotel.hotelName,
+        status: 'pending',
+        trialDaysRemaining: null,
+        trialEndDate: null,
+        subscriptionPlan: hotel.subscriptionPlan,
+        features: hotel.features,
+        isHeadquarters: false,
+        parentHotelId:  null,
+        branchCode:     '',
+        branchName:     hotel.hotelName,
+        maxBranches:    1,
+      });
     }
     if (!hotel || !hotel.adminPasswordHash) {
       return res.status(401).json({ message: 'Invalid User ID or Password' });
@@ -301,7 +333,7 @@ router.post('/refresh', refreshLimiter, async (req: Request, res: Response) => {
         );
         if (retired.modifiedCount > 0) {
           const hotelG = await Hotel.findById(prior.hotelId).select('hotelName status').lean();
-          if (!hotelG || !['active', 'trial'].includes((hotelG as any).status)) {
+          if (!hotelG || !['active', 'trial', 'pending'].includes((hotelG as any).status)) {
             return res.status(403).json({ message: 'Account not active' });
           }
           const [tokenG, { token: refreshG }] = await Promise.all([
@@ -331,7 +363,8 @@ router.post('/refresh', refreshLimiter, async (req: Request, res: Response) => {
     }
 
     const hotel = await Hotel.findById(record.hotelId).select('hotelName status').lean();
-    if (!hotel || !['active', 'trial'].includes((hotel as any).status)) {
+    // pending: an owner setting up before approval (only setup pages open to them, see auth.ts)
+    if (!hotel || !['active', 'trial', 'pending'].includes((hotel as any).status)) {
       return res.status(403).json({ message: 'Account not active' });
     }
 

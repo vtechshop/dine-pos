@@ -24,11 +24,21 @@ import { changePassword } from '../api/auth';
 import { StaffDrawer } from '../components/settings/StaffDrawer';
 import { ErrorPopup } from '../components/ui/ErrorPopup';
 import type { Settings, PrinterDeviceStatus, LoyaltySettings } from '../types';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useSetupLock } from '../context/SetupLockContext';
+import { missingDetails, nextStep, setupSteps } from '../utils/getStarted';
+import { lockSteps } from '../utils/setupLock';
 
 // ── Shared UI helpers ─────────────────────────────────────────────────────────
 
 const inp =
   'h-9 w-full rounded-lg border border-border bg-canvas px-3 text-sm text-ink outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20';
+
+// A box the setup still needs (see ProfileSection): highlighted, with a one-line hint under it.
+const neededBox = '!border-brand/60 ring-1 ring-brand/20';
+function NeededHint() {
+  return <p className="mt-1 text-[11px] font-medium text-brand" data-testid="needed-hint">Needed to unlock DinePOS</p>;
+}
 
 function F({ label, children }: { label: string; children: React.ReactNode }) {
   const id = useId();
@@ -103,7 +113,9 @@ async function resetInheritedFields(fields: string[]): Promise<void> {
   });
 }
 
-function SaveRow({ onSave, saving, msg }: { onSave: () => void; saving: boolean; msg: string | null }) {
+function SaveRow({ onSave, saving, msg, label = 'Save Changes' }: {
+  onSave: () => void; saving: boolean; msg: string | null; label?: string;
+}) {
   const isOk = msg?.startsWith('Saved');
   return (
     <div className="mt-5 flex items-center justify-between border-t border-border pt-5">
@@ -115,7 +127,7 @@ function SaveRow({ onSave, saving, msg }: { onSave: () => void; saving: boolean;
         disabled={saving}
         className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand/90 disabled:opacity-40"
       >
-        {saving ? 'Saving…' : isOk ? <><Check size={12} /> Saved</> : 'Save Changes'}
+        {saving ? 'Saving…' : isOk ? <><Check size={12} /> Saved</> : label}
       </button>
     </div>
   );
@@ -128,7 +140,7 @@ function useSave(refresh: () => Promise<void>) {
   const [msg, setMsg] = useState<string | null>(null);
 
   const save = useCallback(
-    async (data: Partial<Settings> & { kitchenPin?: string }) => {
+    async (data: Partial<Settings> & { kitchenPin?: string }): Promise<boolean> => {
       setSaving(true);
       setMsg(null);
       try {
@@ -136,8 +148,10 @@ function useSave(refresh: () => Promise<void>) {
         await refresh();
         setMsg('Saved ✓');
         setTimeout(() => setMsg(null), 2500);
+        return true;
       } catch (e) {
         setMsg(e instanceof Error ? e.message : 'Save failed');
+        return false;
       } finally {
         setSaving(false);
       }
@@ -191,8 +205,25 @@ function toProfileDraft(s: Settings): ProfileDraft {
 function ProfileSection({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
   const [d, setD] = useState<ProfileDraft>(toProfileDraft(settings));
   const { save, saving, msg, fail } = useSave(refresh);
+  const navigate = useNavigate();
+  // Setup not finished and the hotel details step still open: mark the boxes that are needed and
+  // "Save and continue" takes the admin straight to the next step (owner, 21 Dec 2026).
+  const { locked, required, counts } = useSetupLock();
+  const guided = locked && required.some(s => s.key === 'details' && !s.done);
+  const needed = (v: string) => guided && !v.trim();
 
   useEffect(() => setD(toProfileDraft(settings)), [settings]);
+
+  const saveProfile = async () => {
+    // P4-CATALOG-11: the name is on every bill — it cannot be blank
+    if (!d.hotelName.trim()) { fail('Hotel name is required'); return; }
+    if (!guided) { void save(d); return; }
+    const miss = missingDetails(d);
+    if (miss.length) { fail(`Fill in ${miss.join(', ')} to continue`); return; }
+    if (!(await save(d))) return;
+    const next = counts ? nextStep(lockSteps(setupSteps(d, counts), settings.features)) : null;
+    navigate(next ? next.to : '/dashboard');
+  };
 
   const handleLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -210,9 +241,13 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
     <div className="space-y-5">
       <SectionCard title="Hotel Identity">
         <div className="grid grid-cols-2 gap-4">
-          <F label="Hotel Name *">
-            <input value={d.hotelName} onChange={e => setD(p => ({ ...p, hotelName: e.target.value }))} className={inp} />
-          </F>
+          <div>
+            <F label="Hotel Name *">
+              <input value={d.hotelName} onChange={e => setD(p => ({ ...p, hotelName: e.target.value }))}
+                className={needed(d.hotelName) ? `${inp} ${neededBox}` : inp} />
+            </F>
+            {needed(d.hotelName) && <NeededHint />}
+          </div>
           <F label="Owner Name">
             <input value={d.ownerName} onChange={e => setD(p => ({ ...p, ownerName: e.target.value }))} className={inp} />
           </F>
@@ -254,9 +289,13 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
 
       <SectionCard title="Contact">
         <div className="grid grid-cols-2 gap-4">
-          <F label="Phone">
-            <input type="tel" value={d.phone} onChange={e => setD(p => ({ ...p, phone: e.target.value }))} className={inp} />
-          </F>
+          <div>
+            <F label={guided ? 'Phone *' : 'Phone'}>
+              <input type="tel" value={d.phone} onChange={e => setD(p => ({ ...p, phone: e.target.value }))}
+                data-testid="profile-phone" className={needed(d.phone) ? `${inp} ${neededBox}` : inp} />
+            </F>
+            {needed(d.phone) && <NeededHint />}
+          </div>
           <F label="Email">
             <input type="email" value={d.email} onChange={e => setD(p => ({ ...p, email: e.target.value }))} className={inp} />
           </F>
@@ -265,14 +304,16 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
           </F>
         </div>
         <div className="mt-4">
-          <F label="Address">
+          <F label={guided ? 'Address *' : 'Address'}>
             <textarea
               value={d.address}
               onChange={e => setD(p => ({ ...p, address: e.target.value }))}
               rows={3}
-              className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20"
+              data-testid="profile-address"
+              className={`w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20${needed(d.address) ? ` ${neededBox}` : ''}`}
             />
           </F>
+          {needed(d.address) && <NeededHint />}
         </div>
         <div className="mt-4">
           <div>
@@ -313,12 +354,10 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
       </SectionCard>
 
       <SaveRow
-        onSave={() => (d.hotelName.trim()
-          ? void save(d)
-          // P4-CATALOG-11: the name is on every bill — it cannot be blank
-          : fail('Hotel name is required'))}
+        onSave={() => void saveProfile()}
         saving={saving}
         msg={msg}
+        label={guided ? 'Save and continue →' : undefined}
       />
     </div>
   );
@@ -1548,6 +1587,14 @@ export function SettingsPage() {
     const t = new URLSearchParams(window.location.search).get('tab');
     return TABS.some(x => x.id === t) ? (t as Tab) : 'profile';
   });
+  // A link to /settings?tab=… while already on Settings (the setup guide's buttons) switches tab too.
+  const location = useLocation();
+  const firstLocation = useState(location.key)[0];
+  useEffect(() => {
+    if (location.key === firstLocation) return;
+    const t = new URLSearchParams(location.search).get('tab');
+    setTab(TABS.some(x => x.id === t) ? (t as Tab) : 'profile');
+  }, [location.key, location.search, firstLocation]);
 
   // Phase 5 · Batch 7 (P4-CATALOG-10): only the first load shows the placeholder. A reload after
   // Save kept unmounting the section, so its "Saved ✓" confirmation was never seen.
