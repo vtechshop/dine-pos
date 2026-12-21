@@ -82,6 +82,23 @@ export default async function globalSetup(): Promise<void> {
     );
   }
 
+  // Finish the admin setup steps (hotel details, a category and an item), as a real owner would.
+  // Until these are done the web app keeps Orders and New Order behind the "Finish setup" screen.
+  const auth = { headers: { Authorization: `Bearer ${loginRes.data.token}` } };
+  const settingsRes = await client.put('/api/settings', { address: 'CI Test Address', phone }, auth);
+  const catRes = await client.post('/api/categories', { name: 'CI Mains' }, auth);
+  const prodRes = catRes.data?._id
+    ? await client.post('/api/products', {
+        name: 'CI Dal Fry', price: 120, taxPercent: 5, category: catRes.data._id,
+        isVeg: true, isAvailable: true, stock: -1,
+      }, auth)
+    : null;
+  if (settingsRes.status !== 200 || catRes.status !== 201 || prodRes?.status !== 201) {
+    throw new Error(
+      `[Web GlobalSetup] Setup steps failed: settings ${settingsRes.status}, category ${catRes.status}, item ${prodRes?.status}`,
+    );
+  }
+
   const state = { hotelId, adminId, password, phone, setupAt: new Date().toISOString() };
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), 'utf8');
 
