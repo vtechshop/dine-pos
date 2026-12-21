@@ -112,6 +112,7 @@ export function ProductsPage() {
           {(['products', 'categories'] as Tab[]).map(t => (
             <button
               key={t}
+              data-coach={t === 'categories' ? 'tab-categories' : 'tab-items'}
               onClick={() => { setTab(t); navigate(t === 'categories' ? '/products?tab=categories' : '/products', { replace: true }); }}
               className={`-mb-px border-b-2 px-5 py-2.5 text-base font-medium capitalize transition-colors ${
                 tab === t
@@ -422,6 +423,7 @@ function ProductsPanel({ categories }: { categories: Category[] }) {
           </label>
           <button
             onClick={() => setEditing('new')}
+            data-coach="items"
             className="flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand/90"
           >
             <Plus size={15} />Add item (F2)
@@ -761,6 +763,7 @@ function CategoriesPanel({
         <span className="text-sm text-ink/50">{categories.length} categories</span>
         <button
           onClick={() => setEditing('new')}
+          data-coach="categories"
           className="ml-auto flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand/90"
         >
           <Plus size={15} />Add category (F2)

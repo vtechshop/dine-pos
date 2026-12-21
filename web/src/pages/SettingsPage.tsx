@@ -204,7 +204,7 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
   const navigate = useNavigate();
   // Setup not finished and the hotel details step still open: mark the boxes that are needed and
   // "Save and continue" takes the admin straight to the next step (owner, 21 Dec 2026).
-  const { locked, required, counts } = useSetupLock();
+  const { locked, required, counts, approvalPending } = useSetupLock();
   const guided = locked && required.some(s => s.key === 'details' && !s.done);
   const needed = (v: string) => guided && !v.trim();
 
@@ -217,7 +217,9 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
     const miss = missingDetails(d);
     if (miss.length) { fail(`Fill in ${miss.join(', ')} to continue`); return; }
     if (!(await save(d))) return;
-    const next = counts ? nextStep(lockSteps(setupSteps(d, counts), settings.features)) : null;
+    const next = counts
+      ? nextStep(lockSteps(setupSteps({ ...settings, ...d }, counts, { legal: approvalPending }), settings.features))
+      : null;
     navigate(next ? next.to : '/dashboard');
   };
 
@@ -239,7 +241,7 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
         <div className="grid grid-cols-2 gap-4">
           <div>
             <F label="Hotel Name *">
-              <input value={d.hotelName} onChange={e => setD(p => ({ ...p, hotelName: e.target.value }))}
+              <input value={d.hotelName} onChange={e => setD(p => ({ ...p, hotelName: e.target.value }))} data-coach="details-hotelName"
                 className={needed(d.hotelName) ? `${inp} ${neededBox}` : inp} />
             </F>
             {needed(d.hotelName) && <NeededHint />}
@@ -288,7 +290,7 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
           <div>
             <F label={guided ? 'Phone *' : 'Phone'}>
               <input type="tel" value={d.phone} onChange={e => setD(p => ({ ...p, phone: e.target.value }))}
-                data-testid="profile-phone" className={needed(d.phone) ? `${inp} ${neededBox}` : inp} />
+                data-testid="profile-phone" data-coach="details-phone" className={needed(d.phone) ? `${inp} ${neededBox}` : inp} />
             </F>
             {needed(d.phone) && <NeededHint />}
           </div>
@@ -306,6 +308,7 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
               onChange={e => setD(p => ({ ...p, address: e.target.value }))}
               rows={3}
               data-testid="profile-address"
+              data-coach="details-address"
               className={`w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20${needed(d.address) ? ` ${neededBox}` : ''}`}
             />
           </F>
@@ -398,6 +401,17 @@ const LEGAL_RULES: Record<keyof LegalDraft, { label: string; re?: RegExp; mono?:
 function LegalSection({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
   const [d, setD] = useState<LegalDraft>(toLegalDraft(settings));
   const { save, saving, msg } = useSave(refresh);
+  // Waiting for approval with the legal step open: after saving, go straight to the next step.
+  const navigate = useNavigate();
+  const { locked, required, counts, approvalPending } = useSetupLock();
+  const guided = locked && required.some(s => s.key === 'legal' && !s.done);
+  const saveLegal = async () => {
+    if (!(await save(d)) || !guided) return;
+    const next = counts
+      ? nextStep(lockSteps(setupSteps({ ...settings, ...d }, counts, { legal: approvalPending }), settings.features))
+      : null;
+    navigate(next ? next.to : '/dashboard');
+  };
   const [formError, setFormError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   useEffect(() => setD(toLegalDraft(settings)), [settings]);
@@ -433,6 +447,7 @@ function LegalSection({ settings, refresh }: { settings: Settings; refresh: () =
             readOnly={locked}
             onChange={e => setD(p => ({ ...p, [k]: rule.upper ? e.target.value.toUpperCase() : e.target.value }))}
             placeholder={rule.placeholder}
+            data-coach={`legal-${k}`}
             title={locked ? 'Locked after saving. Contact support to change it.' : undefined}
             className={`${inp} ${rule.mono ? 'font-mono' : ''} ${locked ? 'cursor-not-allowed bg-mist pr-8 text-ink/60' : ''}`}
           />
@@ -493,7 +508,7 @@ function LegalSection({ settings, refresh }: { settings: Settings; refresh: () =
                 Edit
               </button>
               <button
-                onClick={() => { setConfirming(false); void save(d); }}
+                onClick={() => { setConfirming(false); void saveLegal(); }}
                 disabled={saving}
                 className="flex-1 rounded-xl bg-brand py-2.5 text-sm font-bold text-white hover:bg-brand/90 disabled:opacity-40"
               >
@@ -1465,6 +1480,7 @@ export function SettingsPage() {
   });
   // A link to /settings?tab=… while already on Settings (the setup guide's buttons) switches tab too.
   const location = useLocation();
+  const navigate = useNavigate();
   const firstLocation = useState(location.key)[0];
   useEffect(() => {
     if (location.key === firstLocation) return;
@@ -1507,7 +1523,9 @@ export function SettingsPage() {
           {TABS.map(({ id, label, Icon }) => (
             <li key={id}>
               <button
-                onClick={() => setTab(id)}
+                onClick={() => { setTab(id); navigate(id === 'profile' ? '/settings' : `/settings?tab=${id}`, { replace: true }); }}
+                data-coach={`tab-${id}`}
+                aria-current={tab === id ? 'page' : undefined}
                 className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors ${
                   tab === id
                     ? 'bg-brand text-white'

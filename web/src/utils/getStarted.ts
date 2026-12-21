@@ -20,8 +20,9 @@ export interface SetupStep {
 
 /** The steps, in order, with whether each is done. Pure — tested in utils/__tests__/getStarted.test.ts. */
 export function setupSteps(
-  s: { hotelName?: string; address?: string; phone?: string } | null | undefined,
+  s: (DetailsLike & LegalLike) | null | undefined,
   c: SetupCounts,
+  opts: { legal?: boolean } = {},
 ): SetupStep[] {
   return [
     {
@@ -30,6 +31,14 @@ export function setupSteps(
       done: !!(s?.hotelName?.trim() && s?.address?.trim() && s?.phone?.trim()),
       to: '/settings', action: 'Open settings',
     },
+    // Owner, 21 Dec 2026: GST, FSSAI and PAN are a must before Super Admin approves. Only a hotel
+    // still waiting for approval gets this step; approved hotels are never locked by it.
+    ...(opts.legal ? [{
+      key: 'legal', title: 'Add your legal details',
+      detail: 'GST, FSSAI and PAN numbers and your bank details. Needed before your registration is approved.',
+      done: missingLegal(s).length === 0,
+      to: '/settings?tab=legal', action: 'Open legal details',
+    }] : []),
     {
       key: 'tables', title: 'Add your tables',
       detail: 'Name and number the tables guests sit at, so dine-in orders go to the right table.',
@@ -68,6 +77,16 @@ export function showGetStarted(steps: SetupStep[], c: SetupCounts): boolean {
 // through it, don't make them go here and there — take them to the next step") ──────────
 
 type DetailsLike = { hotelName?: string; address?: string; phone?: string } | null | undefined;
+type LegalLike = { gstNumber?: string; fssaiNumber?: string; panNumber?: string } | null | undefined;
+
+/** The legal numbers still empty (the Legal tab saves them together with the bank details). */
+export function missingLegal(s: LegalLike): string[] {
+  const out: string[] = [];
+  if (!s?.gstNumber?.trim()) out.push('GST');
+  if (!s?.fssaiNumber?.trim()) out.push('FSSAI');
+  if (!s?.panNumber?.trim()) out.push('PAN');
+  return out;
+}
 
 /** The hotel-detail boxes still empty, in the order they sit on the Settings page. */
 export function missingDetails(s: DetailsLike): string[] {
@@ -79,12 +98,16 @@ export function missingDetails(s: DetailsLike): string[] {
 }
 
 /** One plain line saying exactly what this step still needs. */
-export function stepNeed(step: SetupStep, s: DetailsLike): string {
+export function stepNeed(step: SetupStep, s: DetailsLike & LegalLike): string {
   if (step.done) return 'Done';
   switch (step.key) {
     case 'details': {
       const miss = missingDetails(s);
       return miss.length ? `Fill in: ${miss.join(', ')}` : 'Press Save and continue';
+    }
+    case 'legal': {
+      const miss = missingLegal(s as LegalLike);
+      return miss.length ? `Fill in: ${miss.join(', ')} and bank details` : 'Press Save';
     }
     case 'tables':     return 'Add at least 1 table';
     case 'categories': return 'Add at least 1 category, for example Starters';
@@ -102,12 +125,68 @@ export function stepPage(step: SetupStep): string {
  * The step the admin is working on, given the page they are on: the first unfinished step that
  * lives on this page, else the last finished step on it (so its "Next" button shows), else null.
  */
-export function stepOnPage(steps: SetupStep[], pathname: string): SetupStep | null {
+export function stepOnPage(steps: SetupStep[], pathname: string, search = ''): SetupStep | null {
+  // The step whose own link is this exact page and tab comes first, done or not, so a step just
+  // finished shows "Done" with its Next button (e.g. Categories → "Next: Add items").
+  const query = new URLSearchParams(search).get('tab');
+  const exact = steps.find(s => {
+    const [path, q = ''] = s.to.split('?');
+    return path === pathname && (new URLSearchParams(q).get('tab') ?? null) === (query ?? null);
+  });
   const here = steps.filter(s => pathname === stepPage(s) || pathname.startsWith(`${stepPage(s)}/`));
-  return here.find(s => !s.done) ?? here[here.length - 1] ?? null;
+  const firstOpen = here.find(s => !s.done);
+  // …unless an earlier step on this page is still open (Items tab before any category exists).
+  if (exact && (exact.done || exact === firstOpen)) return exact;
+  return firstOpen ?? here[here.length - 1] ?? null;
 }
 
 /** The first unfinished step, or null when all are done. */
 export function nextStep(steps: SetupStep[]): SetupStep | null {
   return steps.find(s => !s.done) ?? null;
+}
+
+/**
+ * The sticky notes for a step (owner, 21 Dec 2026: "teach them how to do everything"), first
+ * choice first: what to press and where. Each points at an element marked data-coach="…".
+ * The first one whose target is showing is used (e.g. the Categories tab when the Items tab is open).
+ */
+export function coachNotes(step: SetupStep, s: DetailsLike & LegalLike): { sel: string; text: string }[] {
+  if (step.done) return [];
+  switch (step.key) {
+    case 'details': {
+      const keys: Record<string, string> = { 'Hotel name': 'hotelName', Phone: 'phone', Address: 'address' };
+      return missingDetails(s).map(label => ({
+        sel: `[data-coach="details-${keys[label]}"]`,
+        text: `Type your ${label.toLowerCase()} here. It prints on every bill. Then press "Save and continue" at the bottom.`,
+      }));
+    }
+    case 'legal': {
+      const keys: Record<string, [string, string]> = {
+        GST: ['gstNumber', 'GST number (15 letters and numbers)'],
+        FSSAI: ['fssaiNumber', 'FSSAI licence number (14 digits)'],
+        PAN: ['panNumber', 'PAN number (10 letters and numbers)'],
+      };
+      return [
+        ...missingLegal(s).map(k => ({
+          sel: `[data-coach="legal-${keys[k][0]}"]`,
+          text: `Type your ${keys[k][1]} here. Fill the bank details below too, then press Save.`,
+        })),
+        { sel: '[data-coach="tab-legal"]', text: 'Open Legal to fill in your GST, FSSAI, PAN and bank details.' },
+      ];
+    }
+    case 'tables':
+      return [{ sel: '[data-coach="tables"]', text: 'Tap here to add a table. Give it a number and the seats, then save.' }];
+    case 'categories':
+      return [
+        { sel: '[data-coach="categories"]', text: 'Tap here to add your first category, like Starters, Biryani or Drinks.' },
+        { sel: '[data-coach="tab-categories"]', text: 'Open Categories first to add your menu groups.' },
+      ];
+    case 'items':
+      return [
+        { sel: '[data-coach="items"]', text: 'Tap here to add a dish: its name, price and category. Add a photo if you like.' },
+        { sel: '[data-coach="tab-items"]', text: 'Open Items to add your first dish.' },
+      ];
+    default:
+      return [];
+  }
 }

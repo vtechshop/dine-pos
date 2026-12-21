@@ -546,6 +546,7 @@ export function TablesPage() {
             {isAdmin && (
               <button
                 onClick={openAddDrawer}
+                data-coach="tables"
                 className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand/90"
               >
                 <Plus size={13} />
@@ -617,6 +618,7 @@ export function TablesPage() {
             {isAdmin && (
               <button
                 onClick={openAddDrawer}
+                data-coach="tables"
                 className="mt-4 flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand/90"
               >
                 <Plus size={13} /> Add Table
