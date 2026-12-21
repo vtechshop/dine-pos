@@ -27,3 +27,13 @@ const OPEN_PREFIXES = ['/dashboard', '/tables', '/products', '/modifiers', '/set
 export function pathOpenWhileLocked(pathname: string): boolean {
   return OPEN_PREFIXES.some(p => pathname === p || pathname.startsWith(`${p}/`));
 }
+
+// Setting up before approval (owner, 21 Dec 2026): the owner can sign in while the registration
+// is pending, but only the setup pages work (the server enforces it). AI menu import (paid) and
+// the plan page wait for approval too. DinePOS stays locked until approved, even with all steps done.
+const CLOSED_WHILE_PENDING = ['/ai-menu-import', '/subscription'];
+
+export function pathOpenWhilePending(pathname: string): boolean {
+  if (CLOSED_WHILE_PENDING.some(p => pathname === p || pathname.startsWith(`${p}/`))) return false;
+  return pathOpenWhileLocked(pathname);
+}
