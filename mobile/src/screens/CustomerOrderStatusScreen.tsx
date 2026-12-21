@@ -301,9 +301,12 @@ const CustomerOrderStatusScreen: React.FC = () => {
             <Text style={styles.doneBtnText}>Order Again</Text>
           </TouchableOpacity>
         ) : (
-          <Text style={styles.payNote}>
-            💵 Please pay {cur}{order.grandTotal.toFixed(0)} at the counter
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <MaterialIcons name="payments" size={16} color={Colors.textSecondary} />
+            <Text style={[styles.payNote, { flexShrink: 1 }]}>
+              Please pay {cur}{order.grandTotal.toFixed(0)} at the counter
+            </Text>
+          </View>
         )}
       </ScrollView>
     </View>

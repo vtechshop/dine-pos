@@ -281,6 +281,7 @@ export interface FeatureFlags {
   kiosk?: boolean;
   ai?: boolean;
   tally?: boolean;
+  supplyChain?: boolean;
   customerIdentification?: 'disabled' | 'name_only' | 'name_mobile';
 }
 
@@ -417,6 +418,7 @@ export interface Device {
   osVersion: string;
   lastSeen: string;
   isOnline: boolean;
+  isActive?: boolean;
   createdAt: string;
 }
 
@@ -932,7 +934,8 @@ export type RootStackParamList = {
   WaiterLogin: undefined;
   WaiterDisplay: undefined;
   WaiterHome: undefined;
-  WaiterTakeOrder: { tableNumber: string; tableName?: string };
+  /** mode 'cashier' = counter order by the cashier; takeaway = parcel with no table. */
+  WaiterTakeOrder: { tableNumber: string; tableName?: string; mode?: 'cashier'; takeaway?: boolean };
   WaiterManagement: undefined;
   CashierLogin: undefined;
   CashierDashboard: undefined;
@@ -984,7 +987,6 @@ export type RootStackParamList = {
   ModifierGroups: undefined;
   WasteLog: undefined;
   Campaigns: undefined;
-  VendorReturns: undefined;
   AuditLogs: undefined;
   BranchAdmin: undefined;
 };

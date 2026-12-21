@@ -12,9 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SubscriptionExpired'>;
 
-const SUPPORT_PHONE    = '+917871469095';
-const SUPPORT_WHATSAPP = '917871469095';
-const SUPPORT_EMAIL    = 'info@happya.in';
+import { SUPPORT_PHONE, SUPPORT_WHATSAPP, SUPPORT_EMAIL } from '../config/support';
 
 const SubscriptionExpiredScreen: React.FC<Props> = ({ navigation, route }) => {
   const { top, bottom } = useSafeAreaInsets();

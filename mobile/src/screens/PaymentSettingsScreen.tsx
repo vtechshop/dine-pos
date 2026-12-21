@@ -163,7 +163,7 @@ function GatewaysTab() {
             {c.testResult?.lastTestedAt && (
               <View style={[s.pill, c.testResult.success ? s.pillGreen : s.pillRed]}>
                 <Text style={[s.pillText, { color: c.testResult.success ? Colors.success ?? '#2E7D32' : Colors.danger }]}>
-                  {c.testResult.success ? '✓ Test OK' : '✗ Test Failed'}
+                  {c.testResult.success ? 'Test OK' : 'Test Failed'}
                 </Text>
               </View>
             )}

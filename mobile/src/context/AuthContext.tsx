@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveAuthCache, getAuthCache, clearAuthCache } from '../database/authDao';
 import {
@@ -68,6 +69,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (cache) setIsOfflineLogin(false);
             setIsLoggedIn(true);
             emitAuthReady();
+          } else if (status === 'unreachable') {
+            // No internet / server waking up: tokens are kept, so stay logged in.
+            // The next API call refreshes the token once the server answers.
+            setIsOfflineLogin(true);
+            setIsLoggedIn(true);
+            emitAuthReady();
           } else {
             // Both tokens expired — clear session flags but keep REMEMBER_DEVICE_KEY
             // so SplashScreen knows to route directly to AdminLogin instead of RoleSelect.
@@ -96,6 +103,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     return () => clearTimeout(timerId);
+  }, [isLoggedIn]);
+
+  // Timers don't run while the phone is locked / app in background. When the app comes back,
+  // renew the JWT if it is expired or about to expire, before the screen's first API call.
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    const sub = AppState.addEventListener('change', async (state) => {
+      if (state !== 'active') return;
+      const exp = await getJwtExpiryMs().catch(() => null);
+      if (exp && exp - Date.now() < 5 * 60 * 1000) tryRefreshTokens().catch(() => {});
+    });
+    return () => sub.remove();
   }, [isLoggedIn]);
 
   // ── login / logout ────────────────────────────────────────────────────────

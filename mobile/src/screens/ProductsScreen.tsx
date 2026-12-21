@@ -10,11 +10,11 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Modal,
   StatusBar,
   useWindowDimensions,
   Image,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import * as ImagePicker from 'expo-image-picker';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -233,14 +233,14 @@ const ProductsScreen: React.FC = () => {
           setProducts(prev => prev.map(p => p._id === product._id ? { ...p, image: cloudUrl, imageSource: 'pexels', imageStatus: 'placeholder' } : p));
         }
         done++;
-        setAutoFillProgress(`Done "${product.name}"  ✓  (${done} / ${missing.length})`);
+        setAutoFillProgress(`Done "${product.name}"  (${done} / ${missing.length})`);
       } catch {
         done++;
       }
       await new Promise(r => setTimeout(r, 400));
     }
 
-    setAutoFillProgress(`✅  Finished! ${done} products updated.`);
+    setAutoFillProgress(`Finished! ${done} products updated.`);
     setAutoFilling(false);
     setAutoFillDone(true);
   };
@@ -377,7 +377,7 @@ const ProductsScreen: React.FC = () => {
           style={styles.deleteButton}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Text style={styles.deleteButtonText}>x</Text>
+          <MaterialIcons name="delete-outline" size={18} color={Colors.danger} />
         </TouchableOpacity>
       </View>
 
@@ -485,14 +485,8 @@ const ProductsScreen: React.FC = () => {
             <MaterialIcons name="auto-awesome" size={16} color='#7C3AED' />
             <Text style={styles.aiImportBtnText}>AI Import</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.autoFillBtn}
-            onPress={openAutoFill}
-            activeOpacity={0.8}
-          >
-            <MaterialIcons name="auto-fix-high" size={16} color={Colors.success} />
-            <Text style={styles.autoFillBtnText}>Auto Image</Text>
-          </TouchableOpacity>
+          {/* Auto Image (stock-photo auto-fill) removed: it matched by name and put wrong,
+              unrelated pictures on dishes. Photos are added per product or via bulk assign. */}
           <TouchableOpacity
             style={styles.catManageBtn}
             onPress={() => navigation.navigate('Categories')}
@@ -762,7 +756,7 @@ const styles = StyleSheet.create({
     fontSize: FontSize.lg,
   },
   categoryListContainer: {
-    maxHeight: 58,
+    flexGrow: 0,
     minHeight: 58,
   },
   categoryList: {

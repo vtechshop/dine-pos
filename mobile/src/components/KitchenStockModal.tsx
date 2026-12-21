@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, FlatList, Modal,
+  View, Text, TextInput, TouchableOpacity, StyleSheet, FlatList,
   ActivityIndicator, Switch, Alert,
 } from 'react-native';
+import Modal from './KeyboardSafeModal';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getKitchenProducts, setKitchenProductAvailability } from '../services/api';

@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  TextInput, ActivityIndicator, Alert, Modal, ScrollView,
+  TextInput, ActivityIndicator, Alert, ScrollView,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -17,13 +18,33 @@ const fmtDate = (s: string) =>
 const fmtTime = (s: string) =>
   new Date(s).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 
-const TX_ICONS: Record<string, string> = {
-  earn:         '+',
-  redeem:       '−',
-  adjust:       '~',
-  expire:       '−',
-  transfer_in:  '+',
-  transfer_out: '−',
+const TX_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
+  earn:         'add-circle-outline',
+  redeem:       'redeem',
+  adjust:       'tune',
+  expire:       'timer-off',
+  transfer_in:  'call-received',
+  transfer_out: 'call-made',
+};
+
+const TX_LABEL: Record<string, string> = {
+  earn: 'Earned', redeem: 'Redeemed', adjust: 'Manual adjustment', expire: 'Expired',
+  transfer_in: 'Transferred in', transfer_out: 'Transferred out',
+};
+
+const errMsg = (e: unknown, fallback: string) => {
+  const err = e as { code?: string; message?: string };
+  if (err?.code === 'FEATURE_DISABLED') return 'Loyalty is not enabled on your plan. Contact support to turn it on.';
+  return err?.message || fallback;
+};
+
+/** Indian mobile → 10 digits (accepts +91 / 91 / 0, spaces, dashes), or null. */
+const mobile10 = (raw: string): string | null => {
+  const d = raw.replace(/\D/g, '');
+  if (/^[6-9]\d{9}$/.test(d)) return d;
+  if (/^0[6-9]\d{9}$/.test(d)) return d.slice(1);
+  if (/^91[6-9]\d{9}$/.test(d)) return d.slice(2);
+  return null;
 };
 
 const TX_COLORS: Record<string, string> = {
@@ -83,8 +104,8 @@ const LoyaltyProgramScreen: React.FC = () => {
     try {
       const { config: c } = await api.getLoyaltyConfig();
       setConfig(c);
-    } catch {
-      Alert.alert('Error', 'Failed to load loyalty configuration');
+    } catch (e) {
+      Alert.alert('Error', errMsg(e, 'Failed to load loyalty configuration'));
     } finally {
       setConfigLoading(false);
     }
@@ -95,16 +116,20 @@ const LoyaltyProgramScreen: React.FC = () => {
   const searchCustomers = useCallback(async (q: string) => {
     setLoading(true);
     try {
-      const params = q.replace(/\D/g, '').length >= 6
-        ? { phone: q }
+      // Phones are saved as +91XXXXXXXXXX — search by digits only (spaces / +91 typed by staff
+      // used to find nothing), and drop a leading 91/0 so "+91 98765…" still matches.
+      const digits = q.replace(/\D/g, '');
+      const phoneQ = digits.length > 10 ? digits.slice(-10) : digits.replace(/^0/, '');
+      const params = digits.length >= 6 && /^[\d\s+()-]+$/.test(q.trim())
+        ? { phone: phoneQ }
         : q.trim().length >= 2
         ? { name: q.trim() }
         : {};
       const { customers: c, total: t } = await api.getLoyaltyCustomers(params);
       setCustomers(c);
       setTotal(t);
-    } catch {
-      Alert.alert('Error', 'Search failed');
+    } catch (e) {
+      Alert.alert('Error', errMsg(e, 'Search failed'));
     } finally {
       setLoading(false);
     }
@@ -122,8 +147,8 @@ const LoyaltyProgramScreen: React.FC = () => {
     try {
       const { transactions: txs } = await api.getLoyaltyCustomerTransactions(c._id);
       setTransactions(txs);
-    } catch {
-      Alert.alert('Error', 'Failed to load transactions');
+    } catch (e) {
+      Alert.alert('Error', errMsg(e, 'Failed to load transactions'));
     } finally {
       setTxLoading(false);
     }
@@ -131,9 +156,14 @@ const LoyaltyProgramScreen: React.FC = () => {
 
   const handleAdjust = async () => {
     if (!detailCustomer) return;
-    const pts = parseInt(adjPoints);
-    if (!pts || pts === 0) { Alert.alert('Error', 'Enter a non-zero points value'); return; }
-    if (!adjRemarks.trim())  { Alert.alert('Error', 'Remarks are required for audit trail'); return; }
+    const raw = adjPoints.trim();
+    const pts = /^[+-]?\d+$/.test(raw) ? Number(raw) : NaN;
+    if (!Number.isFinite(pts) || pts === 0) { Alert.alert('Check points', 'Enter whole points, e.g. 50 to add or -50 to remove.'); return; }
+    if (Math.abs(pts) > 100000) { Alert.alert('Check points', 'That is too many points for one adjustment.'); return; }
+    if (pts < 0 && -pts > (detailCustomer.loyaltyBalance ?? 0)) {
+      Alert.alert('Not enough points', `${detailCustomer.name} has only ${detailCustomer.loyaltyBalance ?? 0} points.`); return;
+    }
+    if (!adjRemarks.trim())  { Alert.alert('Reason needed', 'Write a reason — it is saved in the history.'); return; }
     setAdjusting(true);
     try {
       const { customer: updated } = await api.adjustLoyaltyPoints(detailCustomer._id, pts, adjRemarks.trim());
@@ -146,7 +176,7 @@ const LoyaltyProgramScreen: React.FC = () => {
       setAdjRemarks('');
       Alert.alert('Done', `${pts > 0 ? '+' : ''}${pts} points applied`);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Adjustment failed');
+      Alert.alert('Error', errMsg(e, 'Adjustment failed'));
     } finally {
       setAdjusting(false);
     }
@@ -155,14 +185,18 @@ const LoyaltyProgramScreen: React.FC = () => {
   const handleSaveConfig = async () => {
     const f = editConfigForm;
     if (!f.rewardName.trim()) { Alert.alert('Error', 'Reward name is required'); return; }
-    const pph = parseFloat(f.pointsPerHundredRupees);
-    const minPts = parseInt(f.minimumRedeemPoints);
-    const maxPct = parseFloat(f.maximumRedeemPercent);
-    const ptVal = parseFloat(f.pointValueInPaisa);
-    if (!pph || pph <= 0) { Alert.alert('Error', 'Points per ₹100 must be positive'); return; }
-    if (!minPts || minPts < 0) { Alert.alert('Error', 'Minimum redeem points must be ≥ 0'); return; }
-    if (!maxPct || maxPct <= 0 || maxPct > 100) { Alert.alert('Error', 'Max redeem % must be 1–100'); return; }
-    if (!ptVal || ptVal <= 0) { Alert.alert('Error', 'Point value must be positive'); return; }
+    const num = (v: string) => (/^\d*\.?\d+$/.test(v.trim()) ? Number(v.trim()) : NaN);
+    const pph = num(f.pointsPerHundredRupees);
+    const minPts = f.minimumRedeemPoints.trim() === '' ? 0 : num(f.minimumRedeemPoints);
+    const maxPct = num(f.maximumRedeemPercent);
+    const ptVal = num(f.pointValueInPaisa);
+    const bad = (m: string) => Alert.alert('Check settings', m);
+    if (!(pph > 0) || pph > 100) return bad(`Points per ${sym}100 must be more than 0 (up to 100).`);
+    // 0 is allowed — it means points can be redeemed from the first point (it was rejected before).
+    if (!Number.isInteger(minPts) || minPts < 0) return bad('Minimum redeem points must be a whole number, 0 or more.');
+    if (!(maxPct > 0) || maxPct > 100) return bad('Maximum redeem % must be from 1 to 100.');
+    if (!(ptVal > 0) || ptVal > 100) return bad(`Point value must be more than ${sym}0 (e.g. 0.25 or 1).`);
+    if (f.expiryDays.trim() && !(Number(f.expiryDays) > 0)) return bad('Expiry days must be more than 0, or leave it empty for no expiry.');
     setEditConfigSaving(true);
     try {
       const { config: updated } = await api.updateLoyaltyConfig({
@@ -179,7 +213,7 @@ const LoyaltyProgramScreen: React.FC = () => {
       setShowEditConfig(false);
       Alert.alert('Saved', 'Loyalty settings updated');
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to save');
+      Alert.alert('Error', errMsg(e, 'Failed to save'));
     } finally {
       setEditConfigSaving(false);
     }
@@ -187,12 +221,13 @@ const LoyaltyProgramScreen: React.FC = () => {
 
   const handleEnroll = async () => {
     if (!enrollForm.name.trim()) { Alert.alert('Error', 'Name is required'); return; }
-    if (!enrollForm.phone.trim()) { Alert.alert('Error', 'Mobile number is required'); return; }
+    const phone10 = mobile10(enrollForm.phone);
+    if (!phone10) { Alert.alert('Error', 'Enter a valid 10-digit mobile number'); return; }
     setEnrollSaving(true);
     try {
       const { customer } = await api.createLoyaltyCustomer({
         name:  enrollForm.name.trim(),
-        phone: enrollForm.phone.trim(),
+        phone: phone10,
       });
       setCustomers(prev => [customer, ...prev]);
       setTotal(prev => prev + 1);
@@ -200,7 +235,7 @@ const LoyaltyProgramScreen: React.FC = () => {
       setEnrollForm({ name: '', phone: '' });
       Alert.alert('Enrolled', `${customer.name} has been added to the loyalty program`);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Enrollment failed');
+      Alert.alert('Error', errMsg(e, 'Enrollment failed'));
     } finally {
       setEnrollSaving(false);
     }
@@ -214,7 +249,9 @@ const LoyaltyProgramScreen: React.FC = () => {
       <View style={{ flex: 1 }}>
         <Text style={styles.custName}>{item.name}</Text>
         <Text style={styles.custPhone}>{item.phone}</Text>
-        <Text style={styles.custMeta}>{item.visitCount} visits  ·  {sym}{item.lifetimeSpend.toFixed(0)} spent</Text>
+        <Text style={styles.custMeta}>
+          {item.visitCount ?? 0} visit{(item.visitCount ?? 0) === 1 ? '' : 's'}  ·  {sym}{Math.round(item.lifetimeSpend ?? 0).toLocaleString('en-IN')} spent
+        </Text>
       </View>
       <View style={styles.pointsBadge}>
         <Text style={styles.pointsNum}>{item.loyaltyBalance}</Text>
@@ -225,15 +262,15 @@ const LoyaltyProgramScreen: React.FC = () => {
 
   const renderTx = ({ item }: { item: LoyaltyTransaction }) => {
     const color = TX_COLORS[item.transactionType] ?? Colors.text;
-    const label = item.transactionType.replace(/_/g, ' ');
+    const label = TX_LABEL[item.transactionType] ?? item.transactionType.replace(/_/g, ' ');
     return (
       <View style={styles.txRow}>
         <View style={[styles.txIcon, { backgroundColor: color + '20' }]}>
-          <Text style={[styles.txIconText, { color }]}>{TX_ICONS[item.transactionType] ?? '·'}</Text>
+          <MaterialIcons name={TX_ICONS[item.transactionType] ?? 'loyalty'} size={18} color={color} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.txType}>{label.charAt(0).toUpperCase() + label.slice(1)}</Text>
-          {item.orderId ? <Text style={styles.txSub}>{item.orderId}</Text> : null}
+          <Text style={styles.txType}>{label}</Text>
+          {item.orderId ? <Text style={styles.txSub}>Bill ref #{String(item.orderId).slice(-6).toUpperCase()}</Text> : null}
           {item.remarks ? <Text style={styles.txSub}>{item.remarks}</Text> : null}
           <Text style={styles.txDate}>{fmtDate(item.createdAt)}  ·  {fmtTime(item.createdAt)}</Text>
         </View>

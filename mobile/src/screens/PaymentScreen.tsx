@@ -566,7 +566,7 @@ const PaymentScreen: React.FC<Props> = ({ navigation, route }) => {
             <View style={[styles.remainingRow, Math.abs(splitRemaining) < 0.01 ? styles.remainingOk : styles.remainingErr]}>
               <Text style={styles.remainingLabel}>Remaining</Text>
               <Text style={styles.remainingAmt}>
-                {Math.abs(splitRemaining) < 0.01 ? `${sym}0.00 ✓` : `${sym}${Math.abs(splitRemaining).toFixed(2)}`}
+                {Math.abs(splitRemaining) < 0.01 ? `${sym}0.00 (done)` : `${sym}${Math.abs(splitRemaining).toFixed(2)}`}
               </Text>
             </View>
           </View>
@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
   headerAmount:{ fontSize: FontSize.xxl, fontWeight: '800', color: Colors.text },
   headerOrder: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
 
-  tabsScroll:  { maxHeight: 56, flexGrow: 0 },
+  tabsScroll:  { flexGrow: 0 },
   tabsRow:     { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, gap: 8 },
   tab:         {
     flexDirection: 'row', alignItems: 'center', gap: 6,

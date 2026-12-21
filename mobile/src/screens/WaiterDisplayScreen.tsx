@@ -134,7 +134,7 @@ const WaiterDisplayScreen: React.FC<Props> = ({ navigation }) => {
         Vibration.vibrate([0, 300, 150, 300, 150, 500]);
         Notifications.scheduleNotificationAsync({
           content: {
-            title: '🛎️ Order Ready!',
+            title: 'Order Ready!',
             body: `Table ${data.tableNumber || '—'} · ${data.orderNumber}`,
             data: { type: 'waiter_ready' },
           },
@@ -256,7 +256,9 @@ const WaiterDisplayScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={{ position: 'relative' }}>
-            <Text style={{ fontSize: 22 }}>🛎️</Text>
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center' }}>
+              <MaterialIcons name="room-service" size={22} color={Colors.primary} />
+            </View>
             {waiterBadge > 0 && (
               <View style={{ position: 'absolute', top: -6, right: -8 }}>
                 <UnreadBadge count={waiterBadge} />
@@ -282,7 +284,7 @@ const WaiterDisplayScreen: React.FC<Props> = ({ navigation }) => {
 
       {dineInOrders.length === 0 ? (
         <View style={styles.emptyState}>
-          <Text style={{ fontSize: 64, marginBottom: Spacing.lg }}>✅</Text>
+          <MaterialIcons name="check-circle" size={72} color={Colors.success} style={{ marginBottom: Spacing.lg }} />
           <Text style={styles.emptyTitle}>Nothing to serve</Text>
           <Text style={styles.emptySubtitle}>Dine-in orders marked Ready will appear here</Text>
         </View>

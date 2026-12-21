@@ -1,8 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, TextInput, ActivityIndicator, Alert, ScrollView, Switch,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Alert, ScrollView, Switch,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -17,8 +17,9 @@ const emptyGroupForm = {
   description: '',
   selectionType: 'single' as 'single' | 'multi',
   isRequired: false,
+  isActive: true,
   minSelections: '1',
-  maxSelections: '1',
+  maxSelections: '',
 };
 const emptyOptionForm = { name: '', price: '', sku: '' };
 
@@ -74,8 +75,10 @@ const ModifierGroupsScreen: React.FC = () => {
       description:   g.description || '',
       selectionType: g.selectionType,
       isRequired:    g.isRequired,
-      minSelections: String(g.minSelections),
-      maxSelections: String(g.maxSelections),
+      isActive:      g.isActive !== false,
+      minSelections: String(Math.max(1, g.minSelections || 1)),
+      // 99 is what "no limit" is saved as.
+      maxSelections: g.selectionType === 'multi' && g.maxSelections < 99 ? String(g.maxSelections) : '',
     });
     setShowGroupModal(true);
   };
@@ -84,15 +87,26 @@ const ModifierGroupsScreen: React.FC = () => {
     if (!groupForm.name.trim()) {
       Alert.alert('Required', 'Group name is required'); return;
     }
+    const multi = groupForm.selectionType === 'multi';
+    // Single select: pick exactly one (or none when optional).
+    // Multi select: "Min" applies only when Required; blank "Max" = no limit.
+    const minSel = groupForm.isRequired
+      ? (multi ? Math.max(1, parseInt(groupForm.minSelections || '1', 10) || 1) : 1)
+      : 0;
+    const maxSel = multi ? (parseInt(groupForm.maxSelections, 10) || 99) : 1;
+    if (multi && maxSel < Math.max(1, minSel)) {
+      Alert.alert('Check limits', 'Max selections cannot be less than Min selections.'); return;
+    }
     setSavingGroup(true);
     try {
       const payload = {
         name:          groupForm.name.trim(),
-        description:   groupForm.description.trim() || undefined,
+        description:   groupForm.description.trim(),
         selectionType: groupForm.selectionType,
         isRequired:    groupForm.isRequired,
-        minSelections: parseInt(groupForm.minSelections || '1', 10) || 1,
-        maxSelections: parseInt(groupForm.maxSelections || '1', 10) || 1,
+        isActive:      groupForm.isActive,
+        minSelections: minSel,
+        maxSelections: maxSel,
       };
       if (editingGroup) {
         const updated = await api.updateModifierGroup(editingGroup._id, payload);
@@ -138,16 +152,28 @@ const ModifierGroupsScreen: React.FC = () => {
     setShowOptionModal(true);
   };
 
+  const openEditOption = (groupId: string, opt: ModifierOption) => {
+    setOptionTargetGroupId(groupId);
+    setEditingOption(opt);
+    setOptionForm({ name: opt.name, price: opt.price ? String(opt.price) : '', sku: opt.sku || '' });
+    setShowOptionModal(true);
+  };
+
   const saveOption = async () => {
-    if (!optionForm.name.trim() || !optionForm.price) {
-      Alert.alert('Required', 'Name and price are required'); return;
+    if (!optionForm.name.trim()) {
+      Alert.alert('Required', 'Option name is required'); return;
+    }
+    // Blank price = free option (e.g. Mild / Medium / Hot).
+    const price = optionForm.price.trim() === '' ? 0 : Number(optionForm.price);
+    if (!Number.isFinite(price) || price < 0) {
+      Alert.alert('Invalid price', 'Enter a price of 0 or more, or leave it blank for free.'); return;
     }
     if (!optionTargetGroupId) return;
     setSavingOption(true);
     try {
       const payload = {
         name:  optionForm.name.trim(),
-        price: parseFloat(optionForm.price) || 0,
+        price: Math.round(price * 100) / 100,
         sku:   optionForm.sku.trim() || undefined,
       };
       let updated: ModifierGroup;
@@ -262,13 +288,20 @@ const ModifierGroupsScreen: React.FC = () => {
             ) : (
               item.options.map(opt => (
                 <View key={opt._id} style={styles.optionRow}>
-                  <View style={{ flex: 1 }}>
+                  <TouchableOpacity style={{ flex: 1 }} onPress={() => openEditOption(item._id, opt)} activeOpacity={0.7}>
                     <Text style={[styles.optionName, !opt.isActive && { color: Colors.textMuted }]}>
                       {opt.name}
                     </Text>
                     {opt.sku ? <Text style={styles.optionSku}>SKU: {opt.sku}</Text> : null}
-                  </View>
-                  <Text style={styles.optionPrice}>₹{opt.price.toLocaleString('en-IN')}</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.optionPrice}>{opt.price > 0 ? `+₹${opt.price.toLocaleString('en-IN')}` : 'Free'}</Text>
+                  <TouchableOpacity
+                    style={styles.optionDeleteBtn}
+                    onPress={() => openEditOption(item._id, opt)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <MaterialIcons name="edit" size={17} color={Colors.info} />
+                  </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.optionDeleteBtn}
                     onPress={() => deleteOption(item._id, opt)}
@@ -409,9 +442,20 @@ const ModifierGroupsScreen: React.FC = () => {
                 />
               </View>
 
+              <View style={styles.switchRow}>
+                <Text style={styles.switchLabel}>Show in billing</Text>
+                <Switch
+                  value={groupForm.isActive}
+                  onValueChange={v => setGroupForm(p => ({ ...p, isActive: v }))}
+                  trackColor={{ false: Colors.border, true: Colors.primary + '80' }}
+                  thumbColor={groupForm.isActive ? Colors.primary : Colors.textMuted}
+                />
+              </View>
+
               {groupForm.selectionType === 'multi' && (
                 <>
-                  <Text style={styles.label}>Min Selections</Text>
+                  {groupForm.isRequired && <Text style={styles.label}>Min Selections</Text>}
+                  {groupForm.isRequired &&
                   <TextInput
                     style={styles.input}
                     value={groupForm.minSelections}
@@ -419,14 +463,14 @@ const ModifierGroupsScreen: React.FC = () => {
                     placeholder="1"
                     placeholderTextColor={Colors.textMuted}
                     keyboardType="number-pad"
-                  />
+                  />}
 
                   <Text style={styles.label}>Max Selections</Text>
                   <TextInput
                     style={styles.input}
                     value={groupForm.maxSelections}
                     onChangeText={v => setGroupForm(p => ({ ...p, maxSelections: v.replace(/[^0-9]/g, '') }))}
-                    placeholder="1"
+                    placeholder="No limit"
                     placeholderTextColor={Colors.textMuted}
                     keyboardType="number-pad"
                   />
@@ -481,7 +525,7 @@ const ModifierGroupsScreen: React.FC = () => {
                 autoFocus
               />
 
-              <Text style={styles.label}>Price *</Text>
+              <Text style={styles.label}>Extra Price (blank = free)</Text>
               <TextInput
                 style={styles.input}
                 value={optionForm.price}

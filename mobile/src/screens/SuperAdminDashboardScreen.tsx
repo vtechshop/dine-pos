@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, FlatList, StyleSheet,
-  TextInput, ActivityIndicator, StatusBar, Modal, ScrollView,
+  TextInput, ActivityIndicator, StatusBar, ScrollView,
   Animated, RefreshControl, Platform,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { MaterialIcons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, Hotel, SuperAdminStats, AppNotification, Device, RemoteConfig, FeatureFlags } from '../types';
@@ -13,7 +14,7 @@ import {
   suspendHotel, activateHotel, getAllTickets, adminReplyTicket, updateTicketStatus,
   getBranchRevenue, setHotelPremium, Ticket, getBroadcastNotifications, createBroadcastNotification,
   deleteBroadcastNotification, getAllDevices, getSystemHealth, getRemoteConfigAdmin, updateRemoteConfig,
-  expireHotel, updateHotelFeatures, extendTrialDays, convertToPaidPlan,
+  expireHotel, updateHotelFeatures, extendTrialDays, convertToPaidPlan, unlockHotelLegal,
   getSADashboard, getSASubscriptionRevenue, getSAHotelGrowth, getSAFailedPayments,
   getSADeviceLicensing, getSATopHotels, registerSAPushToken,
   clearSuperAdminToken, onSATokenExpired,
@@ -688,6 +689,29 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     ]);
   };
 
+  // Hotel raised a support request to correct bank / legal details. Unlocking clears the saved
+  // values; the hotel re-enters them in Settings and they lock again on save.
+  const handleUnlockLegal = (hotel: Hotel) => {
+    const run = async (label: string, fields: string[]) => {
+      setActionLoading(true);
+      try {
+        await unlockHotelLegal(hotel._id, fields);
+        showAlert('Unlocked', `${label} cleared for ${hotel.hotelName}. Ask the owner to re-enter and save them in Settings — they lock again after saving.`);
+      } catch (e: any) {
+        showAlert('Error', e?.message || 'Could not unlock');
+      } finally { setActionLoading(false); }
+    };
+    showAlert(
+      'Unlock details',
+      `Which details should ${hotel.hotelName} be allowed to re-enter? The saved values will be cleared.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'GST / FSSAI / PAN', onPress: () => run('GST, FSSAI and PAN', ['gstNumber', 'fssaiNumber', 'panNumber']) },
+        { text: 'Bank details', onPress: () => run('Bank details', ['bankName', 'bankAccountHolder', 'bankAccountNumber', 'bankIfscCode']) },
+      ],
+    );
+  };
+
   const handlePremiumToggle = async (hotel: Hotel) => {
     const currentlyPremium = hotel.isPremium;
     const action = currentlyPremium ? 'Remove Premium' : 'Set Premium';
@@ -939,7 +963,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 onPress={() => handlePremiumToggle(hotel)}
                 disabled={actionLoading}
               >
-                <Text style={styles.premiumToggleEmoji}>👑</Text>
+                <MaterialIcons name="workspace-premium" size={22} color={hotel.isPremium ? Colors.white : '#F9A825'} />
                 <Text style={[styles.premiumToggleText, hotel.isPremium && styles.premiumToggleTextActive]}>
                   {hotel.isPremium ? 'Premium Active — Tap to Remove' : 'Activate Premium Plan'}
                 </Text>
@@ -1025,6 +1049,12 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
                     </>
                   )}
                 </>
+              )}
+              {hotel.status !== 'pending' && (
+                <TouchableOpacity style={[styles.actionBtn, { backgroundColor: Colors.textSecondary, flex: 0, paddingHorizontal: Spacing.lg }]} onPress={() => handleUnlockLegal(hotel)} disabled={actionLoading}>
+                  <MaterialIcons name="lock-open" size={18} color={Colors.white} />
+                  <Text style={styles.actionBtnText}>Unlock Bank/Legal</Text>
+                </TouchableOpacity>
               )}
             </ScrollView>
           </ScrollView>
@@ -1502,9 +1532,12 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
                       alignSelf: r.by === 'superadmin' ? 'flex-start' : 'flex-end', maxWidth: '90%',
                       borderWidth: 1, borderColor: r.by === 'superadmin' ? Colors.primary + '40' : Colors.border,
                     }}>
-                      <Text style={{ color: Colors.textMuted, fontSize: FontSize.xs, marginBottom: 4 }}>
-                        {r.by === 'superadmin' ? '🛡 You (Support)' : '🏨 Hotel'}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 }}>
+                        <MaterialIcons name={r.by === 'superadmin' ? 'shield' : 'apartment'} size={13} color={Colors.textMuted} />
+                        <Text style={{ color: Colors.textMuted, fontSize: FontSize.xs }}>
+                          {r.by === 'superadmin' ? 'You (Support)' : 'Hotel'}
+                        </Text>
+                      </View>
                       <Text style={{ color: Colors.text, fontSize: FontSize.md }}>{r.message}</Text>
                       <Text style={{ color: Colors.textMuted, fontSize: 10, marginTop: 4 }}>{new Date(r.createdAt).toLocaleString('en-IN')}</Text>
                     </View>
@@ -1831,9 +1864,13 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
               ? <Text style={{ color: Colors.textMuted, fontSize: FontSize.sm }}>No data for this period</Text>
               : saTopHotels.hotels.slice(0, 8).map((h, i) => (
                 <View key={h.hotelId} style={styles.topRow}>
-                  <Text style={[styles.topRank, i < 3 && { color: ['#FFD700', '#B0B0B0', '#CD7F32'][i] }]}>
-                    {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}
-                  </Text>
+                  {i < 3 ? (
+                    <View style={{ width: 30 }}>
+                      <MaterialIcons name="emoji-events" size={20} color={['#F9A825', '#9E9E9E', '#8D6E63'][i]} />
+                    </View>
+                  ) : (
+                    <Text style={styles.topRank}>{`#${i + 1}`}</Text>
+                  )}
                   <View style={{ flex: 1 }}>
                     <Text style={styles.regName}>{h.hotelName}</Text>
                     <Text style={styles.regMeta}>{h.city} · {h.plan}</Text>
@@ -2388,7 +2425,6 @@ const styles = StyleSheet.create({
     padding: Spacing.md, borderWidth: 1.5, borderColor: Colors.border,
   },
   premiumToggleBtnActive: { backgroundColor: '#F59E0B', borderColor: '#D97706' },
-  premiumToggleEmoji: { fontSize: 20 },
   premiumToggleText: { flex: 1, fontSize: FontSize.md, fontWeight: '700', color: Colors.textSecondary },
   premiumToggleTextActive: { color: Colors.white },
   detailActions: { flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm, gap: Spacing.sm },

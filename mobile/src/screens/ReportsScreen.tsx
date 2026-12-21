@@ -3,8 +3,9 @@ import { useNavigation } from '@react-navigation/native';
 import { showAlert } from '../utils/alert';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, StatusBar, TextInput, Modal, Linking,
+  ActivityIndicator, StatusBar, TextInput, Linking,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -192,21 +193,21 @@ const ReportsScreen: React.FC = () => {
     }
     const avg = (report.totalSales / report.totalOrders).toFixed(2);
     const msg =
-      `📊 *Daily Sales Summary*\n` +
-      `📅 Date: ${date}\n` +
-      `🏨 ${settings.hotelName}\n\n` +
-      `💰 Total Sales: ${cur}${report.totalSales.toFixed(2)}\n` +
-      `📋 Orders: ${report.totalOrders}\n` +
-      `💸 Tax Collected: ${cur}${report.totalTax.toFixed(2)}\n` +
-      `📊 Avg Order: ${cur}${avg}\n\n` +
-      `💳 *Payments:*\n` +
+      `*Daily Sales Summary*\n` +
+      `Date: ${date}\n` +
+      `${settings.hotelName}\n\n` +
+      `Total Sales: ${cur}${report.totalSales.toFixed(2)}\n` +
+      `Orders: ${report.totalOrders}\n` +
+      `Tax Collected: ${cur}${report.totalTax.toFixed(2)}\n` +
+      `Avg Order: ${cur}${avg}\n\n` +
+      `*Payments:*\n` +
       `• Cash: ${cur}${report.paymentBreakdown.cash.toFixed(2)}\n` +
       `• UPI: ${cur}${report.paymentBreakdown.upi.toFixed(2)}\n` +
       `• Card: ${cur}${report.paymentBreakdown.card.toFixed(2)}\n\n` +
       `_Sent via Dine POS_`;
-    const raw = (settings.phone || '').replace(/\D/g, '');
-    const waPhone = raw.startsWith('91') ? raw : `91${raw}`;
-    Linking.openURL(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`);
+    const raw = (settings.phone || '').replace(/\D/g, '').replace(/^0+/, '');
+    const waPhone = /^[6-9]\d{9}$/.test(raw) ? `91${raw}` : /^91[6-9]\d{9}$/.test(raw) ? raw : '';
+    Linking.openURL(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`).catch(() => showAlert('WhatsApp', 'Could not open WhatsApp on this phone.'));
   };
 
   const handleShareSubmit = async () => {
@@ -218,19 +219,19 @@ const ReportsScreen: React.FC = () => {
 
       if (sharePeriod === 'daily') {
         r = await getDailyReport(shareDate);
-        header = '📊 *Daily Sales Summary*';
-        dateLabel = `📅 Date: ${shareDate}`;
+        header = '*Daily Sales Summary*';
+        dateLabel = `Date: ${shareDate}`;
       } else if (sharePeriod === 'weekly') {
         const { from, to } = getWeekRange(shareDate);
         r = await getRangeReport(from, to);
-        header = '📊 *Weekly Sales Summary*';
-        dateLabel = `📅 Week: ${shortDate(from)} → ${shortDate(to)}`;
+        header = '*Weekly Sales Summary*';
+        dateLabel = `Week: ${shortDate(from)} → ${shortDate(to)}`;
       } else {
         const { from, to } = getMonthRange(shareDate);
         r = await getRangeReport(from, to);
         const d = new Date(shareDate);
-        header = '📊 *Monthly Sales Summary*';
-        dateLabel = `📅 Month: ${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
+        header = '*Monthly Sales Summary*';
+        dateLabel = `Month: ${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
       }
 
       if (r.totalOrders === 0) {
@@ -242,21 +243,21 @@ const ReportsScreen: React.FC = () => {
       const msg =
         `${header}\n` +
         `${dateLabel}\n` +
-        `🏨 ${settings.hotelName}\n\n` +
-        `💰 Total Sales: ${cur}${r.totalSales.toFixed(2)}\n` +
-        `📋 Orders: ${r.totalOrders}\n` +
-        `💸 Tax Collected: ${cur}${r.totalTax.toFixed(2)}\n` +
-        `📊 Avg Order: ${cur}${avg}\n\n` +
-        `💳 *Payments:*\n` +
+        `${settings.hotelName}\n\n` +
+        `Total Sales: ${cur}${r.totalSales.toFixed(2)}\n` +
+        `Orders: ${r.totalOrders}\n` +
+        `Tax Collected: ${cur}${r.totalTax.toFixed(2)}\n` +
+        `Avg Order: ${cur}${avg}\n\n` +
+        `*Payments:*\n` +
         `• Cash: ${cur}${r.paymentBreakdown.cash.toFixed(2)}\n` +
         `• UPI: ${cur}${r.paymentBreakdown.upi.toFixed(2)}\n` +
         `• Card: ${cur}${r.paymentBreakdown.card.toFixed(2)}\n\n` +
         `_Sent via Dine POS_`;
 
-      const raw = (settings.phone || '').replace(/\D/g, '');
-      const waPhone = raw.startsWith('91') ? raw : `91${raw}`;
+      const raw = (settings.phone || '').replace(/\D/g, '').replace(/^0+/, '');
+      const waPhone = /^[6-9]\d{9}$/.test(raw) ? `91${raw}` : /^91[6-9]\d{9}$/.test(raw) ? raw : '';
       setShowShareModal(false);
-      Linking.openURL(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`);
+      Linking.openURL(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`).catch(() => showAlert('WhatsApp', 'Could not open WhatsApp on this phone.'));
     } catch (e: any) {
       showAlert('Error', e.message || 'Failed to fetch report');
     } finally {
@@ -480,12 +481,11 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
         {tab === 'daily' && (
           <TouchableOpacity
             style={[styles.headerAddBtn, { backgroundColor: Colors.whatsApp }]}
-            onPress={() => requirePremium('WhatsApp Report Share', () => {
-              setShareDate(date); setSharePeriod('daily'); setShowShareModal(true);
-            })}
+            // WhatsApp report share is free for every hotel (it only opens WhatsApp with the summary text).
+            onPress={() => { setShareDate(date); setSharePeriod('daily'); setShowShareModal(true); }}
             activeOpacity={0.8}
           >
-            <MaterialIcons name={settings.isPremium ? 'share' : 'lock'} size={20} color={Colors.white} />
+            <MaterialIcons name="share" size={20} color={Colors.white} />
           </TouchableOpacity>
         )}
         {tab === 'waste' && (
@@ -623,20 +623,22 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
                   <Text style={styles.sectionTitle}>Order Type Summary</Text>
                   {[
                     {
-                      label: '🍽 Dine In',
+                      label: 'Dine In',
+                      icon: 'restaurant' as const,
                       orders: report.totalOrders - (report.parcelOrders ?? 0),
                       revenue: report.totalSales - (report.parcelRevenue ?? 0),
                       color: Colors.primary,
                     },
                     {
-                      label: '🛍 Takeaway',
+                      label: 'Takeaway',
+                      icon: 'shopping-bag' as const,
                       orders: report.parcelOrders ?? 0,
                       revenue: report.parcelRevenue ?? 0,
                       color: Colors.warning,
                     },
                   ].map(t => (
                     <View key={t.label} style={styles.payRow}>
-                      <View style={[styles.payDot, { backgroundColor: t.color }]} />
+                      <MaterialIcons name={t.icon} size={16} color={t.color} style={{ marginRight: Spacing.sm }} />
                       <Text style={styles.payLabel}>{t.label}</Text>
                       <Text style={[styles.payLabel, { color: Colors.textMuted, marginLeft: 4 }]}>{t.orders} orders</Text>
                       <Text style={[styles.payValue, { color: t.color }]}>{cur}{t.revenue.toFixed(2)}</Text>
@@ -650,18 +652,18 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
                 <View style={styles.section}>
                   <Text style={styles.sectionTitle}>Order Source Breakdown</Text>
                   {([
-                    { key: 'dine-in' as const,  label: '🍴 Dine-in',  color: Colors.primary },
-                    { key: 'takeaway' as const,  label: '🥡 Takeaway', color: Colors.warning },
-                    { key: 'swiggy' as const,    label: '🛵 Swiggy',   color: '#FC8019' },
-                    { key: 'zomato' as const,    label: '🍕 Zomato',   color: '#E23744' },
-                    { key: 'qr' as const,        label: '📲 QR Order', color: Colors.upi },
-                  ] as { key: keyof NonNullable<typeof report.sourceBreakdown>; label: string; color: string }[])
+                    { key: 'dine-in' as const,  label: 'Dine-in',  icon: 'restaurant',      color: Colors.primary },
+                    { key: 'takeaway' as const,  label: 'Takeaway', icon: 'takeout-dining',  color: Colors.warning },
+                    { key: 'swiggy' as const,    label: 'Swiggy',   icon: 'delivery-dining', color: '#FC8019' },
+                    { key: 'zomato' as const,    label: 'Zomato',   icon: 'local-pizza',     color: '#E23744' },
+                    { key: 'qr' as const,        label: 'QR Order', icon: 'qr-code-2',       color: Colors.upi },
+                  ] as { key: keyof NonNullable<typeof report.sourceBreakdown>; label: string; icon: keyof typeof MaterialIcons.glyphMap; color: string }[])
                     .filter(s => report.sourceBreakdown![s.key]?.revenue > 0)
                     .map(s => {
                       const sd = report.sourceBreakdown![s.key];
                       return (
                         <View key={s.key} style={styles.payRow}>
-                          <View style={[styles.payDot, { backgroundColor: s.color }]} />
+                          <MaterialIcons name={s.icon} size={16} color={s.color} style={{ marginRight: Spacing.sm }} />
                           <Text style={styles.payLabel}>{s.label}</Text>
                           <Text style={[styles.payLabel, { color: Colors.textMuted, marginLeft: 4 }]}>{sd.orders} orders</Text>
                           <Text style={[styles.payValue, { color: s.color }]}>{cur}{sd.revenue.toFixed(2)}</Text>
@@ -1117,12 +1119,12 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
         <TouchableOpacity style={styles.premiumOverlay} activeOpacity={1} onPress={() => setShowPremiumModal(false)}>
           <TouchableOpacity activeOpacity={1} style={styles.premiumCard}>
             <View style={styles.premiumIconCircle}>
-              <Text style={styles.premiumCrown}>👑</Text>
+              <MaterialIcons name="workspace-premium" size={40} color={Colors.primary} />
             </View>
             <Text style={styles.premiumLabel}>Premium Feature</Text>
             <Text style={styles.premiumFeatureName}>{premiumFeature}</Text>
             <Text style={styles.premiumDesc}>
-              Upgrade to a paid plan to unlock exports, WhatsApp reports, and more advanced features.
+              Upgrade to a paid plan to unlock GST / Tally exports and more advanced features.
             </Text>
 
             <View style={styles.premiumPlanRow}>
@@ -1656,7 +1658,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryBg,
     alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.md,
   },
-  premiumCrown: { fontSize: 36 },
   premiumLabel: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
   premiumFeatureName: { fontSize: FontSize.xl, fontWeight: '900', color: Colors.text, marginBottom: Spacing.sm, textAlign: 'center' },
   premiumDesc: { fontSize: FontSize.sm, color: Colors.textSecondary, textAlign: 'center', lineHeight: 20, marginBottom: Spacing.lg },

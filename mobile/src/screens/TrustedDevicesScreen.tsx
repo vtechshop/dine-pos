@@ -1,18 +1,23 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, RefreshControl, StatusBar,
+  ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { showAlert } from '../utils/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Colors, Spacing, FontSize, BorderRadius } from '../utils/constants';
-import { getMyDevices, logoutDevice, logoutAllDevices, deleteDevice } from '../services/api';
+import { getMyDevices, logoutDevice, logoutAllDevices, deleteDevice, deviceHeartbeat } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { INSTALLED_VERSION } from '../utils/appVersion';
 import { Device } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const DEVICE_ID_KEY = '@dine_device_id';
+// isOnline is only cleared on logout, so a device is shown "Online" only if it was seen recently.
+const ONLINE_WINDOW_MS = 10 * 60 * 1000;
+const isRecent = (d: Device) => !!d.lastSeen && Date.now() - new Date(d.lastSeen).getTime() < ONLINE_WINDOW_MS;
 
 function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -35,6 +40,7 @@ function platformIcon(platform: Device['platform']): keyof typeof MaterialIcons.
 const TrustedDevicesScreen: React.FC = () => {
   const navigation = useNavigation();
   const { bottom } = useSafeAreaInsets();
+  const { logout } = useAuth();
 
   const [devices,     setDevices]     = useState<Device[]>([]);
   const [loading,     setLoading]     = useState(true);
@@ -46,10 +52,10 @@ const TrustedDevicesScreen: React.FC = () => {
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     try {
-      const [list, storedId] = await Promise.all([
-        getMyDevices(),
-        AsyncStorage.getItem(DEVICE_ID_KEY),
-      ]);
+      const storedId = await AsyncStorage.getItem(DEVICE_ID_KEY);
+      // Mark this phone as seen now (and record its real app version) before listing.
+      if (storedId) await deviceHeartbeat(storedId, INSTALLED_VERSION).catch(() => {});
+      const list = await getMyDevices();
       setDevices(list);
       setCurrentId(storedId);
     } catch (e: any) {
@@ -75,7 +81,8 @@ const TrustedDevicesScreen: React.FC = () => {
             setBusyId(device._id);
             try {
               await logoutDevice(device._id);
-              setDevices(prev => prev.map(d => d._id === device._id ? { ...d, isOnline: false } : d));
+              // Move it to Inactive straight away (backend sets isActive=false too).
+              setDevices(prev => prev.map(d => d._id === device._id ? { ...d, isOnline: false, isActive: false } : d));
             } catch (e: any) {
               showAlert('Error', e.message || 'Failed to logout device');
             } finally {
@@ -115,7 +122,7 @@ const TrustedDevicesScreen: React.FC = () => {
   const handleLogoutAll = () => {
     showAlert(
       'Logout All Devices',
-      'This will log out all devices including this one. You will need to login again.',
+      'This logs out every device, including this phone. You will need to login again here too.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -125,25 +132,27 @@ const TrustedDevicesScreen: React.FC = () => {
             setBusyAll(true);
             try {
               await logoutAllDevices();
-              setDevices(prev => prev.map(d => ({ ...d, isOnline: false })));
-              showAlert('Done', 'All device sessions have been revoked.');
+              // This phone's session was revoked too — sign out locally instead of leaving a dead session.
+              setBusyAll(false);
+              await logout();
+              return;
             } catch (e: any) {
               showAlert('Error', e.message || 'Failed to logout all devices');
-            } finally {
-              setBusyAll(false);
             }
+            setBusyAll(false);
           },
         },
       ]
     );
   };
 
-  const activeDevices  = devices.filter(d => (d as any).isActive !== false);
-  const inactiveDevices = devices.filter(d => (d as any).isActive === false);
+  const activeDevices   = devices.filter(d => d.isActive !== false);
+  const inactiveDevices = devices.filter(d => d.isActive === false);
 
   const renderDevice = (device: Device) => {
     const isCurrent = device.deviceId === currentId;
-    const isOnline  = device.isOnline;
+    const isActive  = device.isActive !== false;
+    const isOnline  = isActive && (isCurrent || (device.isOnline && isRecent(device)));
     const isBusy    = busyId === device._id;
 
     return (
@@ -163,20 +172,23 @@ const TrustedDevicesScreen: React.FC = () => {
           </View>
 
           <Text style={styles.deviceMeta}>
-            {device.platform.charAt(0).toUpperCase() + device.platform.slice(1)}
-            {device.appVersion ? `  ·  v${device.appVersion}` : ''}
+            {device.osVersion || (device.platform.charAt(0).toUpperCase() + device.platform.slice(1))}
+            {(isCurrent ? INSTALLED_VERSION : device.appVersion) ? `  ·  v${isCurrent ? INSTALLED_VERSION : device.appVersion}` : ''}
           </Text>
 
           <View style={styles.deviceStatusRow}>
             <View style={[styles.statusDot, { backgroundColor: isOnline ? Colors.success : Colors.textMuted }]} />
             <Text style={[styles.deviceStatus, { color: isOnline ? Colors.success : Colors.textMuted }]}>
-              {isOnline ? 'Online' : `Last seen ${timeAgo(device.lastSeen)}`}
+              {isOnline ? 'Online'
+                : isActive ? `Signed in · last active ${timeAgo(device.lastSeen)}`
+                : `Logged out · last seen ${timeAgo(device.lastSeen)}`}
             </Text>
           </View>
         </View>
 
         {!isCurrent && (
           <View style={styles.deviceActions}>
+            {isActive ? (
             <TouchableOpacity
               style={styles.actionIconBtn}
               onPress={() => handleLogoutDevice(device)}
@@ -189,6 +201,7 @@ const TrustedDevicesScreen: React.FC = () => {
                 <MaterialIcons name="logout" size={20} color={Colors.warning} />
               )}
             </TouchableOpacity>
+            ) : null}
 
             <TouchableOpacity
               style={styles.actionIconBtn}
@@ -210,8 +223,6 @@ const TrustedDevicesScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
-
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -256,7 +267,8 @@ const TrustedDevicesScreen: React.FC = () => {
           {/* Inactive / historical devices */}
           {inactiveDevices.length > 0 && (
             <>
-              <Text style={[styles.sectionLabel, { marginTop: Spacing.xl }]}>INACTIVE DEVICES</Text>
+              <Text style={[styles.sectionLabel, { marginTop: Spacing.xl }]}>LOGGED OUT ({inactiveDevices.length})</Text>
+              <Text style={styles.sectionHint}>These need to login again. Tap the bin to clear old entries.</Text>
               {inactiveDevices.map(renderDevice)}
             </>
           )}
@@ -274,7 +286,7 @@ const TrustedDevicesScreen: React.FC = () => {
               ) : (
                 <>
                   <MaterialIcons name="logout" size={20} color={Colors.white} />
-                  <Text style={styles.logoutAllText}>Logout All Other Devices</Text>
+                  <Text style={styles.logoutAllText}>Logout All Devices</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -324,6 +336,8 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
     marginTop: Spacing.sm,
   },
+
+  sectionHint: { fontSize: FontSize.xs, color: Colors.textMuted, marginBottom: Spacing.sm, marginTop: -4 },
 
   deviceCard: {
     flexDirection: 'row',

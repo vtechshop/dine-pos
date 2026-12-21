@@ -1,8 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, TextInput, ActivityIndicator, Alert, ScrollView, Switch,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Alert, ScrollView, Switch,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -44,6 +44,7 @@ const BranchAdminScreen: React.FC = () => {
   const [maxBranches, setMaxBranches] = useState(0);
   const [loading, setLoading]       = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [notOnPlan, setNotOnPlan]   = useState(false);
 
   // Edit modal
   const [showEdit, setShowEdit]       = useState(false);
@@ -57,11 +58,14 @@ const BranchAdminScreen: React.FC = () => {
     refresh ? setRefreshing(true) : setLoading(true);
     try {
       const data = await api.fetchBranches();
-      setBranches(data.branches);
-      setTotal(data.total);
-      setMaxBranches(data.maxBranches);
-    } catch {
-      Alert.alert('Error', 'Failed to load branches');
+      setNotOnPlan(false);
+      setBranches(data.branches ?? []);
+      setTotal(data.total ?? 0);
+      setMaxBranches(data.maxBranches ?? 0);
+    } catch (e: any) {
+      // The hotel's plan does not include multi-branch: explain it instead of a generic error.
+      if (e?.code === 'FEATURE_DISABLED') { setNotOnPlan(true); return; }
+      Alert.alert('Error', e?.message || 'Failed to load branches');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -233,6 +237,20 @@ const BranchAdminScreen: React.FC = () => {
 
       {loading ? (
         <View style={styles.loader}><ActivityIndicator size="large" color={Colors.primary} /></View>
+      ) : notOnPlan ? (
+        <View style={styles.planCard}>
+          <View style={styles.planIcon}>
+            <MaterialIcons name="account-tree" size={36} color={Colors.primary} />
+          </View>
+          <Text style={styles.emptyTitle}>Branches are not on your plan</Text>
+          <Text style={styles.planText}>
+            Multi-branch lets you run more than one outlet from one account. Contact support to turn it on for your hotel.
+          </Text>
+          <TouchableOpacity style={styles.planBtn} onPress={() => navigation.navigate('Support' as any)} activeOpacity={0.8}>
+            <MaterialIcons name="support-agent" size={20} color={Colors.white} />
+            <Text style={styles.planBtnTxt}>Contact support</Text>
+          </TouchableOpacity>
+        </View>
       ) : (
         <FlatList
           data={branches}
@@ -438,6 +456,11 @@ const styles = StyleSheet.create({
   cancelTxt: { color: Colors.textSecondary, fontWeight: '600', fontSize: FontSize.lg },
   saveBtn:   { flex: 2, paddingVertical: 14, borderRadius: BorderRadius.lg, backgroundColor: Colors.primary, alignItems: 'center', ...Shadows.primary },
   saveTxt:   { color: Colors.white, fontWeight: '800', fontSize: FontSize.lg },
+  planCard: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl },
+  planIcon: { width: 72, height: 72, borderRadius: 18, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center' },
+  planText: { color: Colors.textSecondary, fontSize: FontSize.md, textAlign: 'center', marginTop: Spacing.sm, lineHeight: 22 },
+  planBtn: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, backgroundColor: Colors.primary, borderRadius: BorderRadius.lg, paddingHorizontal: Spacing.xl, paddingVertical: 12, marginTop: Spacing.xl },
+  planBtnTxt: { color: Colors.white, fontWeight: '700', fontSize: FontSize.md },
 });
 
 // ── Gated Export ──────────────────────────────────────────────────────────────

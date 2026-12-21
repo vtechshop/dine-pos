@@ -1,11 +1,11 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, TextInput, ActivityIndicator, Alert, ScrollView,
-  RefreshControl, KeyboardAvoidingView, Platform,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Alert, ScrollView,
+  RefreshControl, KeyboardAvoidingView, Platform, StatusBar,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Modal from '../components/KeyboardSafeModal';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets, initialWindowMetrics } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Colors, Spacing, FontSize, BorderRadius, Shadows } from '../utils/constants';
 import { useSettings } from '../context/SettingsContext';
@@ -41,12 +41,29 @@ const STATUS_TABS: Array<{ key: POStatus | 'all'; label: string }> = [
   { key: 'pending_approval', label: 'Pending' },
   { key: 'approved',       label: 'Approved' },
   { key: 'sent',           label: 'Sent' },
+  { key: 'partially_received', label: 'Part. Received' },
   { key: 'received',       label: 'Received' },
   { key: 'cancelled',      label: 'Cancelled' },
 ];
 
 function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  // Local (hotel) date; toISOString() is UTC and gives yesterday before 5:30 am IST.
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function isYmd(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+/** Parses a number field; '' → fallback, anything non-numeric → NaN. */
+function num(s: string, fallback = 0): number {
+  const t = s.trim();
+  if (t === '') return fallback;
+  return /^-?\d*\.?\d+$/.test(t) ? Number(t) : NaN;
 }
 
 function fmtDate(iso?: string | null): string {
@@ -116,9 +133,11 @@ interface DetailModalProps {
   onEdit:  () => void;
   onChange: (updated: PurchaseOrder) => void;
   onDelete: () => void;
+  onDuplicated: (copy: PurchaseOrder) => void;
+  onReceive: () => void;
 }
 
-function DetailModal({ po, sym, visible, onClose, onEdit, onChange, onDelete }: DetailModalProps) {
+function DetailModal({ po, sym, visible, onClose, onEdit, onChange, onDelete, onDuplicated, onReceive }: DetailModalProps) {
   const [acting, setActing]           = useState(false);
   const [showCancelInput, setShowCancelInput] = useState(false);
   const [cancelReason, setCancelReason]       = useState('');
@@ -128,6 +147,20 @@ function DetailModal({ po, sym, visible, onClose, onEdit, onChange, onDelete }: 
   const canApprove = po.status === 'draft' || po.status === 'pending_approval';
   const canSend    = po.status === 'approved';
   const canCancel  = ['draft', 'pending_approval', 'approved', 'sent'].includes(po.status);
+  const canReceive = ['approved', 'sent', 'partially_received'].includes(po.status);
+
+  async function duplicate() {
+    setActing(true);
+    try {
+      const copy = await api.duplicatePurchaseOrder(po._id);
+      onDuplicated(copy);
+      Alert.alert('Copied', `${po.poNumber} copied as new draft ${copy.poNumber}.`);
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'Copy failed');
+    } finally {
+      setActing(false);
+    }
+  }
 
   async function doAction(fn: () => Promise<PurchaseOrder>) {
     setActing(true);
@@ -155,7 +188,7 @@ function DetailModal({ po, sym, visible, onClose, onEdit, onChange, onDelete }: 
   const s = STATUS_COLORS[po.status];
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <View style={styles.modalContainer}>
           {/* Header */}
@@ -197,24 +230,18 @@ function DetailModal({ po, sym, visible, onClose, onEdit, onChange, onDelete }: 
                 <Text style={styles.infoLabel}>Order Date</Text>
                 <Text style={styles.infoValue}>{fmtDate(po.orderDate)}</Text>
               </View>
-              {po.expectedDeliveryDate && (
+              {po.expectedDeliveryDate ? (
                 <View style={styles.infoRow}>
                   <Text style={styles.infoLabel}>Expected</Text>
                   <Text style={styles.infoValue}>{fmtDate(po.expectedDeliveryDate)}</Text>
                 </View>
-              )}
-              {po.approvedAt && (
+              ) : null}
+              {po.approvedAt ? (
                 <View style={styles.infoRow}>
                   <Text style={styles.infoLabel}>Approved</Text>
                   <Text style={styles.infoValue}>{fmtDate(po.approvedAt)}</Text>
                 </View>
-              )}
-              {po.approvedBy && (
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>Approved By</Text>
-                  <Text style={styles.infoValue}>{po.approvedBy}</Text>
-                </View>
-              )}
+              ) : null}
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Currency</Text>
                 <Text style={styles.infoValue}>{po.currency}</Text>
@@ -322,11 +349,18 @@ function DetailModal({ po, sym, visible, onClose, onEdit, onChange, onDelete }: 
             <View style={styles.actionBar}>
               <TouchableOpacity
                 style={[styles.actionBtn, styles.actionBtnOutline, { flex: 0, paddingHorizontal: 16 }]}
-                onPress={() => void doAction(() => api.duplicatePurchaseOrder(po._id)).then(() => onClose())}
+                onPress={() => void duplicate()}
                 disabled={acting}
               >
                 <MaterialIcons name="content-copy" size={16} color={Colors.textSecondary} />
               </TouchableOpacity>
+
+              {canReceive && (
+                <TouchableOpacity style={[styles.actionBtn, { backgroundColor: '#7C3AED', flex: 1 }]}
+                  onPress={onReceive} disabled={acting}>
+                  <Text style={styles.actionBtnText}>Receive Goods</Text>
+                </TouchableOpacity>
+              )}
 
               {po.status === 'draft' && (
                 <TouchableOpacity style={[styles.actionBtn, styles.actionBtnOutline, { flex: 0, paddingHorizontal: 16 }]}
@@ -418,12 +452,16 @@ function FormModal({ visible, editing, vendors, onClose, onSaved }: FormModalPro
   const [vendorOpen, setVendorOpen]   = useState(false);
   const [saveAsDraft, setSaveAsDraft] = useState(false);
 
-  useFocusEffect(useCallback(() => {
+  const [vendorQuery, setVendorQuery] = useState('');
+  const navigation = useNavigation<any>();
+
+  // Reset only when the form opens (or switches PO) — not when the vendor list refreshes mid-edit.
+  useEffect(() => {
     if (!visible) return;
+    setVendorOpen(false); setVendorQuery('');
     if (editing) {
-      const v = vendors.find(x => x._id === editing.vendorId);
       setVendorId(editing.vendorId);
-      setVendorSearch(v?.businessName ?? editing.vendorSnapshot.businessName);
+      setVendorSearch(editing.vendorSnapshot.businessName);
       setOrderDate(editing.orderDate?.slice(0, 10) ?? todayISO());
       setExpDelivery(editing.expectedDeliveryDate?.slice(0, 10) ?? '');
       setCurrency(editing.currency || 'INR');
@@ -448,11 +486,11 @@ function FormModal({ visible, editing, vendors, onClose, onSaved }: FormModalPro
       setPoDiscount('0'); setPoTax('0'); setShipping('0');
     }
     setSaving(false);
-  }, [visible, editing, vendors]));
+  }, [visible, editing]);
 
+  const q = vendorQuery.trim().toLowerCase();
   const filteredVendors = vendors.filter(v =>
-    v.businessName.toLowerCase().includes(vendorSearch.toLowerCase()) ||
-    v.vendorCode.toLowerCase().includes(vendorSearch.toLowerCase()),
+    !q || v.businessName.toLowerCase().includes(q) || (v.vendorCode ?? '').toLowerCase().includes(q),
   );
 
   function setItemField(idx: number, key: keyof FormItem, val: string) {
@@ -468,34 +506,69 @@ function FormModal({ visible, editing, vendors, onClose, onSaved }: FormModalPro
     setItems(prev => prev.filter((_, i) => i !== idx));
   }
 
+  /** Returns an error message, or null when the form is valid. */
+  function validate(): string | null {
+    if (!vendorId) return 'Please select a vendor.';
+    if (!isYmd(orderDate.trim())) return 'Order date must be a valid date (YYYY-MM-DD).';
+    if (expDelivery.trim()) {
+      if (!isYmd(expDelivery.trim())) return 'Expected delivery must be a valid date (YYYY-MM-DD), or leave it empty.';
+      if (expDelivery.trim() < orderDate.trim()) return 'Expected delivery cannot be before the order date.';
+    }
+    for (let k = 0; k < items.length; k++) {
+      const it = items[k];
+      const label = it.productName.trim() || `Item ${k + 1}`;
+      if (!it.productName.trim()) return `Item ${k + 1}: enter a product name.`;
+      if (!it.unit.trim()) return `${label}: enter a unit (e.g. kg, pcs).`;
+      const qty = num(it.orderedQty, NaN), price = num(it.unitPrice), disc = num(it.discount), tax = num(it.taxPercent);
+      if (!(qty > 0)) return `${label}: quantity must be more than 0.`;
+      if (!(price >= 0)) return `${label}: price must be 0 or more.`;
+      if (!(disc >= 0)) return `${label}: discount must be 0 or more.`;
+      if (disc > qty * price) return `${label}: discount is more than the item amount.`;
+      if (!(tax >= 0 && tax <= 100)) return `${label}: tax % must be between 0 and 100.`;
+    }
+    const d = num(poDiscount), t = num(poTax), s = num(shipping);
+    if (!(d >= 0) || !(t >= 0) || !(s >= 0)) return 'PO discount, additional tax and shipping must be 0 or more.';
+    return null;
+  }
+
   async function save(status: 'draft' | 'pending_approval') {
-    if (!vendorId) { Alert.alert('Error', 'Please select a vendor'); return; }
-    if (items.some(i => !i.productName.trim())) { Alert.alert('Error', 'All items need a product name'); return; }
+    const err = validate();
+    if (err) { Alert.alert('Check the form', err); return; }
+    const { subtotal: st, taxTotal: tt } = computeTotals(itemObjects, 0, 0, 0);
+    if (num(poDiscount) > st + tt + num(poTax) + num(shipping)) {
+      Alert.alert('Check the form', 'PO discount is more than the order amount.'); return;
+    }
+    setSaveAsDraft(status === 'draft');
     setSaving(true);
     try {
       const payload: POInput = {
         vendorId,
         status,
-        orderDate:             orderDate || undefined,
-        expectedDeliveryDate:  expDelivery || undefined,
+        orderDate:             orderDate.trim(),
+        // '' clears a previously set date on edit; undefined would keep the old one.
+        expectedDeliveryDate:  expDelivery.trim() || (editing ? null : undefined),
         currency,
-        notes,
+        notes: notes.trim(),
         items: items.map<POItemInput>(i => ({
           productName: i.productName.trim(),
-          variantName: i.variantName || undefined,
-          orderedQty:  parseFloat(i.orderedQty) || 1,
-          unit:        i.unit || 'pcs',
-          unitPrice:   parseFloat(i.unitPrice) || 0,
-          discount:    parseFloat(i.discount) || 0,
-          taxPercent:  parseFloat(i.taxPercent) || 0,
+          variantName: i.variantName.trim() || undefined,
+          orderedQty:  num(i.orderedQty),
+          unit:        i.unit.trim(),
+          unitPrice:   num(i.unitPrice),
+          discount:    num(i.discount),
+          taxPercent:  num(i.taxPercent),
         })),
-        discount: parseFloat(poDiscount) || 0,
-        tax:      parseFloat(poTax) || 0,
-        shipping: parseFloat(shipping) || 0,
+        discount: num(poDiscount),
+        tax:      num(poTax),
+        shipping: num(shipping),
       };
-      const po = editing
+      let po = editing
         ? await api.updatePurchaseOrder(editing._id, payload)
         : await api.createPurchaseOrder(payload);
+      // Edit (PUT) never changes status, so "Save & Submit" on a draft needs the submit call too.
+      if (editing && status === 'pending_approval' && po.status === 'draft') {
+        po = await api.submitPurchaseOrder(po._id);
+      }
       onSaved(po);
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Save failed');
@@ -515,7 +588,7 @@ function FormModal({ visible, editing, vendors, onClose, onSaved }: FormModalPro
   );
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
@@ -530,38 +603,47 @@ function FormModal({ visible, editing, vendors, onClose, onSaved }: FormModalPro
 
             {/* Vendor selector */}
             <Text style={styles.fieldLabel}>Vendor *</Text>
-            <TouchableOpacity style={styles.fieldInput} onPress={() => setVendorOpen(true)}>
+            <TouchableOpacity style={styles.fieldInput} onPress={() => { setVendorQuery(''); setVendorOpen(o => !o); }}>
               <Text style={[styles.fieldText, !vendorId && { color: Colors.textSecondary }]}>
                 {vendorSearch || 'Select vendor…'}
               </Text>
-              <MaterialIcons name="arrow-drop-down" size={20} color={Colors.textSecondary} />
+              <MaterialIcons name={vendorOpen ? 'arrow-drop-up' : 'arrow-drop-down'} size={20} color={Colors.textSecondary} />
             </TouchableOpacity>
 
             {/* Vendor picker */}
-            {vendorOpen && (
+            {vendorOpen ? (
               <View style={styles.vendorPicker}>
-                <TextInput
-                  value={vendorSearch}
-                  onChangeText={setVendorSearch}
-                  placeholder="Search vendor…"
-                  placeholderTextColor={Colors.textSecondary}
-                  style={styles.vendorSearch}
-                  autoFocus
-                />
-                <ScrollView style={{ maxHeight: 160 }} keyboardShouldPersistTaps="handled">
+                {vendors.length > 0 ? (
+                  <TextInput
+                    value={vendorQuery}
+                    onChangeText={setVendorQuery}
+                    placeholder="Search vendor…"
+                    placeholderTextColor={Colors.textSecondary}
+                    style={styles.vendorSearch}
+                  />
+                ) : null}
+                <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                   {filteredVendors.map(v => (
                     <TouchableOpacity key={v._id} style={styles.vendorPickerItem}
                       onPress={() => { setVendorId(v._id); setVendorSearch(v.businessName); setVendorOpen(false); }}>
-                      <Text style={styles.vendorPickerName}>{v.businessName}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <Text style={[styles.vendorPickerName, { flex: 1 }]}>{v.businessName}</Text>
+                        {v._id === vendorId ? <MaterialIcons name="check" size={18} color={Colors.primary} /> : null}
+                      </View>
                       <Text style={styles.vendorPickerCode}>{v.vendorCode}</Text>
                     </TouchableOpacity>
                   ))}
-                  {filteredVendors.length === 0 && (
-                    <Text style={styles.emptyText}>No vendors found</Text>
-                  )}
+                  {filteredVendors.length === 0 ? (
+                    <Text style={styles.emptyText}>{vendors.length === 0 ? 'No active vendors yet.' : 'No vendors found'}</Text>
+                  ) : null}
                 </ScrollView>
+                <TouchableOpacity style={styles.addVendorBtn}
+                  onPress={() => { setVendorOpen(false); onClose(); navigation.navigate('Vendors'); }}>
+                  <MaterialIcons name="add" size={16} color={Colors.primary} />
+                  <Text style={styles.addItemText}>Add a vendor</Text>
+                </TouchableOpacity>
               </View>
-            )}
+            ) : null}
 
             {/* Dates */}
             <View style={styles.rowFields}>
@@ -698,17 +780,20 @@ function FormModal({ visible, editing, vendors, onClose, onSaved }: FormModalPro
               style={[styles.actionBtn, styles.actionBtnOutline, { flex: 1 }]} disabled={saving}>
               {saving && saveAsDraft
                 ? <ActivityIndicator color={Colors.primary} size="small" />
-                : <Text style={styles.actionBtnOutlineText}>Save Draft</Text>}
+                : <Text style={styles.actionBtnOutlineText}>{editing?.status === 'pending_approval' ? 'Save Changes' : 'Save Draft'}</Text>}
             </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => { setSaveAsDraft(false); void save('pending_approval'); }}
-              style={[styles.actionBtn, { backgroundColor: Colors.primary, flex: 1.5 }]}
-              disabled={saving}
-            >
-              {saving && !saveAsDraft
-                ? <ActivityIndicator color="#fff" size="small" />
-                : <Text style={styles.actionBtnText}>Submit for Approval</Text>}
-            </TouchableOpacity>
+            {/* A PO already waiting for approval only needs "Save Changes" (edit keeps its status). */}
+            {editing?.status === 'pending_approval' ? null : (
+              <TouchableOpacity
+                onPress={() => void save('pending_approval')}
+                style={[styles.actionBtn, { backgroundColor: Colors.primary, flex: 1.5 }]}
+                disabled={saving}
+              >
+                {saving && !saveAsDraft
+                  ? <ActivityIndicator color="#fff" size="small" />
+                  : <Text style={styles.actionBtnText}>{editing ? 'Save & Submit' : 'Submit for Approval'}</Text>}
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -738,7 +823,7 @@ export default function PurchaseOrderScreen() {
 
   const loadVendors = useCallback(async () => {
     try {
-      const r = await api.getVendors({ limit: 200 });
+      const r = await api.getVendors({ active: 'true', limit: 200 });
       setVendors(r.vendors);
     } catch { /* silent */ }
   }, []);
@@ -758,9 +843,22 @@ export default function PurchaseOrderScreen() {
     }
   }, [statusTab, search]);
 
+  const navigation = useNavigation<any>();
+
+  // Reload on screen focus (e.g. back from Receive Goods / Vendors).
+  const loadRef = useRef(load);
+  loadRef.current = load;
   useFocusEffect(useCallback(() => {
-    void load(); void loadVendors();
-  }, [load, loadVendors]));
+    void loadRef.current(); void loadVendors();
+  }, [loadVendors]));
+
+  // Status chip → reload now; typing in search → reload after a short pause (not on every key).
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) { firstRun.current = false; return; }
+    const t = setTimeout(() => { void load(); }, search ? 400 : 0);
+    return () => clearTimeout(t);
+  }, [load]);
 
   function onRefresh() {
     setRefreshing(true);
@@ -800,6 +898,7 @@ export default function PurchaseOrderScreen() {
             value={search}
             onChangeText={setSearch}
             onSubmitEditing={() => void load()}
+            autoCorrect={false}
             returnKeyType="search"
             placeholder="Search POs…"
             placeholderTextColor={Colors.textSecondary}
@@ -870,6 +969,12 @@ export default function PurchaseOrderScreen() {
           onEdit={() => { setEditingPO(detailPO); setFormOpen(true); setDetailPO(null); }}
           onChange={onAction}
           onDelete={onDelete}
+          onDuplicated={(copy) => {
+            setPOs(prev => [copy, ...prev]);
+            setTotal(t => t + 1);
+            setDetailPO(copy);
+          }}
+          onReceive={() => { setDetailPO(null); navigation.navigate('GoodsReceive'); }}
         />
       )}
 
@@ -886,6 +991,9 @@ export default function PurchaseOrderScreen() {
 }
 
 // ── Styles ────────────────────────────────────────────────────────────────────
+
+// Full-screen modals draw under the Android navigation bar (edge-to-edge): keep bottom bars above it.
+const NAV_BOTTOM = initialWindowMetrics?.insets.bottom ?? 0;
 
 const styles = StyleSheet.create({
   container:      { flex: 1, backgroundColor: Colors.background },
@@ -905,6 +1013,7 @@ const styles = StyleSheet.create({
   },
 
   chipsRow:       { flexGrow: 0 },
+  addVendorBtn:   { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 10, paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: Colors.border },
   chip:           {
     paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
     borderWidth: 1, borderColor: Colors.border, marginRight: 8,
@@ -943,6 +1052,8 @@ const styles = StyleSheet.create({
   // Modal
   modalContainer: { flex: 1, backgroundColor: Colors.background },
   modalHeader:    {
+    // Drawn under the Android status bar (statusBarTranslucent) — keep the title below it.
+    paddingTop: (StatusBar.currentHeight ?? 0) + Spacing.md,
     flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between',
     padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
@@ -994,6 +1105,7 @@ const styles = StyleSheet.create({
 
   actionBar:      {
     flexDirection: 'row', gap: 8, padding: Spacing.md,
+    paddingBottom: Spacing.md + NAV_BOTTOM,
     borderTopWidth: 1, borderTopColor: Colors.border,
     backgroundColor: Colors.surface,
   },

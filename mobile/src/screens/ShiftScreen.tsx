@@ -457,7 +457,7 @@ const ShiftScreen: React.FC<Props> = ({ navigation }) => {
           contentContainerStyle={[styles.scrollContent, { paddingBottom: bottom + 32 }]}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
-              <Text style={styles.emptyIcon}>📋</Text>
+              <MaterialIcons name="assignment" size={44} color={Colors.textMuted} />
               <Text style={styles.emptyText}>No shift history yet</Text>
             </View>
           }
@@ -573,7 +573,6 @@ const styles = StyleSheet.create({
   histMetaText: { fontSize: FontSize.xs, color: Colors.textMuted, fontWeight: '600' },
 
   emptyWrap: { alignItems: 'center', paddingTop: 80, gap: Spacing.md },
-  emptyIcon: { fontSize: 40 },
   emptyText: { fontSize: FontSize.lg, color: Colors.textMuted },
 });
 

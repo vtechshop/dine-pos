@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, Pressable, StyleSheet, StatusBar,
-  Animated, Easing, Image, Linking, Alert,
+  Animated, Easing, Image, Linking, Alert, Modal, useWindowDimensions,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,9 +25,7 @@ export const HOTEL_LOGO_KEY = '@hotel_logo';
 const DEFAULT_LOGO = require('../../assets/dinepos-logo.png');
 
 // DinePOS sales / support line, shown on a phone not yet set up for any hotel.
-const CONTACT_PHONE   = '6381356683';
-const CONTACT_DISPLAY = '+91 63813 56683';
-const CONTACT_EMAIL   = 'info@happya.in';
+import { SUPPORT_PHONE, SUPPORT_PHONE_DISPLAY as CONTACT_DISPLAY, SUPPORT_EMAIL as CONTACT_EMAIL, supportWhatsAppUrl } from '../config/support';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RoleSelect'>;
 
@@ -71,6 +69,8 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
 
   const [roleImgs, setRoleImgs] = useState({ customer: '', admin: '', staff: '' });
   const [hotelLogo, setHotelLogo] = useState('');
+  const [logoZoom, setLogoZoom] = useState(false);
+  const { width: winW } = useWindowDimensions();
   const [kioskHotelId, setKioskHotelId] = useState<string | null>(null);
   const [kioskChecked, setKioskChecked] = useState(false);
   useEffect(() => {
@@ -90,11 +90,11 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
           .catch(() => showAlert('Email', `Could not open an email app. Write to us at ${CONTACT_EMAIL}.`));
       } },
       { text: 'WhatsApp', onPress: () => {
-        Linking.openURL(`https://wa.me/91${CONTACT_PHONE}?text=${encodeURIComponent('Hi, I would like to know about DinePOS for my hotel.')}`)
+        Linking.openURL(supportWhatsAppUrl('Hi, I would like to know about DinePOS for my hotel.'))
           .catch(() => showAlert('WhatsApp', `Could not open WhatsApp. Message us on ${CONTACT_DISPLAY}.`));
       } },
       { text: 'Call', onPress: () => {
-        Linking.openURL(`tel:+91${CONTACT_PHONE}`)
+        Linking.openURL(`tel:${SUPPORT_PHONE}`)
           .catch(() => showAlert('Call', `Could not start a call. Please call ${CONTACT_DISPLAY}.`));
       } },
     ], { cancelable: true });
@@ -150,6 +150,20 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
     <View style={[styles.root, { backgroundColor: DARK_BG }]}>
       <StatusBar barStyle="light-content" backgroundColor={DARK_BG} translucent={false} />
 
+      {/* Tap the logo → full-size preview. Tap anywhere / back to close. */}
+      <Modal visible={logoZoom} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setLogoZoom(false)}>
+        <Pressable style={styles.zoomOverlay} onPress={() => setLogoZoom(false)}>
+          <Image
+            source={hotelLogo ? { uri: hotelLogo } : DEFAULT_LOGO}
+            style={{ width: winW * 0.86, height: winW * 0.86, borderRadius: 16 }}
+            resizeMode="contain"
+          />
+          <View style={styles.zoomClose}>
+            <MaterialIcons name="close" size={22} color="#fff" />
+          </View>
+        </Pressable>
+      </Modal>
+
       {/* ── Dark branded header ─────────────────────────────────────────── */}
       <View style={[styles.header, { paddingTop: top + Spacing.xxl }]}>
         <View style={styles.orb1} />
@@ -157,13 +171,18 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.orb3} />
 
         <Animated.View style={[styles.headerContent, { opacity: headerAnim, transform: [{ translateY: headerTranslateY }] }]}>
-          <View style={styles.brandRing}>
+          <Pressable
+            style={styles.brandRing}
+            onPress={() => setLogoZoom(true)}
+            accessibilityRole="imagebutton"
+            accessibilityLabel="View logo"
+          >
             {hotelLogo ? (
               <Image source={{ uri: hotelLogo }} style={styles.brandLogoImage} resizeMode="cover" />
             ) : (
               <Image source={DEFAULT_LOGO} style={styles.brandDefaultLogo} resizeMode="contain" />
             )}
-          </View>
+          </Pressable>
           <Text style={styles.brandName} numberOfLines={1}>
             {deviceLinked ? (settings.hotelName || 'Dine POS') : 'DinePOS'}
           </Text>
@@ -360,6 +379,11 @@ const styles = StyleSheet.create({
   },
   brandDefaultLogo: { width: 74, height: 74 },
   brandLogoImage: { width: 80, height: 80, borderRadius: 40 },
+  zoomOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.88)', alignItems: 'center', justifyContent: 'center' },
+  zoomClose: {
+    position: 'absolute', top: 48, right: 20, width: 40, height: 40, borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center',
+  },
   brandName: {
     fontSize: FontSize.xxxl,
     fontWeight: '800',

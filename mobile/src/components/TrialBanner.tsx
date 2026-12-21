@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
 
 interface Props {
   daysRemaining: number;
@@ -16,11 +17,15 @@ export default function TrialBanner({ daysRemaining, onContactSupport }: Props) 
     daysRemaining <= 0
       ? 'Your trial has expired'
       : daysRemaining === 1
-      ? '⚠️ Trial expires today!'
-      : `⏳ ${daysRemaining} days left in your trial`;
+      ? 'Trial expires today!'
+      : `${daysRemaining} days left in your trial`;
+
+  const icon: keyof typeof MaterialIcons.glyphMap =
+    daysRemaining <= 0 ? 'error-outline' : daysRemaining === 1 ? 'warning-amber' : 'hourglass-empty';
 
   return (
     <View style={[styles.banner, { backgroundColor: bgColor }]}>
+      <MaterialIcons name={icon} size={16} color="#FFF" style={styles.icon} />
       <Text style={styles.text}>{label}</Text>
       {onContactSupport && (
         <TouchableOpacity onPress={onContactSupport} activeOpacity={0.8}>
@@ -38,6 +43,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingVertical: 8,
+  },
+  icon: {
+    marginRight: 6,
   },
   text: {
     color: '#FFF',

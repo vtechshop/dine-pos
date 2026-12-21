@@ -20,18 +20,21 @@ function fmt(n: number, cur: string) {
   return `${cur}${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
-interface Quadrant { key: 'stars' | 'plowHorses' | 'puzzles' | 'dogs'; label: string; emoji: string; sub: string; border: string; bg: string }
+interface Quadrant { key: 'stars' | 'plowHorses' | 'puzzles' | 'dogs'; label: string; icon: keyof typeof MaterialIcons.glyphMap; iconColor: string; sub: string; border: string; bg: string }
 const QUADRANTS: Quadrant[] = [
-  { key: 'stars',     label: 'Stars',       emoji: '⭐', sub: 'High vol · High profit — PROMOTE',        border: '#86EFAC', bg: '#F0FDF4' },
-  { key: 'puzzles',   label: 'Puzzles',     emoji: '❓', sub: 'Low vol · High profit — MARKET MORE',     border: '#FCD34D', bg: '#FFFBEB' },
-  { key: 'plowHorses',label: 'Plow Horses', emoji: '🐴', sub: 'High vol · Low profit — OPTIMIZE COST',   border: '#93C5FD', bg: '#EFF6FF' },
-  { key: 'dogs',      label: 'Dogs',        emoji: '🐕', sub: 'Low vol · Low profit — REVIEW',           border: '#FCA5A5', bg: '#FEF2F2' },
+  { key: 'stars',     label: 'Stars',       icon: 'star',          iconColor: '#16A34A', sub: 'High vol · High profit — PROMOTE',        border: '#86EFAC', bg: '#F0FDF4' },
+  { key: 'puzzles',   label: 'Puzzles',     icon: 'help-outline',  iconColor: '#D97706', sub: 'Low vol · High profit — MARKET MORE',     border: '#FCD34D', bg: '#FFFBEB' },
+  { key: 'plowHorses',label: 'Plow Horses', icon: 'agriculture',   iconColor: '#2563EB', sub: 'High vol · Low profit — OPTIMIZE COST',   border: '#93C5FD', bg: '#EFF6FF' },
+  { key: 'dogs',      label: 'Dogs',        icon: 'trending-down', iconColor: '#DC2626', sub: 'Low vol · Low profit — REVIEW',           border: '#FCA5A5', bg: '#FEF2F2' },
 ];
 
 function QuadrantCard({ q, items, cur }: { q: Quadrant; items: AIMenuItemScore[]; cur: string }) {
   return (
     <View style={[styles.quadrant, { borderColor: q.border, backgroundColor: q.bg }]}>
-      <Text style={styles.quadLabel}>{q.emoji} {q.label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <MaterialIcons name={q.icon} size={16} color={q.iconColor} />
+        <Text style={styles.quadLabel}>{q.label}</Text>
+      </View>
       <Text style={styles.quadSub}>{q.sub}</Text>
       {items.length === 0
         ? <Text style={styles.quadEmpty}>No items</Text>

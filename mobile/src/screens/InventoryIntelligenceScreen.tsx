@@ -35,11 +35,21 @@ const TABS: { key: Tab; label: string; icon: React.ComponentProps<typeof Materia
 function fmt0(n: number) { return n.toLocaleString('en-IN', { maximumFractionDigits: 0 }); }
 function fmt2(n: number) { return n.toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
 
-function defaultFrom() {
-  const d = new Date(Date.now() - 29 * 86_400_000);
-  return d.toLocaleDateString('en-CA');
+// Local YYYY-MM-DD (the server reads it as a hotel day).
+function ymd(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-function defaultTo() { return new Date().toLocaleDateString('en-CA'); }
+function rangeFor(days: number) {
+  return { from: ymd(new Date(Date.now() - (days - 1) * 86_400_000)), to: ymd(new Date()) };
+}
+const PERIODS = [7, 30, 90] as const;
+// Tabs that use the date range (Cost and Stock are "right now" views).
+const RANGED: Tab[] = ['waste', 'movement', 'purchases'];
+
+const REASON_LABEL: Record<string, string> = {
+  expired: 'Expired', damaged: 'Damaged', overcooked: 'Overcooked', returned: 'Returned', other: 'Other',
+};
+const titleCase = (v: string) => REASON_LABEL[v] ?? (v ? v.charAt(0).toUpperCase() + v.slice(1) : 'Other');
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -59,6 +69,10 @@ function KPIRow({ items }: { items: { label: string; value: string; sub?: string
 
 function SectionTitle({ text }: { text: string }) {
   return <Text style={styles.sectionTitle}>{text}</Text>;
+}
+
+function EmptyRow({ text }: { text: string }) {
+  return <Text style={styles.emptyRow}>{text}</Text>;
 }
 
 function HorizBar({ label, value, max, sym }: { label: string; value: number; max: number; sym: string }) {
@@ -83,8 +97,8 @@ const InventoryIntelligenceScreen: React.FC = () => {
   const cur = (n: number) => `${sym}${fmt0(n)}`;
 
   const [tab,      setTab]      = useState<Tab>('waste');
-  const [from]                  = useState(defaultFrom);
-  const [to]                    = useState(defaultTo);
+  const [days,     setDays]     = useState<number>(30);
+  const { from, to }            = rangeFor(days);
   const [loading,  setLoading]  = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error,    setError]    = useState<string | null>(null);
@@ -126,7 +140,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
     const maxReason = Math.max(...byReason.map(r => r.totalLoss), 1);
     const maxItem   = Math.max(...topItems.map(i => i.totalLoss), 1);
     return (
-      <ScrollView>
+      <View>
         <KPIRow items={[
           { label: 'Total Waste Cost',    value: cur(summary.totalCost),    accent: true },
           { label: 'Waste % of Revenue',  value: `${summary.wastePct}%` },
@@ -137,13 +151,17 @@ const InventoryIntelligenceScreen: React.FC = () => {
         ]} />
         <SectionTitle text="Waste by Reason" />
         <View style={styles.card}>
-          {byReason.map((r, i) => <HorizBar key={i} label={r.reason} value={r.totalLoss} max={maxReason} sym={sym} />)}
+          {byReason.length === 0
+            ? <EmptyRow text="No waste logged in this period" />
+            : byReason.map((r, i) => <HorizBar key={i} label={titleCase(r.reason)} value={r.totalLoss} max={maxReason} sym={sym} />)}
         </View>
         <SectionTitle text="Top Wasted Items" />
         <View style={styles.card}>
-          {topItems.map((it, i) => <HorizBar key={i} label={it.productName} value={it.totalLoss} max={maxItem} sym={sym} />)}
+          {topItems.length === 0
+            ? <EmptyRow text="No waste logged in this period" />
+            : topItems.map((it, i) => <HorizBar key={i} label={it.productName} value={it.totalLoss} max={maxItem} sym={sym} />)}
         </View>
-      </ScrollView>
+      </View>
     );
   }
 
@@ -153,7 +171,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
     if (!costData) return null;
     const { items, summary } = costData;
     return (
-      <ScrollView>
+      <View>
         <KPIRow items={[
           { label: 'Price Increased', value: String(summary.increased), accent: true },
           { label: 'Decreased',       value: String(summary.decreased) },
@@ -161,6 +179,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
         ]} />
         <SectionTitle text="Cost Variance (vs avg purchase price)" />
         <View style={styles.card}>
+          {items.length === 0 && <EmptyRow text="No purchase prices yet. Receive goods (GRN) to compare costs." />}
           {items.map((it, i) => (
             <View key={i} style={[styles.tableRow, i === items.length - 1 && { borderBottomWidth: 0 }]}>
               <View style={{ flex: 1 }}>
@@ -185,7 +204,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
             </View>
           ))}
         </View>
-      </ScrollView>
+      </View>
     );
   }
 
@@ -195,7 +214,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
     if (!valData) return null;
     const { summary, topByValue, lowStockItems, outOfStockItems } = valData;
     return (
-      <ScrollView>
+      <View>
         <KPIRow items={[
           { label: 'Total Stock Value', value: cur(summary.currentStockValue), accent: true },
           { label: 'Low Stock Items',   value: fmt0(summary.lowStockCount) },
@@ -224,6 +243,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
 
         <SectionTitle text="Top by Value" />
         <View style={styles.card}>
+          {topByValue.length === 0 && <EmptyRow text="No raw materials with stock yet" />}
           {topByValue.slice(0, 15).map((it, i) => (
             <View key={i} style={[styles.tableRow, i === Math.min(topByValue.length, 15) - 1 && { borderBottomWidth: 0 }]}>
               <View style={{ flex: 1 }}>
@@ -248,7 +268,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
             </View>
           </>
         )}
-      </ScrollView>
+      </View>
     );
   }
 
@@ -258,7 +278,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
     if (!movData) return null;
     const { summary, fastMoving, slowMoving, deadStock } = movData;
     return (
-      <ScrollView>
+      <View>
         <KPIRow items={[
           { label: 'Fast Moving',    value: fmt0(summary.fastMovingCount), accent: true },
           { label: 'Slow Moving',    value: fmt0(summary.slowMovingCount) },
@@ -302,6 +322,10 @@ const InventoryIntelligenceScreen: React.FC = () => {
           </>
         )}
 
+        {fastMoving.length === 0 && slowMoving.length === 0 && deadStock.length === 0 && (
+          <View style={styles.card}><EmptyRow text="No stock movement in this period" /></View>
+        )}
+
         {deadStock.length > 0 && (
           <>
             <SectionTitle text="Dead Stock (0 consumption this period)" />
@@ -318,7 +342,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
             </View>
           </>
         )}
-      </ScrollView>
+      </View>
     );
   }
 
@@ -328,7 +352,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
     if (!purchData) return null;
     const { summary, topIngredients, vendorContribution, monthlySpend } = purchData;
     return (
-      <ScrollView>
+      <View>
         <KPIRow items={[
           { label: 'Total Spend',    value: cur(summary.totalSpend), accent: true },
           { label: 'GRNs Received', value: fmt0(summary.totalGRNs) },
@@ -354,6 +378,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
 
         <SectionTitle text="Vendor Contribution" />
         <View style={styles.card}>
+          {vendorContribution.length === 0 && <EmptyRow text="No goods received in this period" />}
           {vendorContribution.map((v, i) => (
             <View key={i} style={[styles.vendorRow, i === vendorContribution.length - 1 && { borderBottomWidth: 0 }]}>
               <View style={{ flex: 1 }}>
@@ -372,6 +397,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
 
         <SectionTitle text="Top Ingredients by Spend" />
         <View style={styles.card}>
+          {topIngredients.length === 0 && <EmptyRow text="No goods received in this period" />}
           {topIngredients.map((it, i) => (
             <View key={i} style={[styles.tableRow, i === topIngredients.length - 1 && { borderBottomWidth: 0 }]}>
               <View style={{ flex: 1 }}>
@@ -382,7 +408,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
             </View>
           ))}
         </View>
-      </ScrollView>
+      </View>
     );
   }
 
@@ -401,10 +427,23 @@ const InventoryIntelligenceScreen: React.FC = () => {
   };
 
   return (
-    <View style={[styles.container, { paddingBottom: bottom }]}>
-      {/* Date label */}
+    <View style={styles.container}>
+      {/* Period (Waste / Movement / Purchases) */}
       <View style={styles.dateBar}>
-        <Text style={styles.dateText}>{from} – {to} (30 days)</Text>
+        {RANGED.includes(tab) ? (
+          <>
+            <Text style={styles.dateText}>{from} – {to}</Text>
+            <View style={styles.periodRow}>
+              {PERIODS.map(d => (
+                <TouchableOpacity key={d} onPress={() => setDays(d)} style={[styles.periodChip, days === d && styles.periodChipActive]}>
+                  <Text style={[styles.periodTxt, days === d && styles.periodTxtActive]}>{d} days</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </>
+        ) : (
+          <Text style={styles.dateText}>Current stock (as of now)</Text>
+        )}
       </View>
 
       {/* Tab bar */}
@@ -420,7 +459,7 @@ const InventoryIntelligenceScreen: React.FC = () => {
       {/* Content */}
       <ScrollView
         style={styles.content}
-        contentContainerStyle={{ paddingBottom: Spacing.xl }}
+        contentContainerStyle={{ paddingBottom: Spacing.xl + bottom }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
       >
         {content()}
@@ -436,7 +475,13 @@ const styles = StyleSheet.create({
   dateBar:       { paddingHorizontal: Spacing.md, paddingVertical: 6, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
   dateText:      { fontSize: FontSize.xs, color: Colors.textMuted, textAlign: 'center' },
   tabScroll:     { flexGrow: 0, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  tabContainer:  { flexDirection: 'row', gap: 6, paddingHorizontal: Spacing.md, paddingVertical: 8 },
+  tabContainer:  { flexDirection: 'row', gap: 6, paddingHorizontal: Spacing.md, paddingVertical: 8, alignItems: 'center' },
+  periodRow:     { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 6 },
+  periodChip:    { paddingHorizontal: 10, paddingVertical: 4, borderRadius: BorderRadius.round, borderWidth: 1, borderColor: Colors.border },
+  periodChipActive: { backgroundColor: Colors.primaryBg, borderColor: Colors.primary },
+  periodTxt:     { fontSize: FontSize.xs, color: Colors.textMuted, fontWeight: '600' },
+  periodTxtActive: { color: Colors.primary },
+  emptyRow:      { fontSize: FontSize.sm, color: Colors.textMuted, textAlign: 'center', paddingVertical: Spacing.md, paddingHorizontal: Spacing.md },
   tabBtn:        { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: BorderRadius.round, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface },
   tabBtnActive:  { backgroundColor: Colors.primary, borderColor: Colors.primary },
   tabLabel:      { fontSize: FontSize.xs, color: Colors.textMuted, fontWeight: '500' },

@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, FlatList,
-  TextInput, ActivityIndicator, Modal, Alert, ScrollView,
+  TextInput, ActivityIndicator, Alert, ScrollView,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -585,7 +586,9 @@ const BillHistoryScreen: React.FC<Props> = ({ navigation }) => {
           }
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
-              <Text style={styles.emptyIcon}>🧾</Text>
+              <View style={styles.emptyIcon}>
+                <MaterialIcons name="receipt-long" size={40} color={Colors.primary} />
+              </View>
               <Text style={styles.emptyText}>No orders found</Text>
               <Text style={styles.emptySubText}>
                 Try a different search term or date range
@@ -684,7 +687,7 @@ const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
   loadingText: { fontSize: FontSize.md, color: Colors.textSecondary },
   emptyWrap: { alignItems: 'center', paddingTop: 80, gap: Spacing.sm },
-  emptyIcon: { fontSize: 44 },
+  emptyIcon: { width: 72, height: 72, borderRadius: 20, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.text },
   emptySubText: { fontSize: FontSize.sm, color: Colors.textMuted, textAlign: 'center' },
 

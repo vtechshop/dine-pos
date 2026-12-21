@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, FlatList, ScrollView,
   StyleSheet, TextInput, ActivityIndicator, Image,
-  useWindowDimensions, StatusBar, Modal,
+  useWindowDimensions, StatusBar, RefreshControl, AppState,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useCart } from '../context/CartContext';
@@ -12,7 +13,7 @@ import { getPublicMenu, getEffectiveHotelId, saveMenuCache, loadMenuCache, getKi
 import { Category, Product, SelectedModifier, ModifierGroup } from '../types';
 import { Colors, Spacing, FontSize, BorderRadius, Shadows } from '../utils/constants';
 import { applyCloudinaryTransform } from '../utils/cloudinary';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { showAlert } from '../utils/alert';
@@ -26,8 +27,22 @@ const ProductImage: React.FC<{ uri: string; imgStyle: any; placeholderStyle: any
   return <Image source={{ uri }} style={imgStyle} resizeMode="cover" onError={() => setFailed(true)} />;
 };
 
+// Indian food-type mark: square outline with a filled dot (green = veg, red = non-veg)
+const VegMark: React.FC<{ isVeg: boolean; size?: number }> = ({ isVeg, size = 12 }) => {
+  const color = isVeg ? Colors.veg : Colors.nonVeg;
+  const dot = Math.round(size * 0.5);
+  return (
+    <View style={{
+      width: size, height: size, borderRadius: 2, borderWidth: 1.5, borderColor: color,
+      backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center',
+    }}>
+      <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
+    </View>
+  );
+};
+
 const CustomerMenuScreen: React.FC = () => {
-  const { addItem, increment, decrement, cart, itemCount, clearCart } = useCart();
+  const { addItem, increment, decrement, cart, itemCount, clearCart, removeItem } = useCart();
   const { settings } = useSettings();
   const navigation = useNavigation<any>();
   const rootNav = useNavigation<NavProp>();
@@ -74,10 +89,21 @@ const CustomerMenuScreen: React.FC = () => {
     else tapTimer.current = setTimeout(() => { tapCount.current = 0; }, 3000);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasMenuRef = useRef(false);
 
-  const fetchData = async () => {
-    setLoading(true);
+  // Reload the menu whenever this screen is shown, when the app comes back to the front, and
+  // every 60s while it is open — so a dish marked unavailable by the admin (app or web)
+  // disappears from the customer menu without restarting the app.
+  useFocusEffect(useCallback(() => {
+    fetchData(hasMenuRef.current);
+    const timer = setInterval(() => fetchData(true), 60_000);
+    const sub = AppState.addEventListener('change', st => { if (st === 'active') fetchData(true); });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, [])); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fetchData = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const kioskId = await getKioskHotelId();
       setIsKioskDevice(!!kioskId);
@@ -86,6 +112,7 @@ const CustomerMenuScreen: React.FC = () => {
       setProducts(prods);
       setFiltered(prods);
       setIsOffline(false);
+      hasMenuRef.current = true;
       // Persist for offline use
       const hotelId = await getEffectiveHotelId();
       if (hotelId) saveMenuCache(hotelId, cats, prods).catch(() => {});
@@ -93,14 +120,17 @@ const CustomerMenuScreen: React.FC = () => {
       // No network — try cached menu
       const hotelId = await getEffectiveHotelId();
       const cached = hotelId ? await loadMenuCache(hotelId) : null;
-      if (cached) {
+      if (silent && hasMenuRef.current) {
+        // Background refresh failed — keep the menu already on screen.
+      } else if (cached) {
         setCategories(cached.categories);
         setProducts(cached.products);
         setFiltered(cached.products);
         setIsOffline(true);
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -130,6 +160,17 @@ const CustomerMenuScreen: React.FC = () => {
     applyFilters(products, selectedCat, search, foodFilter);
   }, [products, selectedCat, search, foodFilter, applyFilters]);
 
+  // A dish the admin just switched off must also leave the customer's cart.
+  useEffect(() => {
+    if (!hasMenuRef.current) return;
+    const live = new Set(products.filter(p => p.isAvailable !== false && p.stock !== 0).map(p => p._id));
+    const gone = cart.items.filter(i => !live.has(i.product._id));
+    if (gone.length === 0) return;
+    gone.forEach(i => removeItem(i.cartLineId));
+    const names = Array.from(new Set(gone.map(i => i.product.name))).join(', ');
+    showAlert('Item unavailable', `${names} ${gone.length > 1 ? 'are' : 'is'} no longer available and was removed from your cart.`);
+  }, [products]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const selectCategory = useCallback((id: string | null) => {
     setSelectedCat(id);
   }, []);
@@ -139,7 +180,7 @@ const CustomerMenuScreen: React.FC = () => {
   const isMaterialIcon = (name?: string) => !!name && /^[a-z0-9-_]+$/.test(name);
 
   const openModifiersOrAdd = (product: Product, effectivePrice: number, variantId?: string, variantName?: string) => {
-    const mgs = (product.modifierGroups || []).filter((g: ModifierGroup) => g.isActive);
+    const mgs = (product.modifierGroups || []).filter((g: ModifierGroup) => !!g && g.isActive && (g.options || []).some(o => o.isActive !== false));
     if (mgs.length > 0) {
       const init: Record<string, string[]> = {};
       mgs.forEach((g: ModifierGroup) => { init[g._id] = []; });
@@ -151,7 +192,7 @@ const CustomerMenuScreen: React.FC = () => {
   };
 
   const buildSelectedModifiers = (product: Product): SelectedModifier[] => {
-    const groups = (product.modifierGroups || []).filter((g: ModifierGroup) => g.isActive);
+    const groups = (product.modifierGroups || []).filter((g: ModifierGroup) => !!g && g.isActive && (g.options || []).some(o => o.isActive !== false));
     const result: SelectedModifier[] = [];
     groups.forEach((group: ModifierGroup) => {
       const chosen = modSelections[group._id] || [];
@@ -165,7 +206,7 @@ const CustomerMenuScreen: React.FC = () => {
 
   const validateAndConfirmModifiers = () => {
     if (!modifierPicker) return;
-    const groups = (modifierPicker.product.modifierGroups || []).filter((g: ModifierGroup) => g.isActive);
+    const groups = (modifierPicker.product.modifierGroups || []).filter((g: ModifierGroup) => !!g && g.isActive && (g.options || []).some(o => o.isActive !== false));
     for (const group of groups as ModifierGroup[]) {
       const chosen = (modSelections[group._id] || []).length;
       if (group.isRequired && chosen < (group.minSelections || 1)) {
@@ -192,9 +233,7 @@ const CustomerMenuScreen: React.FC = () => {
       >
         {isMaterialIcon(iconName)
           ? <MaterialIcons name={iconName as any} size={15} color={active ? Colors.white : Colors.textSecondary} />
-          : iconName
-            ? <Text style={{ fontSize: 14, lineHeight: 16 }}>{iconName}</Text>
-            : <MaterialIcons name="restaurant-menu" size={15} color={active ? Colors.white : Colors.textSecondary} />
+          : <MaterialIcons name="restaurant-menu" size={15} color={active ? Colors.white : Colors.textSecondary} />
         }
         <Text style={[styles.catChipText, active && { color: Colors.white }]}>{cat?.name || 'All'}</Text>
       </TouchableOpacity>
@@ -233,7 +272,8 @@ const CustomerMenuScreen: React.FC = () => {
           {/* Popular badge */}
           {isPopular && !unavailable && (
             <View style={styles.popularBadge}>
-              <Text style={styles.popularBadgeText}>⭐ Popular</Text>
+              <MaterialIcons name="star" size={11} color={Colors.white} />
+              <Text style={styles.popularBadgeText}>Popular</Text>
             </View>
           )}
           {unavailable && (
@@ -328,9 +368,10 @@ const CustomerMenuScreen: React.FC = () => {
 
               {/* Tags row */}
               <View style={styles.modalTagsRow}>
-                <View style={[styles.modalTag, { backgroundColor: item.isVeg ? Colors.successBg : Colors.dangerBg }]}>
+                <View style={[styles.modalTag, { backgroundColor: item.isVeg ? Colors.successBg : Colors.dangerBg, flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+                  <VegMark isVeg={!!item.isVeg} size={12} />
                   <Text style={[styles.modalTagText, { color: item.isVeg ? Colors.veg : Colors.nonVeg }]}>
-                    {item.isVeg ? '🌿 Veg' : '🍗 Non-Veg'}
+                    {item.isVeg ? 'Veg' : 'Non-Veg'}
                   </Text>
                 </View>
                 {item.taxPercent > 0 && (
@@ -464,8 +505,9 @@ const CustomerMenuScreen: React.FC = () => {
                 onPress={() => setFoodFilter(type)}
                 activeOpacity={0.8}
               >
+                {type !== 'all' && <VegMark isVeg={type === 'veg'} size={11} />}
                 <Text style={[styles.foodFilterText, foodFilter === type && styles.foodFilterTextActive]}>
-                  {type === 'all' ? 'All' : type === 'veg' ? '🌿 Veg' : '🍗 Non-Veg'}
+                  {type === 'all' ? 'All' : type === 'veg' ? 'Veg' : 'Non-Veg'}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -521,6 +563,7 @@ const CustomerMenuScreen: React.FC = () => {
         numColumns={COLS}
         contentContainerStyle={[styles.grid, { padding: CARD_M }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchData(true); }} colors={[Colors.primary]} />}
         ListEmptyComponent={
           <View style={styles.emptyBox}>
             <MaterialIcons name="restaurant" size={60} color={Colors.textMuted} />
@@ -608,7 +651,7 @@ const CustomerMenuScreen: React.FC = () => {
           <View style={[styles.modalSheet, { paddingBottom: bottom + 24, maxHeight: '85%' }]}>
             <View style={styles.modalHandle} />
             {modifierPicker && (() => {
-              const mgs: ModifierGroup[] = (modifierPicker.product.modifierGroups || []).filter((g: ModifierGroup) => g.isActive);
+              const mgs: ModifierGroup[] = (modifierPicker.product.modifierGroups || []).filter((g: ModifierGroup) => !!g && g.isActive && (g.options || []).some(o => o.isActive !== false));
               const modTotal = mgs.reduce((s, group) => {
                 return s + (modSelections[group._id] || []).reduce((gs, optId) => {
                   const opt = group.options.find(o => o._id === optId);
@@ -633,7 +676,7 @@ const CustomerMenuScreen: React.FC = () => {
                           </View>
                         </View>
                         <Text style={{ fontSize: 12, color: Colors.textMuted, marginBottom: Spacing.sm }}>
-                          {group.selectionType === 'single' ? 'Choose one' : `Choose up to ${group.maxSelections}`}
+                          {group.selectionType === 'single' ? 'Choose one' : (group.maxSelections > 0 && group.maxSelections < 99 ? `Choose up to ${group.maxSelections}` : 'Choose any')}
                         </Text>
                         {group.options.filter(o => o.isActive).map(opt => {
                           const chosen = (modSelections[group._id] || []).includes(opt._id);
@@ -729,6 +772,7 @@ const styles = StyleSheet.create({
   // Food filter toggle (All / Veg / Non-Veg)
   foodFilterRow: { flexDirection: 'row', gap: 4 },
   foodFilterBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingHorizontal: 8, paddingVertical: 5,
     borderRadius: BorderRadius.round, borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.5)', backgroundColor: 'rgba(255,255,255,0.15)',
@@ -785,7 +829,7 @@ const styles = StyleSheet.create({
   popularBadge: {
     position: 'absolute', top: 8, right: 8,
     backgroundColor: Colors.primary, paddingHorizontal: 8, paddingVertical: 3,
-    borderRadius: 20,
+    borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 3,
   },
   popularBadgeText: { color: Colors.white, fontSize: 10, fontWeight: '800' },
 

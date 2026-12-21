@@ -95,7 +95,6 @@ import TallyConfigScreen from '../screens/TallyConfigScreen';
 import ModifierGroupsScreen from '../screens/ModifierGroupsScreen';
 import WasteLogScreen from '../screens/WasteLogScreen';
 import CampaignsScreen from '../screens/CampaignsScreen';
-import VendorReturnsScreen from '../screens/VendorReturnsScreen';
 import AuditLogsScreen from '../screens/AuditLogsScreen';
 import BranchAdminScreen from '../screens/BranchAdminScreen';
 
@@ -274,7 +273,9 @@ const AppNavigator = () => {
   if (isAuthLoading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.background }}>
-        <Text style={{ fontSize: 48, marginBottom: 16 }}>🍽️</Text>
+        <View style={{ width: 80, height: 80, borderRadius: 22, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+          <MaterialIcons name="restaurant" size={44} color={Colors.primary} />
+        </View>
         <ActivityIndicator size="large" color={Colors.primary} />
       </View>
     );
@@ -328,6 +329,8 @@ const AppNavigator = () => {
             <Stack.Screen name="Support"    component={SupportScreen}     options={{ contentStyle: safeTop }} />
             <Stack.Screen name="Categories" component={CategoriesScreen}  options={{ contentStyle: safeTop }} />
             <Stack.Screen name="Products"   component={ProductsScreen}    options={{ contentStyle: safeTop }} />
+            {/* Admin also opens Bill History (Home → Today's Orders / Dine In / Takeaway). It was only in the staff stack. */}
+            <Stack.Screen name="BillHistory" component={BillHistoryScreen} options={{ contentStyle: safeTop }} />
             <Stack.Screen name="TableLayout"  component={TableLayoutScreen}  options={{ contentStyle: safeTop }} />
             <Stack.Screen name="Reservations" component={ReservationScreen}  options={{ contentStyle: safeTop }} />
             <Stack.Screen name="Expenses"     component={ExpenseScreen}      options={{ contentStyle: safeTop }} />
@@ -367,7 +370,6 @@ const AppNavigator = () => {
             <Stack.Screen name="ModifierGroups"   component={ModifierGroupsScreen}   options={{ contentStyle: safeTop, headerShown: false }} />
             <Stack.Screen name="WasteLog"         component={WasteLogScreen}         options={{ contentStyle: safeTop, headerShown: false }} />
             <Stack.Screen name="Campaigns"        component={CampaignsScreen}        options={{ contentStyle: safeTop, headerShown: false }} />
-            <Stack.Screen name="VendorReturns"    component={VendorReturnsScreen}    options={{ contentStyle: safeTop, headerShown: false }} />
             <Stack.Screen name="AuditLogs"        component={AuditLogsScreen}        options={{ contentStyle: safeTop, headerShown: false }} />
             <Stack.Screen name="BranchAdmin"      component={BranchAdminScreen}      options={{ contentStyle: safeTop, headerShown: false }} />
             <Stack.Screen name="Coupons"        component={CouponScreen}       options={{ contentStyle: noTopPad, headerShown: true, headerTitle: 'Coupons',       headerStyle: { backgroundColor: Colors.surface }, headerTintColor: Colors.text }} />

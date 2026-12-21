@@ -405,7 +405,7 @@ const CustomerCartScreen: React.FC = () => {
     const itemLines = placedOrder.items
       .map(i => `• ${i.product.name} x${i.quantity} — ${cur}${i.total.toFixed(2)}`)
       .join('\n');
-    const msg = `🍽 *Order Confirmed!*\n\n` +
+    const msg = `*Order Confirmed!*\n\n` +
       `Order: ${placedOrder.orderNumber}\n` +
       `Token: #${placedOrder.token}\n` +
       (placedOrder.tableNumber ? `Table: ${placedOrder.tableNumber}\n` : '') +
@@ -590,7 +590,10 @@ const CustomerCartScreen: React.FC = () => {
               <Text style={styles.upiPayHint}>Open any UPI app and scan to pay</Text>
             </View>
           ) : (
-            <Text style={styles.payNote}>💵 Please pay {fmt(placedOrder.grandTotal)} at the counter</Text>
+            <View style={styles.payNoteRow}>
+              <MaterialIcons name="payments" size={16} color={Colors.textMuted} />
+              <Text style={[styles.payNote, { marginTop: 0, flexShrink: 1 }]}>Please pay {fmt(placedOrder.grandTotal)} at the counter</Text>
+            </View>
           )}
         </ScrollView>
       </View>
@@ -750,11 +753,14 @@ const CustomerCartScreen: React.FC = () => {
                 <Text style={styles.grandLabel}>Total to Pay</Text>
                 <Text style={styles.grandVal}>{fmt(cart.grandTotal)}</Text>
               </View>
-              <Text style={styles.payNote}>
-                {rzpReady
-                  ? '💳 Pay online via UPI / Card / Razorpay'
-                  : '💵 Pay at counter after receiving order'}
-              </Text>
+              <View style={styles.payNoteRow}>
+                <MaterialIcons name={rzpReady ? 'credit-card' : 'payments'} size={16} color={Colors.textMuted} />
+                <Text style={[styles.payNote, { marginTop: 0, flexShrink: 1 }]}>
+                  {rzpReady
+                    ? 'Pay online via UPI / Card / Razorpay'
+                    : 'Pay at counter after receiving order'}
+                </Text>
+              </View>
             </View>
           </ScrollView>
 
@@ -887,6 +893,7 @@ const styles = StyleSheet.create({
   grandLabel: { color: Colors.text, fontSize: FontSize.xl, fontWeight: '800' },
   grandVal: { color: Colors.primary, fontSize: FontSize.xxl, fontWeight: '900' },
   payNote: { color: Colors.textMuted, fontSize: FontSize.sm, textAlign: 'center', marginTop: 4 },
+  payNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4 },
 
   // Payment choice chips
   payChoiceRow: { flexDirection: 'row', gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, backgroundColor: Colors.surface, borderTopWidth: 1, borderTopColor: Colors.border },

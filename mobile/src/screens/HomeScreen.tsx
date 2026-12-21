@@ -159,7 +159,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       socket.on('order_completed', (data: { orderId: string; tableNumber?: string; orderNumber?: string; completedBy?: string; paymentMethod?: string; grandTotal?: number }) => {
         if (!mounted) return;
         const label = orderLabel(data.tableNumber, data.orderNumber);
-        const ev = NotificationSvc.handle('order_completed', 'admin', data.orderId, '💰 Payment Collected', `${label}${data.paymentMethod ? ` · ${data.paymentMethod.toUpperCase()}` : ''}`);
+        const ev = NotificationSvc.handle('order_completed', 'admin', data.orderId, 'Payment Collected', `${label}${data.paymentMethod ? ` · ${data.paymentMethod.toUpperCase()}` : ''}`);
         if (ev) showToast(ev);
         fetchStats();
       });
@@ -167,7 +167,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         if (!mounted) return;
         const label = orderLabel(data.tableNumber, data.orderNumber);
         if (data.status === 'ready') {
-          const ev = NotificationSvc.handle('order_ready', 'admin', data.orderId, '✅ Order Ready!', `${label} is ready to serve`);
+          const ev = NotificationSvc.handle('order_ready', 'admin', data.orderId, 'Order Ready!', `${label} is ready to serve`);
           if (ev) showToast(ev);
         } else if (data.status === 'preparing') {
           const ev = NotificationSvc.handle('order_preparing', 'admin', data.orderId, 'Now Preparing', `${label} is being prepared`);
@@ -182,7 +182,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         if (!mounted) return;
         const cur = settingsRef.current.currencySymbol || '₹';
         const amount = data.netPayable ?? data.totalAmount ?? 0;
-        const ev = NotificationSvc.handle('order_completed', 'admin', String(data.guestId), '💰 Guest Billed', `${(data.paymentMethod || '').toUpperCase()} · ${cur}${amount.toFixed(0)}`);
+        const ev = NotificationSvc.handle('order_completed', 'admin', String(data.guestId), 'Guest Billed', `${(data.paymentMethod || '').toUpperCase()} · ${cur}${amount.toFixed(0)}`);
         if (ev) showToast(ev);
         fetchStats();
       });
@@ -193,7 +193,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       socket.on('order_served', (data: { orderId: string; tableNumber?: string; orderNumber?: string; customerName?: string; servedBy?: string }) => {
         if (!mounted) return;
         const label = orderLabel(data.tableNumber, data.orderNumber);
-        const ev = NotificationSvc.handle('order_served', 'admin', data.orderId, '🛎 Order Served', `${label} has been served`);
+        const ev = NotificationSvc.handle('order_served', 'admin', data.orderId, 'Order Served', `${label} has been served`);
         if (ev) showToast(ev);
         fetchStats();
       });
@@ -263,10 +263,10 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   }
 
   const statCards = [
-    { title: "Today's Sales",  value: fmt(stats.todaySales), icon: 'trending-up' as const,       color: Colors.success,  bg: Colors.successBg },
-    { title: "Today's Orders", value: String(stats.todayOrders), icon: 'receipt-long' as const,  color: Colors.primary,  bg: Colors.primaryBg },
-    { title: 'Products',       value: String(stats.totalProducts), icon: 'restaurant-menu' as const, color: Colors.warning, bg: Colors.warningBg },
-    { title: 'Categories',     value: String(stats.totalCategories), icon: 'category' as const,   color: Colors.info,     bg: Colors.infoBg },
+    { title: "Today's Sales",  value: fmt(stats.todaySales), icon: 'trending-up' as const,       color: Colors.success,  bg: Colors.successBg, nav: 'Reports' },
+    { title: "Today's Orders", value: String(stats.todayOrders), icon: 'receipt-long' as const,  color: Colors.primary,  bg: Colors.primaryBg, nav: 'BillHistory' },
+    { title: 'Products',       value: String(stats.totalProducts), icon: 'restaurant-menu' as const, color: Colors.warning, bg: Colors.warningBg, nav: 'Products' },
+    { title: 'Categories',     value: String(stats.totalCategories), icon: 'category' as const,   color: Colors.info,     bg: Colors.infoBg, nav: 'Categories' },
   ];
 
   const avgOrder = stats.todayOrders > 0 ? stats.todaySales / stats.todayOrders : 0;
@@ -282,7 +282,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             <MaterialIcons name="logout" size={18} color="rgba(255,255,255,0.85)" />
           </TouchableOpacity>
           <View style={{ marginLeft: Spacing.md }}>
-            <Text style={styles.greetText}>{greeting} 👋</Text>
+            <Text style={styles.greetText}>{greeting}</Text>
             <Text style={styles.hotelNameText} numberOfLines={1}>{settings.hotelName}</Text>
           </View>
         </View>
@@ -396,29 +396,37 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         <Text style={styles.sectionTitle}>Quick Stats</Text>
         <View style={styles.statsGrid}>
           {statCards.map((s, i) => (
-            <View key={i} style={[styles.statCard, { borderLeftColor: s.color }]}>
+            <TouchableOpacity
+              key={i}
+              style={[styles.statCard, { borderLeftColor: s.color }]}
+              onPress={() => (navigation as any).navigate(s.nav)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={`${s.title}: ${s.value}. Open`}
+            >
+              <MaterialIcons name="chevron-right" size={20} color={Colors.textMuted} style={styles.statChevron} />
               <View style={[styles.statIconWrap, { backgroundColor: s.bg }]}>
                 <MaterialIcons name={s.icon} size={22} color={s.color} />
               </View>
               <Text style={styles.statValue}>{s.value}</Text>
               <Text style={styles.statTitle}>{s.title}</Text>
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
 
         {/* ── Order Type Breakdown ── */}
         {stats.todayOrders > 0 && (
           <View style={styles.orderTypeRow}>
-            <View style={[styles.orderTypeCard, { borderColor: Colors.primary + '40' }]}>
+            <TouchableOpacity style={[styles.orderTypeCard, { borderColor: Colors.primary + '40' }]} onPress={() => (navigation as any).navigate('BillHistory')} activeOpacity={0.75}>
               <MaterialIcons name="restaurant" size={18} color={Colors.primary} />
               <Text style={[styles.orderTypeCount, { color: Colors.primary }]}>{stats.todayOrders - stats.parcelOrders}</Text>
               <Text style={styles.orderTypeLabel}>Dine In</Text>
-            </View>
-            <View style={[styles.orderTypeCard, { borderColor: Colors.warning + '40' }]}>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.orderTypeCard, { borderColor: Colors.warning + '40' }]} onPress={() => (navigation as any).navigate('BillHistory')} activeOpacity={0.75}>
               <MaterialIcons name="shopping-bag" size={18} color={Colors.warning} />
               <Text style={[styles.orderTypeCount, { color: Colors.warning }]}>{stats.parcelOrders}</Text>
               <Text style={styles.orderTypeLabel}>Takeaway</Text>
-            </View>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -430,7 +438,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               onPress={() => navigation.navigate('OnlineOrders' as any)}
               activeOpacity={0.8}
             >
-              <Text style={{ fontSize: 18 }}>🛵</Text>
+              <MaterialIcons name="delivery-dining" size={20} color={Colors.swiggy} />
               <Text style={[styles.deliveryCount, { color: Colors.swiggy }]}>{deliveryToday.swiggy}</Text>
               <Text style={styles.deliveryLabel}>Swiggy</Text>
               {deliveryToday.swiggyRev > 0 && <Text style={[styles.deliveryRev, { color: Colors.swiggy }]}>{fmt(deliveryToday.swiggyRev)}</Text>}
@@ -440,7 +448,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               onPress={() => navigation.navigate('OnlineOrders' as any)}
               activeOpacity={0.8}
             >
-              <Text style={{ fontSize: 18 }}>🍕</Text>
+              <MaterialIcons name="local-pizza" size={20} color={Colors.zomato} />
               <Text style={[styles.deliveryCount, { color: Colors.zomato }]}>{deliveryToday.zomato}</Text>
               <Text style={styles.deliveryLabel}>Zomato</Text>
               {deliveryToday.zomatoRev > 0 && <Text style={[styles.deliveryRev, { color: Colors.zomato }]}>{fmt(deliveryToday.zomatoRev)}</Text>}
@@ -620,6 +628,7 @@ const styles = StyleSheet.create({
 
   // Stats
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginBottom: Spacing.xl },
+  statChevron: { position: 'absolute', top: 10, right: 8 },
   statCard: {
     width: '47%',
     backgroundColor: Colors.card,

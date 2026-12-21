@@ -1,8 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, TextInput, ActivityIndicator, Alert, ScrollView,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Alert, ScrollView,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -99,7 +99,13 @@ const CampaignsScreen: React.FC = () => {
         {
           text: 'Send', onPress: async () => {
             try {
-              await api.sendCampaign(item._id);
+              // The server answers 200 with a status when it cannot send (no template / no provider).
+              const res = await api.sendCampaign(item._id);
+              if (res?.status && res.status !== 'dispatching') {
+                Alert.alert('Not sent', res.message || 'This campaign could not be sent.');
+              } else {
+                Alert.alert('Sending', res?.message || 'Campaign is being sent.');
+              }
               load(1);
             } catch (e: any) {
               Alert.alert('Error', e?.message || 'Failed to send campaign');
@@ -132,12 +138,12 @@ const CampaignsScreen: React.FC = () => {
 
   const handleCreate = async () => {
     if (!form.name.trim()) { Alert.alert('Validation', 'Campaign name is required'); return; }
-    if (form.channel === 'whatsapp' && !form.templateName.trim()) {
-      Alert.alert('Validation', 'Template name is required for WhatsApp campaigns');
+    if (!form.message.trim()) {
+      Alert.alert('Validation', 'Message is required');
       return;
     }
-    if (form.channel === 'sms' && !form.message.trim()) {
-      Alert.alert('Validation', 'Message is required for SMS campaigns');
+    if (form.channel === 'whatsapp' && !form.templateName.trim()) {
+      Alert.alert('Validation', 'WhatsApp template name is required to send a WhatsApp campaign');
       return;
     }
     setSaving(true);
@@ -146,8 +152,8 @@ const CampaignsScreen: React.FC = () => {
         name:         form.name.trim(),
         channel:      form.channel,
         audience:     form.audience,
-        templateName: form.channel === 'whatsapp' ? form.templateName.trim() : undefined,
-        message:      form.channel === 'sms' ? form.message.trim() : undefined,
+        messageTemplate: form.message.trim(),
+        waTemplateName:  form.channel === 'whatsapp' && form.templateName.trim() ? form.templateName.trim() : undefined,
       });
       setShowModal(false);
       setForm(emptyForm());
@@ -197,7 +203,7 @@ const CampaignsScreen: React.FC = () => {
         {item.status === 'sent' && (
           <Text style={styles.cardMeta}>
             <Text style={styles.metaLabel}>Delivered: </Text>
-            {item.deliveredCount} / {item.recipientCount}
+            {item.sentCount ?? 0} / {item.recipientCount}
           </Text>
         )}
 
@@ -353,7 +359,7 @@ const CampaignsScreen: React.FC = () => {
               {/* Template name (WhatsApp only) */}
               {form.channel === 'whatsapp' && (
                 <>
-                  <Text style={styles.label}>Template Name *</Text>
+                  <Text style={styles.label}>WhatsApp Template Name *</Text>
                   <TextInput
                     style={styles.input}
                     value={form.templateName}
@@ -364,20 +370,21 @@ const CampaignsScreen: React.FC = () => {
                 </>
               )}
 
-              {/* Message (SMS only) */}
-              {form.channel === 'sms' && (
+              {/* Message (both channels; the server stores it as messageTemplate) */}
+              {(
                 <>
                   <Text style={styles.label}>Message *</Text>
                   <TextInput
                     style={[styles.input, styles.inputMulti]}
                     value={form.message}
                     onChangeText={v => setForm(p => ({ ...p, message: v }))}
-                    placeholder="Type your SMS message here..."
+                    placeholder="Hi {name}, enjoy 10% off at {hotel} this weekend!"
                     placeholderTextColor={Colors.textMuted}
                     multiline
                     numberOfLines={4}
                     textAlignVertical="top"
                   />
+                  <Text style={styles.hint}>You can use {'{name}'}, {'{hotel}'} and {'{points}'}.</Text>
                 </>
               )}
 
@@ -425,7 +432,7 @@ const styles = StyleSheet.create({
     ...Shadows.primary,
   },
 
-  filterBar:        { maxHeight: 48, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  filterBar:        { flexGrow: 0, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
   filterBarContent: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, gap: Spacing.sm, alignItems: 'center' as const },
   filterChip: {
     paddingHorizontal: Spacing.md, paddingVertical: 6, borderRadius: BorderRadius.round,
@@ -510,6 +517,7 @@ const styles = StyleSheet.create({
   cancelTxt: { color: Colors.textSecondary, fontWeight: '600', fontSize: FontSize.lg },
   saveBtn:   { flex: 2, paddingVertical: 14, borderRadius: BorderRadius.lg, backgroundColor: Colors.primary, alignItems: 'center', ...Shadows.primary },
   saveTxt:   { color: Colors.white, fontWeight: '800', fontSize: FontSize.lg },
+  hint: { fontSize: FontSize.xs, color: Colors.textMuted, marginTop: 6 },
 });
 
 // ── Gated Export ──────────────────────────────────────────────────────────────

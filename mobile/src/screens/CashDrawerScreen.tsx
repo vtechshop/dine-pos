@@ -191,7 +191,9 @@ const CashDrawerScreen: React.FC<Props> = ({ navigation }) => {
       {!shift ? (
         /* ── No active shift ── */
         <View style={styles.centered}>
-          <Text style={{ fontSize: 48, marginBottom: Spacing.md }}>💳</Text>
+          <View style={{ width: 80, height: 80, borderRadius: 22, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.md }}>
+            <MaterialIcons name="credit-card" size={44} color={Colors.primary} />
+          </View>
           <Text style={styles.noShiftTitle}>No Active Shift</Text>
           <Text style={styles.noShiftText}>Open a shift first to manage the cash drawer.</Text>
           <TouchableOpacity
@@ -311,7 +313,9 @@ const CashDrawerScreen: React.FC<Props> = ({ navigation }) => {
           }
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
-              <Text style={{ fontSize: 36 }}>💸</Text>
+              <View style={{ width: 64, height: 64, borderRadius: 18, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center' }}>
+                <MaterialIcons name="payments" size={34} color={Colors.primary} />
+              </View>
               <Text style={styles.emptyText}>No cash movements recorded yet</Text>
             </View>
           }

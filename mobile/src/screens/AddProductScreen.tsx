@@ -8,21 +8,24 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
-  Modal,
   FlatList,
   Switch,
   KeyboardAvoidingView,
   Platform,
   Image,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { MaterialIcons } from '@expo/vector-icons';
-import { RootStackParamList, Category, Ingredient, RecipeItem } from '../types';
+import { RootStackParamList, Category, Ingredient, RecipeItem, ModifierGroup } from '../types';
 import { showAlert } from '../utils/alert';
-import { createProduct, updateProduct, getCategories, uploadImage, getIngredients } from '../services/api';
+import {
+  createProduct, updateProduct, getCategories, uploadImage, getIngredients,
+  getModifierGroups, assignModifierGroupToProduct, removeModifierGroupFromProduct,
+} from '../services/api';
 import { Colors, Spacing, FontSize, BorderRadius } from '../utils/constants';
 import { applyCloudinaryTransform } from '../utils/cloudinary';
 import { useSettings } from '../context/SettingsContext';
@@ -68,10 +71,31 @@ const AddProductScreen: React.FC = () => {
   const [pickedIngredientId, setPickedIngredientId] = useState('');
   const [pickedQty, setPickedQty] = useState('');
 
+  // Modifier groups (add-ons / spice level) linked to this product.
+  const [allModGroups, setAllModGroups] = useState<ModifierGroup[] | null>(null);  // null = not available on plan / failed
+  const [modGroupIds, setModGroupIds] = useState<string[]>([]);
+  const initialModGroupIds = React.useRef<string[]>([]);
+
   useEffect(() => {
     fetchCategories();
     fetchIngredients();
   }, []);
+
+  const fetchModGroups = React.useCallback(async () => {
+    try {
+      const res = await getModifierGroups({ limit: 200 });
+      setAllModGroups(res?.groups ?? []);
+    } catch { setAllModGroups(null); /* not on plan / offline: hide the section */ }
+  }, []);
+
+  // Reload when coming back from the Modifier Groups screen.
+  useEffect(() => {
+    fetchModGroups();
+    return navigation.addListener('focus', fetchModGroups);
+  }, [navigation, fetchModGroups]);
+
+  const toggleModGroup = (id: string) =>
+    setModGroupIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
   const fetchIngredients = async () => {
     try {
@@ -93,6 +117,11 @@ const AddProductScreen: React.FC = () => {
       setStock(editProduct.stock >= 0 ? editProduct.stock.toString() : '');
       setHsnCode(editProduct.hsnCode || '');
       setRecipe(editProduct.recipe || []);
+      const ids = ((editProduct.modifierGroups || []) as Array<ModifierGroup | string>)
+        .filter(Boolean)
+        .map(g => (typeof g === 'string' ? g : g._id));
+      setModGroupIds(ids);
+      initialModGroupIds.current = ids;
 
       if (typeof editProduct.category === 'string') {
         setCategoryId(editProduct.category);
@@ -168,17 +197,35 @@ const AddProductScreen: React.FC = () => {
         productData.imageStatus = 'none';
       }
 
+      let productId: string;
       if (isEditMode && editProduct) {
         await updateProduct(editProduct._id, productData);
-        showAlert('Success', 'Product updated successfully', [
-          { text: 'OK', onPress: () => navigation.goBack() },
-        ]);
+        productId = editProduct._id;
       } else {
-        await createProduct(productData);
-        showAlert('Success', 'Product created successfully', [
-          { text: 'OK', onPress: () => navigation.goBack() },
-        ]);
+        const created = await createProduct(productData);
+        productId = created._id;
       }
+
+      // Link / unlink modifier groups (only when the section was shown).
+      let modError = '';
+      if (allModGroups !== null && productId) {
+        const before = initialModGroupIds.current;
+        const toAdd = modGroupIds.filter(id => !before.includes(id));
+        const toRemove = before.filter(id => !modGroupIds.includes(id));
+        const results = await Promise.allSettled([
+          ...toAdd.map(id => assignModifierGroupToProduct(productId, id)),
+          ...toRemove.map(id => removeModifierGroupFromProduct(productId, id)),
+        ]);
+        const failed = results.filter(r => r.status === 'rejected').length;
+        if (failed) modError = `\n\n${failed} add-on group change(s) could not be saved. Open the product again and retry.`;
+        else initialModGroupIds.current = [...modGroupIds];
+      }
+
+      showAlert(
+        modError ? 'Saved with a problem' : 'Success',
+        (isEditMode ? 'Product updated successfully' : 'Product created successfully') + modError,
+        [{ text: 'OK', onPress: () => navigation.goBack() }],
+      );
     } catch (error: any) {
       showAlert('Error', error.message || 'Failed to save product');
     } finally {
@@ -281,12 +328,7 @@ const AddProductScreen: React.FC = () => {
       activeOpacity={0.7}
     >
       <View style={styles.categoryItemLeft}>
-        {isMaterialIcon(item.icon)
-          ? <MaterialIcons name={item.icon as any} size={18} color={item._id === categoryId ? '#fff' : Colors.textSecondary} />
-          : item.icon
-            ? <Text style={styles.categoryIcon}>{item.icon}</Text>
-            : null
-        }
+        <MaterialIcons name={(isMaterialIcon(item.icon) ? item.icon : 'restaurant-menu') as any} size={18} color={item._id === categoryId ? '#fff' : Colors.textSecondary} />
         <Text
           style={[
             styles.categoryItemText,
@@ -297,7 +339,7 @@ const AddProductScreen: React.FC = () => {
         </Text>
       </View>
       {item._id === categoryId && (
-        <Text style={styles.checkMark}>✓</Text>
+        <MaterialIcons name="check" size={22} color={Colors.primary} />
       )}
     </TouchableOpacity>
   );
@@ -359,7 +401,7 @@ const AddProductScreen: React.FC = () => {
             >
               {categoryName || 'Select a category'}
             </Text>
-            <Text style={styles.dropdownArrow}>▼</Text>
+            <MaterialIcons name="arrow-drop-down" size={22} color={Colors.textSecondary} />
           </TouchableOpacity>
         </View>
 
@@ -491,6 +533,46 @@ const AddProductScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
+        {/* Modifier groups (add-ons, spice level…) */}
+        {allModGroups !== null && (
+          <View style={styles.fieldContainer}>
+            <Text style={styles.label}>Add-ons / Modifiers</Text>
+            <Text style={styles.modHint}>
+              Selected groups are asked for when this item is added in billing, waiter and QR orders.
+            </Text>
+            {allModGroups.length === 0 ? (
+              <Text style={styles.modHint}>No modifier groups yet.</Text>
+            ) : (
+              <View style={styles.modWrap}>
+                {allModGroups.map(g => {
+                  const on = modGroupIds.includes(g._id);
+                  const optCount = (g.options || []).filter(o => o.isActive !== false).length;
+                  return (
+                    <TouchableOpacity
+                      key={g._id}
+                      style={[styles.modChip, on && styles.modChipOn, !g.isActive && { opacity: 0.55 }]}
+                      onPress={() => toggleModGroup(g._id)}
+                      activeOpacity={0.8}
+                    >
+                      <MaterialIcons name={on ? 'check-box' : 'check-box-outline-blank'} size={18} color={on ? Colors.primary : Colors.textMuted} />
+                      <Text style={[styles.modChipTxt, on && { color: Colors.primary }]} numberOfLines={1}>
+                        {g.name}
+                      </Text>
+                      <Text style={styles.modChipSub}>
+                        {optCount === 0 ? 'no options' : `${optCount} option${optCount === 1 ? '' : 's'}`}{!g.isActive ? ' · off' : ''}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+            <TouchableOpacity style={[styles.addRecipeBtn, { marginTop: Spacing.sm }]} onPress={() => navigation.navigate('ModifierGroups')} activeOpacity={0.8}>
+              <MaterialIcons name="tune" size={18} color={Colors.primary} />
+              <Text style={styles.addRecipeBtnText}>Manage Modifier Groups</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Veg/Non-Veg Toggle */}
         <View style={styles.fieldContainer}>
           <Text style={styles.label}>Food Type</Text>
@@ -558,7 +640,7 @@ const AddProductScreen: React.FC = () => {
                 onPress={() => setCategoryModalVisible(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Text style={styles.modalClose}>✕</Text>
+                <MaterialIcons name="close" size={22} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
@@ -612,7 +694,7 @@ const AddProductScreen: React.FC = () => {
                 onPress={() => setIngredientModalVisible(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Text style={styles.modalClose}>✕</Text>
+                <MaterialIcons name="close" size={22} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
@@ -640,7 +722,7 @@ const AddProductScreen: React.FC = () => {
                       <Text style={[styles.categoryItemText, item._id === pickedIngredientId && styles.categoryItemTextSelected]}>
                         {item.name} ({item.unit})
                       </Text>
-                      {item._id === pickedIngredientId && <Text style={styles.checkMark}>✓</Text>}
+                      {item._id === pickedIngredientId && <MaterialIcons name="check" size={22} color={Colors.primary} />}
                     </TouchableOpacity>
                   )}
                 />
@@ -824,6 +906,42 @@ const styles = StyleSheet.create({
     borderColor: Colors.primary,
     borderStyle: 'dashed',
   },
+  modHint: {
+    fontSize: FontSize.sm,
+    color: Colors.textMuted,
+    marginBottom: Spacing.sm,
+  },
+  modWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  modChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+    maxWidth: '100%',
+  },
+  modChipOn: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryBg,
+  },
+  modChipTxt: {
+    fontSize: FontSize.md,
+    fontWeight: '600',
+    color: Colors.text,
+    flexShrink: 1,
+  },
+  modChipSub: {
+    fontSize: FontSize.xs,
+    color: Colors.textMuted,
+  },
   addRecipeBtnText: {
     color: Colors.primary,
     fontSize: FontSize.md,
@@ -872,10 +990,6 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xl,
     fontWeight: '700',
     color: Colors.text,
-  },
-  modalClose: {
-    fontSize: FontSize.xl,
-    color: Colors.textSecondary,
   },
   modalLoading: {
     paddingVertical: 60,
@@ -931,11 +1045,6 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   categoryItemTextSelected: {
-    color: Colors.primary,
-    fontWeight: '700',
-  },
-  checkMark: {
-    fontSize: FontSize.xl,
     color: Colors.primary,
     fontWeight: '700',
   },

@@ -1,8 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, TextInput, ActivityIndicator, Alert,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert, RefreshControl,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -24,6 +24,12 @@ const STATUS_LABELS: Record<Table['status'], string> = {
   inactive:  'Inactive',
 };
 
+const errMsg = (e: unknown, fallback: string) => {
+  const err = e as { code?: string; message?: string };
+  if (err?.code === 'FEATURE_DISABLED') return 'Tables are not enabled on your plan. Contact support to turn it on.';
+  return err?.message || fallback;
+};
+
 const TableLayoutScreen: React.FC = () => {
   const navigation = useNavigation();
   const { bottom } = useSafeAreaInsets();
@@ -32,19 +38,24 @@ const TableLayoutScreen: React.FC = () => {
   const [showModal, setShowModal] = useState(false);
   const [editTable, setEditTable] = useState<Table | null>(null);
   const [saving,    setSaving]    = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [actionFor, setActionFor] = useState<Table | null>(null);
 
   const [form, setForm] = useState({
     number: '', name: '', capacity: '4', shape: 'square' as 'square' | 'round',
   });
 
-  const loadTables = useCallback(async () => {
+  const loadTables = useCallback(async (pull = false) => {
     try {
-      setLoading(true);
+      if (pull) setRefreshing(true); else setLoading(true);
       const data = await api.getTables();
-      setTables(data);
-    } catch {
-      Alert.alert('Error', 'Failed to load tables');
-    } finally { setLoading(false); }
+      setTables((Array.isArray(data) ? data : []).slice().sort((a, b) => a.number - b.number));
+      setLoadError(null);
+    } catch (e) {
+      // Shown on the screen (with Try again) instead of a popup over an empty map.
+      setLoadError(errMsg(e, 'Could not load tables. Check the internet and try again.'));
+    } finally { setLoading(false); setRefreshing(false); }
   }, []);
 
   useFocusEffect(useCallback(() => { loadTables(); }, [loadTables]));
@@ -62,13 +73,19 @@ const TableLayoutScreen: React.FC = () => {
   };
 
   const saveTable = async () => {
-    if (!form.number.trim()) { Alert.alert('Error', 'Table number required'); return; }
+    const fail = (m: string) => Alert.alert('Check the table', m);
+    const num = Number(form.number.trim());
+    if (!form.number.trim() || !Number.isInteger(num) || num < 1 || num > 9999) return fail('Table number must be a whole number like 1, 2, 3.');
+    const dup = tables.find(t => t.number === num && t._id !== editTable?._id);
+    if (dup) return fail(`Table ${num} already exists. Use a different number.`);
+    const cap = form.capacity.trim() === '' ? 4 : Number(form.capacity.trim());
+    if (!Number.isInteger(cap) || cap < 1 || cap > 50) return fail('Capacity must be a whole number from 1 to 50.');
     setSaving(true);
     try {
       const payload = {
-        number:   parseInt(form.number),
+        number:   num,
         name:     form.name.trim(),
-        capacity: parseInt(form.capacity) || 4,
+        capacity: cap,
         shape:    form.shape,
       };
       if (editTable) {
@@ -79,30 +96,28 @@ const TableLayoutScreen: React.FC = () => {
       setShowModal(false);
       loadTables();
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to save');
+      Alert.alert('Could not save', errMsg(e, 'Failed to save'));
     } finally { setSaving(false); }
   };
 
-  const changeStatus = async (table: Table) => {
-    const nextStatus: Record<Table['status'], Table['status']> = {
-      available: 'occupied',
-      occupied:  'available',
-      reserved:  'available',
-      inactive:  'available',
-    };
+  // Tap a table → choose the status (a single tap used to flip it blindly, easy to hit by mistake).
+  const setStatus = async (table: Table, status: Table['status']) => {
+    setActionFor(null);
+    if (status === table.status) return;
     try {
-      await api.updateTableStatus(table._id, nextStatus[table.status]);
-      loadTables();
-    } catch { Alert.alert('Error', 'Failed to update status'); }
+      await api.updateTableStatus(table._id, status);
+      loadTables(true);
+    } catch (e) { Alert.alert('Could not change status', errMsg(e, 'Failed to update status')); }
   };
 
   const deleteTable = (table: Table) => {
-    Alert.alert('Delete Table', `Delete Table ${table.number}?`, [
+    setActionFor(null);
+    Alert.alert('Delete Table', `Delete Table ${table.number}${table.name ? ` (${table.name})` : ''}?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete', style: 'destructive', onPress: async () => {
-          try { await api.deleteTable(table._id); loadTables(); }
-          catch { Alert.alert('Error', 'Failed to delete'); }
+          try { await api.deleteTable(table._id); loadTables(true); }
+          catch (e) { Alert.alert('Could not delete', errMsg(e, 'Failed to delete')); }
         },
       },
     ]);
@@ -149,8 +164,19 @@ const TableLayoutScreen: React.FC = () => {
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
-        {tables.length === 0 ? (
+      <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadTables(true)} tintColor={Colors.primary} />}>
+        {loadError ? (
+          <View style={styles.empty}>
+            <MaterialIcons name="cloud-off" size={56} color={Colors.danger} />
+            <Text style={styles.emptyTitle}>Tables not loaded</Text>
+            <Text style={styles.emptyText}>{loadError}</Text>
+            <TouchableOpacity style={[styles.addBtn, { marginTop: Spacing.lg }]} onPress={() => loadTables()}>
+              <MaterialIcons name="refresh" size={20} color={Colors.white} />
+              <Text style={styles.addBtnText}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : tables.length === 0 ? (
           <View style={styles.empty}>
             <MaterialIcons name="table-restaurant" size={56} color={Colors.textMuted} />
             <Text style={styles.emptyTitle}>No Tables Yet</Text>
@@ -168,7 +194,7 @@ const TableLayoutScreen: React.FC = () => {
                   isRound && styles.tableCardRound,
                   { borderColor: color, backgroundColor: color + '12' },
                 ]}
-                onPress={() => changeStatus(table)}
+                onPress={() => setActionFor(table)}
                 onLongPress={() => openEdit(table)}
                 activeOpacity={0.8}
               >
@@ -189,7 +215,34 @@ const TableLayoutScreen: React.FC = () => {
         )}
       </ScrollView>
 
-      <Text style={[styles.hint, { paddingBottom: (bottom || 0) + Spacing.md }]}>Tap table to toggle status · Long press to edit</Text>
+      <Text style={[styles.hint, { paddingBottom: (bottom || 0) + Spacing.md }]}>Tap a table to change status, edit or delete · Pull down to refresh</Text>
+
+      {/* Table actions */}
+      <Modal visible={!!actionFor} transparent animationType="fade" onRequestClose={() => setActionFor(null)}>
+        <TouchableOpacity style={styles.actOverlay} activeOpacity={1} onPress={() => setActionFor(null)}>
+          {actionFor ? (
+            <View style={styles.actSheet}>
+              <Text style={styles.actTitle}>T{actionFor.number}{actionFor.name ? ` · ${actionFor.name}` : ''}</Text>
+              <Text style={styles.actSub}>{actionFor.capacity} seats · now {STATUS_LABELS[actionFor.status]}</Text>
+              {(['available', 'occupied', 'reserved', 'inactive'] as Table['status'][]).map(st => (
+                <TouchableOpacity key={st} style={styles.actRow} onPress={() => void setStatus(actionFor, st)}>
+                  <View style={[styles.actDot, { backgroundColor: STATUS_COLORS[st] }]} />
+                  <Text style={[styles.actRowTxt, st === actionFor.status && { color: STATUS_COLORS[st] }]}>{STATUS_LABELS[st]}</Text>
+                  {st === actionFor.status ? <MaterialIcons name="check" size={18} color={STATUS_COLORS[st]} /> : null}
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity style={styles.actRow} onPress={() => { const t = actionFor; setActionFor(null); openEdit(t); }}>
+                <MaterialIcons name="edit" size={18} color={Colors.info} />
+                <Text style={styles.actRowTxt}>Edit table</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.actRow} onPress={() => deleteTable(actionFor)}>
+                <MaterialIcons name="delete-outline" size={18} color={Colors.danger} />
+                <Text style={[styles.actRowTxt, { color: Colors.danger }]}>Delete table</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </TouchableOpacity>
+      </Modal>
 
       {/* Add/Edit Modal */}
       <Modal visible={showModal} transparent animationType="slide" onRequestClose={() => setShowModal(false)}>
@@ -320,6 +373,14 @@ const styles = StyleSheet.create({
   empty:      { flex: 1, alignItems: 'center', paddingVertical: 80, width: '100%' },
   emptyTitle: { fontSize: FontSize.xl, fontWeight: '700', color: Colors.text, marginTop: Spacing.lg },
   emptyText:  { color: Colors.textSecondary, marginTop: Spacing.sm, textAlign: 'center' },
+
+  actOverlay: { flex: 1, backgroundColor: Colors.overlay, justifyContent: 'center', padding: Spacing.xl },
+  actSheet:   { backgroundColor: Colors.surface, borderRadius: BorderRadius.xl, paddingTop: Spacing.lg, overflow: 'hidden' },
+  actTitle:   { fontSize: FontSize.lg, fontWeight: '800', color: Colors.text, paddingHorizontal: Spacing.lg },
+  actSub:     { fontSize: FontSize.sm, color: Colors.textSecondary, paddingHorizontal: Spacing.lg, marginTop: 2, marginBottom: Spacing.sm },
+  actRow:     { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: Spacing.lg, borderTopWidth: 1, borderTopColor: Colors.border },
+  actDot:     { width: 10, height: 10, borderRadius: 5 },
+  actRowTxt:  { flex: 1, fontSize: FontSize.md, fontWeight: '600', color: Colors.text },
 
   hint: { textAlign: 'center', color: Colors.textMuted, fontSize: FontSize.xs, padding: Spacing.md },
 

@@ -1,9 +1,10 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, StatusBar, Platform } from 'react-native';
+import { View, Text, Image, StyleSheet, Animated, StatusBar, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
-import { Colors, FontSize, Spacing, APP_VERSION } from '../utils/constants';
+import { Colors, FontSize, Spacing } from '../utils/constants';
+import { INSTALLED_VERSION } from '../utils/appVersion';
 import { useRemoteConfig } from '../context/RemoteConfigContext';
 
 const REMEMBER_DEVICE_KEY = '@dine_remember_device';
@@ -80,7 +81,7 @@ const SplashScreen: React.FC<Props> = ({ navigation }) => {
       const minVersion = Platform.OS === 'ios'
         ? cfg.minimumAppVersionIos
         : cfg.minimumAppVersion;
-      if (isVersionBehind(APP_VERSION, minVersion)) {
+      if (isVersionBehind(INSTALLED_VERSION, minVersion)) {
         navigation.replace('ForceUpdate', {
           minimumVersion: minVersion,
           message: cfg.forceUpdateMessage,
@@ -119,7 +120,7 @@ const SplashScreen: React.FC<Props> = ({ navigation }) => {
       {/* Logo */}
       <Animated.View style={[styles.logoWrap, { transform: [{ scale: logoScale }], opacity: logoOp }]}>
         <View style={styles.logoCircle}>
-          <Text style={styles.logoEmoji}>🍽️</Text>
+          <Image source={require('../../assets/dinepos-logo.png')} style={styles.logoImage} resizeMode="contain" />
         </View>
       </Animated.View>
 
@@ -158,7 +159,7 @@ const styles = StyleSheet.create({
     borderWidth: 3, borderColor: Colors.primary,
     shadowColor: Colors.primary, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.3, shadowRadius: 20, elevation: 12,
   },
-  logoEmoji: { fontSize: 52 },
+  logoImage: { width: 80, height: 80 },
   brand: { fontSize: FontSize.title, fontWeight: '900', letterSpacing: 1.5 },
   tagline: { fontSize: FontSize.xs, color: Colors.textSecondary, letterSpacing: 4, marginTop: Spacing.md, fontWeight: '700' },
   barTrack: { position: 'absolute', bottom: 60, width: 140, height: 3, backgroundColor: Colors.border, borderRadius: 2, overflow: 'hidden' },

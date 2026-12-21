@@ -1,15 +1,16 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, Modal,
+  View, Text, StyleSheet, FlatList, TouchableOpacity,
   TextInput, ActivityIndicator, Alert, ScrollView,
-  RefreshControl, KeyboardAvoidingView, Platform, Share,
+  RefreshControl, KeyboardAvoidingView, Platform, Share, StatusBar,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets, initialWindowMetrics } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Colors, Spacing, FontSize, BorderRadius, Shadows } from '../utils/constants';
 import * as api from '../services/api';
-import type { GRN, GRNStatus, PurchaseOrder } from '../types';
+import type { GRN, GRNStatus, PurchaseOrder, Ingredient } from '../types';
 import type { GRNInput, GRNItemInput } from '../services/api';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -29,7 +30,9 @@ const STATUS_LABELS: Record<GRNStatus, string> = {
 };
 
 function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  // Local (hotel) date; toISOString() is UTC and gives yesterday before 5:30 am IST.
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function fmtDate(iso?: string | null): string {
@@ -56,8 +59,8 @@ function GRNRow({ grn, onPress }: { grn: GRN; onPress: () => void }) {
       <View style={styles.grnRowBottom}>
         <Text style={styles.grnDate}>{fmtDate(grn.receiveDate)}</Text>
         <Text style={styles.grnItems}>{grn.items.length} items</Text>
-        <Text style={styles.grnRcv}>✓ {totalRcv.toFixed(1)}</Text>
-        {totalDmg > 0 && <Text style={styles.grnDmg}>⚠ {totalDmg.toFixed(1)}</Text>}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}><MaterialIcons name="check-circle" size={12} color="#059669" /><Text style={styles.grnRcv}>{totalRcv.toFixed(1)}</Text></View>
+        {totalDmg > 0 ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}><MaterialIcons name="warning-amber" size={12} color="#D97706" /><Text style={styles.grnDmg}>{totalDmg.toFixed(1)}</Text></View> : null}
       </View>
     </TouchableOpacity>
   );
@@ -115,7 +118,7 @@ function GRNDetailModal({
   const totalRej = grn.items.reduce((s, i) => s + i.rejectedQty, 0);
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.modalContainer}>
         <View style={styles.modalHeader}>
           <View>
@@ -171,12 +174,17 @@ function GRNDetailModal({
                   {item.expiryDate  ? <Text style={[styles.itemMeta, new Date(item.expiryDate) < new Date() && { color: '#DC2626' }]}>
                     Exp: {fmtDate(item.expiryDate)}
                   </Text> : null}
-                  {item.warehouse   ? <Text style={styles.itemMeta}>📦 {item.warehouse}</Text> : null}
+                  {item.warehouse   ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 }}>
+                      <MaterialIcons name="warehouse" size={12} color={Colors.textSecondary} />
+                      <Text style={[styles.itemMeta, { marginTop: 0 }]}>{item.warehouse}</Text>
+                    </View>
+                  ) : null}
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.itemRcv}>✓ {item.receivedQty}</Text>
-                  {item.damagedQty  > 0 && <Text style={styles.itemDmg}>⚠ {item.damagedQty}</Text>}
-                  {item.rejectedQty > 0 && <Text style={styles.itemRej}>✗ {item.rejectedQty}</Text>}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><MaterialIcons name="check-circle" size={14} color="#059669" /><Text style={styles.itemRcv}>{item.receivedQty}</Text></View>
+                  {item.damagedQty  > 0 ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><MaterialIcons name="warning-amber" size={12} color="#D97706" /><Text style={styles.itemDmg}>{item.damagedQty} damaged</Text></View> : null}
+                  {item.rejectedQty > 0 ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><MaterialIcons name="cancel" size={12} color="#DC2626" /><Text style={styles.itemRej}>{item.rejectedQty} rejected</Text></View> : null}
                   <Text style={styles.itemPending}>{item.pendingQty} left</Text>
                 </View>
               </View>
@@ -249,8 +257,19 @@ function GRNDetailModal({
 
 // ── Receive Form Modal ────────────────────────────────────────────────────────
 
+// A received line adds to a raw material's stock only when it is linked to one (the app never
+// sent the link, so stock never went up). Default: the ingredient with the same name and unit;
+// the person receiving can change it or choose "not an inventory item". Same rule as the web.
+const normName = (v: string | undefined) => String(v ?? '').trim().toLowerCase();
+function matchIngredient(list: Ingredient[], name: string, unit: string): string {
+  const hit = list.filter(g => normName(g.name) === normName(name) && normName(g.unit) === normName(unit));
+  return hit.length === 1 ? hit[0]._id : '';
+}
+const isYmd = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(`${v}T00:00:00`).getTime());
+
 type FormItem = {
   _key:         string;
+  ingredientId?: string;   // undefined = not matched yet, '' = not an inventory item
   poItemIndex:  number;
   productName:  string;
   variantName:  string;
@@ -323,8 +342,41 @@ function ReceiveFormModal({ visible, po, onClose, onSaved }: ReceiveFormProps) {
     setItems(prev => prev.map(i => i._key === key ? { ...i, [field]: val } : i));
   }
 
+  // Raw materials (for "Adds to stock of"). null = not loaded / not on plan: section hidden.
+  const [ingredients, setIngredients] = useState<Ingredient[] | null>(null);
+  const [pickerFor, setPickerFor]     = useState<string | null>(null);
+  React.useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    api.getIngredients().then(list => { if (alive) setIngredients(list); }).catch(() => { if (alive) setIngredients(null); });
+    return () => { alive = false; };
+  }, [visible]);
+  React.useEffect(() => {
+    if (!ingredients) return;
+    setItems(prev => prev.map(i => (i.ingredientId === undefined ? { ...i, ingredientId: matchIngredient(ingredients, i.productName, i.unit) } : i)));
+  }, [ingredients, items.length]);
+
   async function submit() {
-    if (items.every(i => (parseFloat(i.receivedQty) || 0) === 0)) {
+    if (!isYmd(receiveDate)) { Alert.alert('Error', 'Enter the receive date as YYYY-MM-DD'); return; }
+    if (receiveDate > todayISO()) { Alert.alert('Error', 'Receive date cannot be in the future'); return; }
+    const n = (v: string) => (v.trim() === '' ? 0 : Number(v));
+    for (const i of items) {
+      const rx = n(i.receivedQty), dmg = n(i.damagedQty), rej = n(i.rejectedQty), price = n(i.purchasePrice);
+      if ([rx, dmg, rej, price].some(x => !Number.isFinite(x) || x < 0)) {
+        Alert.alert('Error', `${i.productName}: quantities and price must be numbers of 0 or more`); return;
+      }
+      const pending = Math.max(0, i.orderedQty - i.alreadyRcv);
+      if (rx > pending + 1e-9) {
+        Alert.alert('Error', `${i.productName}: only ${pending} ${i.unit} is still pending on this order (received ${rx}).`); return;
+      }
+      if (dmg + rej > rx + 1e-9) {
+        Alert.alert('Error', `${i.productName}: damaged + rejected cannot be more than received.`); return;
+      }
+      if (i.expiryDate.trim() && !isYmd(i.expiryDate.trim())) {
+        Alert.alert('Error', `${i.productName}: enter expiry as YYYY-MM-DD, or leave it blank`); return;
+      }
+    }
+    if (items.every(i => n(i.receivedQty) === 0)) {
       Alert.alert('Error', 'Enter at least one received quantity');
       return;
     }
@@ -336,6 +388,7 @@ function ReceiveFormModal({ visible, po, onClose, onSaved }: ReceiveFormProps) {
         notes: notes || undefined,
         items: items.map<GRNItemInput>(i => ({
           poItemIndex:   i.poItemIndex,
+          ingredientId:  i.ingredientId || undefined,
           productName:   i.productName,
           variantName:   i.variantName || undefined,
           orderedQty:    i.orderedQty,
@@ -359,7 +412,7 @@ function ReceiveFormModal({ visible, po, onClose, onSaved }: ReceiveFormProps) {
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
@@ -402,6 +455,17 @@ function ReceiveFormModal({ visible, po, onClose, onSaved }: ReceiveFormProps) {
                       Ordered: {item.orderedQty} {item.unit}
                       {item.alreadyRcv > 0 ? ` · Done: ${item.alreadyRcv}` : ''}
                     </Text>
+                    {ingredients && ingredients.length > 0 && (
+                      <TouchableOpacity style={styles.stockLink} onPress={() => setPickerFor(item._key)} activeOpacity={0.7}>
+                        <MaterialIcons name="inventory-2" size={14} color={item.ingredientId ? Colors.success : Colors.warning} />
+                        <Text style={[styles.stockLinkTxt, { color: item.ingredientId ? Colors.success : Colors.warning }]} numberOfLines={1}>
+                          {item.ingredientId
+                            ? `Adds to stock of ${ingredients.find(g => g._id === item.ingredientId)?.name ?? '—'}`
+                            : 'Not an inventory item (stock unchanged)'}
+                        </Text>
+                        <MaterialIcons name="arrow-drop-down" size={18} color={Colors.textSecondary} />
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </View>
 
@@ -504,6 +568,29 @@ function ReceiveFormModal({ visible, po, onClose, onSaved }: ReceiveFormProps) {
           </View>
         </View>
       </KeyboardAvoidingView>
+      {/* "Adds to stock of" picker */}
+      <Modal visible={pickerFor !== null} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setPickerFor(null)}>
+        <TouchableOpacity style={styles.pickOverlay} activeOpacity={1} onPress={() => setPickerFor(null)}>
+          <View style={styles.pickSheet}>
+            <Text style={styles.pickTitle}>Adds to stock of</Text>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {[{ _id: '', name: 'Not an inventory item (stock unchanged)', unit: '' } as Ingredient, ...(ingredients ?? [])].map(g => {
+                const sel = items.find(x => x._key === pickerFor)?.ingredientId === g._id;
+                return (
+                  <TouchableOpacity
+                    key={g._id || 'none'}
+                    style={[styles.pickRow, sel && styles.pickRowSel]}
+                    onPress={() => { if (pickerFor) setItems(prev => prev.map(x => x._key === pickerFor ? { ...x, ingredientId: g._id } : x)); setPickerFor(null); }}
+                  >
+                    <Text style={styles.pickRowTxt}>{g.name}{g.unit ? ` (${g.unit})` : ''}</Text>
+                    {sel && <MaterialIcons name="check" size={18} color={Colors.primary} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </Modal>
   );
 }
@@ -550,7 +637,7 @@ function POSelectorModal({
   );
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.modalContainer}>
         <View style={styles.modalHeader}>
           <Text style={styles.modalTitle}>Select Purchase Order</Text>
@@ -733,6 +820,9 @@ export default function GoodsReceiveScreen() {
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
+// Full-screen modals draw under the Android navigation bar (edge-to-edge): keep bottom bars above it.
+const NAV_BOTTOM = initialWindowMetrics?.insets.bottom ?? 0;
+
 const styles = StyleSheet.create({
   container:   { flex: 1, backgroundColor: Colors.background },
   centered:    { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
@@ -762,7 +852,9 @@ const styles = StyleSheet.create({
 
   // Modal
   modalContainer: { flex: 1, backgroundColor: Colors.background },
-  modalHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  modalHeader: {
+    // Drawn under the Android status bar (statusBarTranslucent) — keep the title below it.
+    paddingTop: (StatusBar.currentHeight ?? 0) + Spacing.md, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.border },
   modalHeaderCode: { fontSize: FontSize.xs, color: Colors.textSecondary, fontWeight: '600' },
   modalHeaderName: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginTop: 2 },
   modalHeaderSub:  { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 2 },
@@ -795,7 +887,15 @@ const styles = StyleSheet.create({
   cancelText:  { fontSize: FontSize.sm, color: '#991B1B' },
   cancelInput: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: BorderRadius.sm, padding: 10, fontSize: FontSize.sm, color: Colors.text, minHeight: 60, textAlignVertical: 'top', marginBottom: 8 },
 
-  actionBar:   { flexDirection: 'row', gap: 8, padding: Spacing.md, borderTopWidth: 1, borderTopColor: Colors.border, backgroundColor: Colors.surface },
+  stockLink:   { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6, alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, maxWidth: '100%' },
+  stockLinkTxt: { fontSize: FontSize.xs, fontWeight: '600', flexShrink: 1 },
+  pickOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: Spacing.lg },
+  pickSheet:   { backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: Spacing.md },
+  pickTitle:   { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginBottom: Spacing.sm },
+  pickRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  pickRowSel:  { backgroundColor: Colors.primaryBg },
+  pickRowTxt:  { fontSize: FontSize.sm, color: Colors.text, flexShrink: 1 },
+  actionBar:   { flexDirection: 'row', gap: 8, padding: Spacing.md, paddingBottom: Spacing.md + NAV_BOTTOM, borderTopWidth: 1, borderTopColor: Colors.border, backgroundColor: Colors.surface },
   actionRow:   { flexDirection: 'row', gap: 8, marginTop: 8 },
   actionBtn:   { height: 44, borderRadius: BorderRadius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, flexDirection: 'row' },
   actionBtnText: { color: '#fff', fontSize: FontSize.sm, fontWeight: '600' },

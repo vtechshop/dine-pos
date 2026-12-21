@@ -339,8 +339,14 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
         {/* Platform badge for delivery orders */}
         {(order.orderSource === 'swiggy' || order.orderSource === 'zomato') && (
           <View style={[styles.platformBadge, order.orderSource === 'swiggy' ? styles.platformBadgeSwiggy : styles.platformBadgeZomato]}>
+            <MaterialIcons
+              name={order.orderSource === 'swiggy' ? 'delivery-dining' : 'local-pizza'}
+              size={12}
+              color={order.orderSource === 'swiggy' ? '#FC8019' : '#E23744'}
+              style={{ marginRight: 4 }}
+            />
             <Text style={[styles.platformBadgeText, { color: order.orderSource === 'swiggy' ? '#FC8019' : '#E23744' }]}>
-              {order.orderSource === 'swiggy' ? '🛵 SWIGGY' : '🍕 ZOMATO'}
+              {order.orderSource === 'swiggy' ? 'SWIGGY' : 'ZOMATO'}
             </Text>
           </View>
         )}
@@ -408,7 +414,9 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={{ position: 'relative' }}>
-            <Text style={{ fontSize: 22 }}>👨‍🍳</Text>
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center' }}>
+              <MaterialIcons name="soup-kitchen" size={22} color={Colors.primary} />
+            </View>
             {kitchenBadge > 0 && (
               <View style={{ position: 'absolute', top: -6, right: -8 }}>
                 <UnreadBadge count={kitchenBadge} />
@@ -439,7 +447,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
 
       {orders.length === 0 ? (
         <View style={styles.emptyState}>
-          <Text style={{ fontSize: 64, marginBottom: Spacing.lg }}>✅</Text>
+          <MaterialIcons name="check-circle" size={64} color={Colors.success} style={{ marginBottom: Spacing.lg }} />
           <Text style={styles.emptyTitle}>All caught up!</Text>
           <Text style={styles.emptySubtitle}>No pending or in-progress orders</Text>
         </View>

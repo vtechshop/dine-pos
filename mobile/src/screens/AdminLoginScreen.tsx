@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, StatusBar,
-  ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator, Modal, Animated,
+  ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator, Animated,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { MaterialIcons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
@@ -12,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { adminLogin, getSettings, requestCredentialReset, checkResetStatus, registerDevice, saveRefreshToken, superAdminLogin, setSuperAdminCredentials } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useFeatureFlags } from '../context/FeatureFlagsContext';
-import { APP_VERSION } from '../utils/constants';
+import { INSTALLED_VERSION, deviceLabel, osLabel } from '../utils/appVersion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AdminLogin'>;
@@ -91,10 +92,10 @@ const AdminLoginScreen: React.FC<Props> = ({ navigation, route }) => {
       getOrCreateDeviceId().then((deviceId) =>
         registerDevice({
           deviceId,
-          deviceName: 'POS Device',
+          deviceName: deviceLabel(),
           platform: Platform.OS === 'ios' ? 'ios' : 'android',
-          appVersion: APP_VERSION,
-          osVersion: '',
+          appVersion: INSTALLED_VERSION,
+          osVersion: osLabel(),
           refreshToken: result.refreshToken,
           rememberDevice: remember,
           adminId: result.hotelId,
@@ -234,7 +235,7 @@ const AdminLoginScreen: React.FC<Props> = ({ navigation, route }) => {
         {/* Icon */}
         <View style={styles.iconSection}>
           <View style={styles.iconCircle}>
-            <Text style={{ fontSize: 52 }}>💼</Text>
+            <MaterialIcons name="business-center" size={52} color={Colors.accent} />
           </View>
           <Text style={styles.title}>Welcome Back!</Text>
           <Text style={styles.subtitle}>Enter your POS credentials to continue</Text>

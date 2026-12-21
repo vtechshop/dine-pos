@@ -1,9 +1,9 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, ActivityIndicator, StatusBar, TextInput, Alert,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, StatusBar, TextInput, Alert,
   ScrollView, Linking, Share, RefreshControl,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -11,7 +11,7 @@ import { io, Socket } from 'socket.io-client';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
 import {
   getOnlineOrders, acceptOnlineOrder, rejectOnlineOrder, dispatchOnlineOrder,
-  updateOrderStatus, getSocketUrl, getStoredHotelId, getToken,
+  updateOnlineOrderStatus as updateOrderStatus, getSocketUrl, getStoredHotelId, getStaffOrAdminToken,
   OnlineDeliveryOrder,
 } from '../services/api';
 import { useSettings } from '../context/SettingsContext';
@@ -24,10 +24,12 @@ type DelaySev       = 'none' | 'slow' | 'late' | 'critical';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const PLATFORM_TABS: { key: PlatformFilter; label: string; emoji: string; color: string }[] = [
-  { key: 'all',    label: 'All',    emoji: '📦', color: Colors.primary },
-  { key: 'swiggy', label: 'Swiggy', emoji: '🛵', color: '#FC8019' },
-  { key: 'zomato', label: 'Zomato', emoji: '🍕', color: '#E23744' },
+type IconName = keyof typeof MaterialIcons.glyphMap;
+
+const PLATFORM_TABS: { key: PlatformFilter; label: string; icon: IconName; color: string }[] = [
+  { key: 'all',    label: 'All',    icon: 'inventory-2',     color: Colors.primary },
+  { key: 'swiggy', label: 'Swiggy', icon: 'delivery-dining', color: '#FC8019' },
+  { key: 'zomato', label: 'Zomato', icon: 'local-pizza',     color: '#E23744' },
 ];
 
 const STATUS_TABS: { key: StatusFilter; label: string }[] = [
@@ -119,7 +121,7 @@ const OnlineOrdersScreen: React.FC = () => {
     mountedRef.current = true;
     let socket: Socket;
     (async () => {
-      const [url, hotelId, token] = await Promise.all([getSocketUrl(), getStoredHotelId(), getToken()]);
+      const [url, hotelId, token] = await Promise.all([getSocketUrl(), getStoredHotelId(), getStaffOrAdminToken()]);
       if (!url || !hotelId) return;
       socket = io(url, { transports: ['websocket'], auth: { token: token || '' } });
       socketRef.current = socket;
@@ -229,7 +231,7 @@ const OnlineOrdersScreen: React.FC = () => {
     if (src === 'zomato') return '#E23744';
     return '#888888';
   };
-  const platformEmoji = (src: string | undefined | null) => src === 'swiggy' ? '🛵' : src === 'zomato' ? '🍕' : '📦';
+  const platformIcon = (src: string | undefined | null): IconName => src === 'swiggy' ? 'delivery-dining' : src === 'zomato' ? 'local-pizza' : 'inventory-2';
   const platformName  = (src: string | undefined | null) => src === 'swiggy' ? 'SWIGGY' : src === 'zomato' ? 'ZOMATO' : 'ONLINE';
 
   // ── Order list card ───────────────────────────────────────────────────────────
@@ -258,21 +260,24 @@ const OnlineOrdersScreen: React.FC = () => {
       >
         <View style={styles.cardHeader}>
           <View style={[styles.platformBadge, { backgroundColor: color + '18', borderColor: color + '50' }]}>
-            <Text style={[styles.platformText, { color }]}>{platformEmoji(item.orderSource)} {platformName(item.orderSource)}</Text>
+            <MaterialIcons name={platformIcon(item.orderSource)} size={12} color={color} />
+            <Text style={[styles.platformText, { color }]}>{platformName(item.orderSource)}</Text>
           </View>
           {needsAcceptance && (
             <View style={styles.urgentBadge}>
-              <Text style={styles.urgentText}>⚡ ACCEPT NOW</Text>
+              <MaterialIcons name="bolt" size={12} color={Colors.danger} />
+              <Text style={styles.urgentText}>ACCEPT NOW</Text>
             </View>
           )}
           {isReady && (
             <View style={[styles.urgentBadge, { backgroundColor: Colors.successBg, borderColor: Colors.success + '50' }]}>
-              <Text style={[styles.urgentText, { color: Colors.success }]}>✅ READY</Text>
+              <MaterialIcons name="check-circle" size={12} color={Colors.success} />
+              <Text style={[styles.urgentText, { color: Colors.success }]}>READY</Text>
             </View>
           )}
-          {sev === 'critical' && <View style={[styles.urgentBadge, { backgroundColor: '#FEE2E2', borderColor: '#FECACA' }]}><Text style={[styles.urgentText, { color: '#DC2626' }]}>🔴 CRITICAL</Text></View>}
-          {sev === 'late'     && !needsAcceptance && <View style={[styles.urgentBadge, { backgroundColor: '#FFF7ED', borderColor: '#FED7AA' }]}><Text style={[styles.urgentText, { color: '#EA580C' }]}>🟠 LATE {mins}m</Text></View>}
-          {sev === 'slow'     && !needsAcceptance && <View style={[styles.urgentBadge, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}><Text style={[styles.urgentText, { color: '#D97706' }]}>🟡 {mins}m</Text></View>}
+          {sev === 'critical' && <View style={[styles.urgentBadge, { backgroundColor: '#FEE2E2', borderColor: '#FECACA' }]}><MaterialIcons name="error" size={12} color="#DC2626" /><Text style={[styles.urgentText, { color: '#DC2626' }]}>CRITICAL</Text></View>}
+          {sev === 'late'     && !needsAcceptance && <View style={[styles.urgentBadge, { backgroundColor: '#FFF7ED', borderColor: '#FED7AA' }]}><MaterialIcons name="warning" size={12} color="#EA580C" /><Text style={[styles.urgentText, { color: '#EA580C' }]}>LATE {mins}m</Text></View>}
+          {sev === 'slow'     && !needsAcceptance && <View style={[styles.urgentBadge, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}><MaterialIcons name="schedule" size={12} color="#D97706" /><Text style={[styles.urgentText, { color: '#D97706' }]}>{mins}m</Text></View>}
           <View style={styles.cardHeaderRight}>
             <Text style={styles.cardNum}>#{item.orderNumber}</Text>
             <Text style={styles.cardTime}>{fmtTime(item.createdAt)} · {mins}m</Text>
@@ -392,8 +397,9 @@ const OnlineOrdersScreen: React.FC = () => {
             onPress={() => setPlatform(tab.key)}
             activeOpacity={0.8}
           >
+            <MaterialIcons name={tab.icon} size={16} color={platform === tab.key ? Colors.white : tab.color} />
             <Text style={[styles.filterChipText, platform === tab.key && { color: Colors.white }]}>
-              {tab.emoji} {tab.label}
+              {tab.label}
             </Text>
           </TouchableOpacity>
         ))}
@@ -422,7 +428,7 @@ const OnlineOrdersScreen: React.FC = () => {
         </View>
       ) : visibleOrders.length === 0 ? (
         <View style={styles.centered}>
-          <Text style={{ fontSize: 48 }}>📦</Text>
+          <MaterialIcons name="inventory-2" size={48} color={Colors.textMuted} />
           <Text style={styles.emptyTitle}>No orders here</Text>
           <Text style={styles.emptySub}>
             {statusFilter === 'needs-action' ? 'All delivery orders accepted' : 'No orders match this filter'}
@@ -465,7 +471,8 @@ const OnlineOrdersScreen: React.FC = () => {
                 <>
                   <View style={styles.modalHeader}>
                     <View style={[styles.platformBadge, { backgroundColor: color + '18', borderColor: color + '50' }]}>
-                      <Text style={[styles.platformText, { color }]}>{platformEmoji(selected.orderSource)} {platformName(selected.orderSource)}</Text>
+                      <MaterialIcons name={platformIcon(selected.orderSource)} size={12} color={color} />
+                      <Text style={[styles.platformText, { color }]}>{platformName(selected.orderSource)}</Text>
                     </View>
                     <Text style={styles.modalOrderNum}>#{selected.orderNumber}</Text>
                     <TouchableOpacity onPress={() => setSelected(null)}>
@@ -781,10 +788,11 @@ const styles = StyleSheet.create({
   statValue: { fontSize: FontSize.md, fontWeight: '900', color: Colors.text },
   statLabel: { fontSize: 9, fontWeight: '700', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.3 },
 
-  filterBar: { backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border, maxHeight: 50 },
-  statusBar:  { backgroundColor: Colors.card, maxHeight: 46 },
+  filterBar: { backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border, flexGrow: 0 },
+  statusBar:  { backgroundColor: Colors.card, flexGrow: 0 },
   filterBarContent: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, gap: Spacing.sm, alignItems: 'center' },
   filterChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingHorizontal: 14, paddingVertical: 6,
     borderRadius: BorderRadius.round, borderWidth: 1.5, borderColor: Colors.border,
     backgroundColor: Colors.surface,
@@ -812,9 +820,10 @@ const styles = StyleSheet.create({
   },
   cardUrgent: { borderTopWidth: 2, borderTopColor: Colors.danger },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm, flexWrap: 'wrap' },
-  platformBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
+  platformBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
   platformText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   urgentBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 3,
     backgroundColor: Colors.dangerBg, borderColor: Colors.danger + '50',
     borderWidth: 1, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3,
   },

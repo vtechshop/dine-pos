@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, FlatList, StyleSheet,
-  TextInput, ActivityIndicator, StatusBar, Modal, ScrollView,
+  TextInput, ActivityIndicator, StatusBar, ScrollView,
   KeyboardAvoidingView, Platform, Linking,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { MaterialIcons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { io, Socket } from 'socket.io-client';
@@ -13,6 +14,7 @@ import { useSettings } from '../context/SettingsContext';
 import { raiseTicket, getMyTickets, replyToTicket, getChatTables, getChatMessages, markChatRead, Ticket, getToken, getStoredHotelId, getSocketUrl } from '../services/api';
 import { Colors, FontSize, Spacing, BorderRadius } from '../utils/constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SUPPORT_PHONE, SUPPORT_PHONE_DISPLAY, SUPPORT_EMAIL, supportWhatsAppUrl } from '../config/support';
 
 interface ChatMsg {
   _id?: string;
@@ -263,7 +265,10 @@ const SupportScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.repliesTitle}>Conversation</Text>
                 {selectedTicket.replies.map((reply, i) => (
                   <View key={i} style={[styles.replyBubble, reply.by === 'superadmin' ? styles.adminBubble : styles.hotelBubble]}>
-                    <Text style={styles.replyBy}>{reply.by === 'superadmin' ? '🛡 Support Team' : '🏨 You'}</Text>
+                    <View style={styles.replyByRow}>
+                      <MaterialIcons name={reply.by === 'superadmin' ? 'shield' : 'apartment'} size={13} color={Colors.textMuted} />
+                      <Text style={styles.replyBy}>{reply.by === 'superadmin' ? 'Support Team' : 'You'}</Text>
+                    </View>
                     <Text style={styles.replyMsg}>{reply.message}</Text>
                     <Text style={styles.replyTime}>{new Date(reply.createdAt).toLocaleString('en-IN')}</Text>
                   </View>
@@ -411,7 +416,7 @@ const SupportScreen: React.FC<Props> = ({ navigation }) => {
         keyExtractor={(t: any) => t._id}
         onRefresh={fetchChatTables}
         refreshing={false}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, { paddingBottom: 40 + bottom }]}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <MaterialIcons name="chat-bubble-outline" size={60} color={Colors.textMuted} />
@@ -430,7 +435,7 @@ const SupportScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.chatTime}>{formatTime(item.lastTime)}</Text>
               </View>
               <Text style={styles.chatLastMsg} numberOfLines={1}>
-                {item.lastSender === 'admin' ? '✓ You: ' : ''}{item.lastMessage}
+                {item.lastSender === 'admin' ? 'You: ' : ''}{item.lastMessage}
               </Text>
             </View>
             {item.unread > 0 && (
@@ -443,16 +448,16 @@ const SupportScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const renderContactTab = () => (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 32 + bottom }}>
       <View style={styles.contactHeader}>
         <MaterialIcons name="support-agent" size={48} color={Colors.primary} />
         <Text style={styles.contactTitle}>Contact Support</Text>
         <Text style={styles.contactSub}>Available 24/7 for you</Text>
       </View>
       {[
-        { icon: 'phone' as const, label: 'Call Support', value: '+91 78714 69095', color: '#4CAF50', onPress: () => Linking.openURL('tel:+917871469095') },
-        { icon: 'chat' as const, label: 'WhatsApp', value: '+91 78714 69095', color: '#25D366', onPress: () => Linking.openURL('whatsapp://send?phone=917871469095') },
-        { icon: 'email' as const, label: 'Email Support', value: 'info@happya.in', color: '#2196F3', onPress: () => Linking.openURL('mailto:info@happya.in') },
+        { icon: 'phone' as const, label: 'Call Support', value: SUPPORT_PHONE_DISPLAY, color: '#4CAF50', onPress: () => Linking.openURL(`tel:${SUPPORT_PHONE}`) },
+        { icon: 'chat' as const, label: 'WhatsApp', value: SUPPORT_PHONE_DISPLAY, color: '#25D366', onPress: () => Linking.openURL(supportWhatsAppUrl()) },
+        { icon: 'email' as const, label: 'Email Support', value: SUPPORT_EMAIL, color: '#2196F3', onPress: () => Linking.openURL(`mailto:${SUPPORT_EMAIL}`) },
       ].map((c, i) => (
         <TouchableOpacity key={i} style={styles.contactCard} onPress={c.onPress}>
           <View style={[styles.contactIcon, { backgroundColor: c.color + '20' }]}>
@@ -522,7 +527,7 @@ const SupportScreen: React.FC<Props> = ({ navigation }) => {
             data={tickets}
             keyExtractor={(item) => item._id}
             renderItem={renderTicketCard}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[styles.listContent, { paddingBottom: 40 + bottom }]}
             onRefresh={loadTickets}
             refreshing={loading}
             ListEmptyComponent={
@@ -631,6 +636,7 @@ const styles = StyleSheet.create({
   hotelBubble: { backgroundColor: Colors.card, alignSelf: 'flex-end', borderBottomRightRadius: 4 },
   adminBubble: { backgroundColor: Colors.primaryBg, borderWidth: 1, borderColor: Colors.primary + '40', alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
   replyBy: { fontSize: FontSize.xs, color: Colors.textMuted, fontWeight: '600' },
+  replyByRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   replyMsg: { color: Colors.text, fontSize: FontSize.md, lineHeight: 20 },
   replyTime: { fontSize: 10, color: Colors.textMuted, textAlign: 'right' },
 

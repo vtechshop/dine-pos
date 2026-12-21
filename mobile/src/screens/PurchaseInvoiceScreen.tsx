@@ -1,14 +1,15 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, TextInput, ActivityIndicator, Alert, ScrollView,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Alert, ScrollView,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import Modal from '../components/KeyboardSafeModal';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Colors, Spacing, FontSize, BorderRadius, Shadows } from '../utils/constants';
 import { useSettings } from '../context/SettingsContext';
 import * as api from '../services/api';
+import { Vendor } from '../types';
 
 type InvoiceStatus = 'all' | 'draft' | 'verified' | 'paid' | 'cancelled';
 
@@ -26,7 +27,12 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: 'Cancelled',
 };
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
+// Local (hotel) date, not UTC: toISOString() gives yesterday before 5:30 am IST.
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const isValidDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v).getTime());
 
 interface Invoice extends Record<string, any> {
   _id: string;
@@ -40,7 +46,8 @@ interface Invoice extends Record<string, any> {
 
 const PurchaseInvoiceScreen: React.FC = () => {
   const { settings } = useSettings();
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, top } = useSafeAreaInsets();
+  const navigation = useNavigation<any>();
   const cur = settings.currencySymbol || '₹';
   const fmt = (n: number) => `${cur}${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
@@ -52,6 +59,13 @@ const PurchaseInvoiceScreen: React.FC = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [saving, setSaving]       = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+
+  // Vendor picker
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [vendorName, setVendorName] = useState('');
+  const [showVendorPicker, setShowVendorPicker] = useState(false);
+  const [vendorSearch, setVendorSearch] = useState('');
+  const [vendorsLoading, setVendorsLoading] = useState(false);
 
   const [form, setForm] = useState({
     vendorId: '',
@@ -83,18 +97,46 @@ const PurchaseInvoiceScreen: React.FC = () => {
 
   useFocusEffect(useCallback(() => { load(1); }, [load]));
 
+  const loadVendors = useCallback(async () => {
+    setVendorsLoading(true);
+    try {
+      const res = await api.getVendors({ active: 'true', limit: 200 });
+      setVendors(res?.vendors ?? []);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to load vendors');
+    } finally {
+      setVendorsLoading(false);
+    }
+  }, []);
+
+  const openCreate = () => {
+    setShowCreate(true);
+    loadVendors();
+  };
+
+  const closeCreate = () => {
+    setShowCreate(false);
+    setShowVendorPicker(false);
+  };
+
+  const filteredVendors = vendorSearch.trim()
+    ? vendors.filter(v => `${v.businessName} ${v.vendorCode ?? ''} ${v.mobile ?? ''}`.toLowerCase().includes(vendorSearch.trim().toLowerCase()))
+    : vendors;
+
   const create = async () => {
-    if (!form.vendorId.trim()) { Alert.alert('Validation', 'Vendor ID is required'); return; }
-    const subtotal  = parseFloat(form.subtotal)  || 0;
-    const taxTotal  = parseFloat(form.taxTotal)  || 0;
-    const freight   = parseFloat(form.freight)   || 0;
-    const discount  = parseFloat(form.discount)  || 0;
-    const grandTotal = subtotal + taxTotal + freight - discount;
+    if (!form.vendorId) { Alert.alert('Validation', 'Please select a vendor'); return; }
+    if (!isValidDate(form.invoiceDate)) { Alert.alert('Validation', 'Enter the invoice date as YYYY-MM-DD'); return; }
+    const nums = [form.subtotal, form.taxTotal, form.freight, form.discount].map(v => (v.trim() === '' ? 0 : Number(v)));
+    if (nums.some(n => !Number.isFinite(n) || n < 0)) { Alert.alert('Validation', 'Amounts must be numbers of 0 or more'); return; }
+    const [subtotal, taxTotal, freight, discount] = nums;
+    if (subtotal <= 0) { Alert.alert('Validation', 'Enter the subtotal'); return; }
+    const grandTotal = Math.round((subtotal + taxTotal + freight - discount) * 100) / 100;
+    if (grandTotal <= 0) { Alert.alert('Validation', 'Discount cannot be more than the invoice amount'); return; }
 
     setSaving(true);
     try {
       await api.createPurchaseInvoice({
-        vendorId:       form.vendorId.trim(),
+        vendorId:       form.vendorId,
         vendorInvoiceNo: form.vendorInvoiceNo.trim() || undefined,
         invoiceDate:    form.invoiceDate,
         subtotal,
@@ -104,8 +146,9 @@ const PurchaseInvoiceScreen: React.FC = () => {
         grandTotal,
         notes:          form.notes.trim() || undefined,
       });
-      setShowCreate(false);
+      closeCreate();
       setForm({ vendorId: '', vendorInvoiceNo: '', invoiceDate: todayStr(), subtotal: '', taxTotal: '', freight: '', discount: '', notes: '' });
+      setVendorName('');
       load(1);
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Failed to create invoice');
@@ -131,17 +174,41 @@ const PurchaseInvoiceScreen: React.FC = () => {
     ]);
   };
 
-  const markPaid = (id: string) => {
-    Alert.alert('Mark as Paid', 'Enter payment reference:', [
-      { text: 'Cancel', style: 'cancel' },
+  // Paying records a vendor payment for the full invoice amount. Android shows at most
+  // three buttons, so the three methods are the buttons; tap outside to cancel.
+  const markPaid = (item: Invoice) => {
+    const pay = async (method: 'cash' | 'upi' | 'bank_transfer') => {
+      setActionLoading(item._id);
+      try {
+        await api.markPurchaseInvoicePaid(item._id, '', method);
+        load(1);
+      } catch (err: any) {
+        Alert.alert('Error', err?.message || 'Failed to mark paid');
+      } finally { setActionLoading(null); }
+    };
+    Alert.alert(
+      'Mark as Paid',
+      `Record a payment of ${fmt(item.grandTotal)} to ${item.vendorSnapshot?.businessName ?? 'this vendor'}. How was it paid?\n\nTap outside to cancel.`,
+      [
+        { text: 'Cash', onPress: () => pay('cash') },
+        { text: 'UPI', onPress: () => pay('upi') },
+        { text: 'Bank', onPress: () => pay('bank_transfer') },
+      ],
+      { cancelable: true },
+    );
+  };
+
+  const cancelInvoice = (id: string) => {
+    Alert.alert('Cancel Invoice', 'Cancel this purchase invoice? This cannot be undone.', [
+      { text: 'Keep', style: 'cancel' },
       {
-        text: 'Mark Paid', onPress: async () => {
+        text: 'Cancel Invoice', style: 'destructive', onPress: async () => {
           setActionLoading(id);
           try {
-            await api.markPurchaseInvoicePaid(id, 'MANUAL');
+            await api.cancelPurchaseInvoice(id);
             load(1);
           } catch (err: any) {
-            Alert.alert('Error', err?.message || 'Failed to mark paid');
+            Alert.alert('Error', err?.message || 'Failed to cancel');
           } finally { setActionLoading(null); }
         },
       },
@@ -183,10 +250,16 @@ const PurchaseInvoiceScreen: React.FC = () => {
                 <Text style={[styles.actionBtnText, { color: Colors.primary }]}>Verify</Text>
               </TouchableOpacity>
             )}
-            {(item.status === 'draft' || item.status === 'verified') && (
-              <TouchableOpacity style={styles.actionBtn} onPress={() => markPaid(item._id)}>
+            {item.status === 'verified' && (
+              <TouchableOpacity style={styles.actionBtn} onPress={() => markPaid(item)}>
                 <MaterialIcons name="payments" size={14} color={Colors.success} />
                 <Text style={[styles.actionBtnText, { color: Colors.success }]}>Mark Paid</Text>
+              </TouchableOpacity>
+            )}
+            {(item.status === 'draft' || item.status === 'verified') && (
+              <TouchableOpacity style={styles.actionBtn} onPress={() => cancelInvoice(item._id)}>
+                <MaterialIcons name="block" size={14} color={Colors.danger} />
+                <Text style={[styles.actionBtnText, { color: Colors.danger }]}>Cancel</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -198,7 +271,7 @@ const PurchaseInvoiceScreen: React.FC = () => {
   return (
     <View style={[styles.container, { paddingBottom: bottom }]}>
       {/* Filter tabs */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={{ gap: 8, paddingHorizontal: Spacing.md }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={styles.tabsContent}>
         {(['all', 'draft', 'verified', 'paid', 'cancelled'] as InvoiceStatus[]).map(s => (
           <TouchableOpacity
             key={s}
@@ -214,7 +287,7 @@ const PurchaseInvoiceScreen: React.FC = () => {
 
       <View style={styles.toolbar}>
         <Text style={styles.countText}>{total} invoice{total !== 1 ? 's' : ''}</Text>
-        <TouchableOpacity style={styles.createBtn} onPress={() => setShowCreate(true)}>
+        <TouchableOpacity style={styles.createBtn} onPress={openCreate}>
           <MaterialIcons name="add" size={18} color={Colors.white} />
           <Text style={styles.createBtnText}>New Invoice</Text>
         </TouchableOpacity>
@@ -241,28 +314,86 @@ const PurchaseInvoiceScreen: React.FC = () => {
       )}
 
       {/* Create Modal */}
-      <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCreate(false)}>
+      <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={() => (showVendorPicker ? setShowVendorPicker(false) : closeCreate())}>
         <View style={styles.modal}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>New Purchase Invoice</Text>
-            <TouchableOpacity onPress={() => setShowCreate(false)}>
+          <View style={[styles.modalHeader, { paddingTop: top + Spacing.md }]}>
+            <Text style={styles.modalTitle}>{showVendorPicker ? 'Select Vendor' : 'New Purchase Invoice'}</Text>
+            <TouchableOpacity onPress={() => (showVendorPicker ? setShowVendorPicker(false) : closeCreate())} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <MaterialIcons name="close" size={24} color={Colors.text} />
             </TouchableOpacity>
           </View>
-          <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
+          {showVendorPicker ? (
+            <View style={{ flex: 1 }}>
+              <View style={styles.searchBox}>
+                <MaterialIcons name="search" size={20} color={Colors.textMuted} />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Search vendors..."
+                  placeholderTextColor={Colors.textMuted}
+                  value={vendorSearch}
+                  onChangeText={setVendorSearch}
+                />
+              </View>
+              {vendorsLoading ? (
+                <ActivityIndicator color={Colors.primary} style={{ marginTop: 40 }} />
+              ) : (
+                <FlatList
+                  data={filteredVendors}
+                  keyExtractor={v => v._id}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={{ padding: Spacing.md, paddingBottom: 40 + bottom }}
+                  renderItem={({ item: v }) => (
+                    <TouchableOpacity
+                      style={[styles.vendorRow, form.vendorId === v._id && styles.vendorRowActive]}
+                      onPress={() => {
+                        setForm(f => ({ ...f, vendorId: v._id }));
+                        setVendorName(v.businessName);
+                        setShowVendorPicker(false);
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.vendorRowName}>{v.businessName}</Text>
+                        <Text style={styles.vendorRowSub}>{[v.vendorCode, v.mobile, v.gstNumber].filter(Boolean).join(' · ')}</Text>
+                      </View>
+                      {form.vendorId === v._id && <MaterialIcons name="check" size={20} color={Colors.primary} />}
+                    </TouchableOpacity>
+                  )}
+                  ListEmptyComponent={
+                    <View style={styles.empty}>
+                      <MaterialIcons name="storefront" size={44} color={Colors.textMuted} />
+                      <Text style={styles.emptyText}>{vendors.length ? 'No matching vendors' : 'No vendors yet'}</Text>
+                      <TouchableOpacity
+                        style={[styles.createBtn, { marginTop: Spacing.md, paddingVertical: Spacing.sm }]}
+                        onPress={() => { closeCreate(); navigation.navigate('Vendors'); }}
+                      >
+                        <MaterialIcons name="add" size={18} color={Colors.white} />
+                        <Text style={styles.createBtnText}>Add a vendor</Text>
+                      </TouchableOpacity>
+                    </View>
+                  }
+                />
+              )}
+            </View>
+          ) : (
+          <ScrollView style={styles.modalBody} contentContainerStyle={{ paddingBottom: bottom }} keyboardShouldPersistTaps="handled">
 
-            <Text style={styles.fieldLabel}>Vendor ID *</Text>
-            <TextInput style={styles.input} placeholder="MongoDB ObjectId of the vendor" placeholderTextColor={Colors.textMuted} value={form.vendorId} onChangeText={v => setForm(f => ({ ...f, vendorId: v }))} />
+            <Text style={styles.fieldLabel}>Vendor *</Text>
+            <TouchableOpacity style={[styles.input, styles.pickerField]} onPress={() => { setVendorSearch(''); setShowVendorPicker(true); }}>
+              <Text style={[styles.pickerText, !vendorName && { color: Colors.textMuted }]} numberOfLines={1}>
+                {vendorName || 'Select vendor'}
+              </Text>
+              <MaterialIcons name="arrow-drop-down" size={24} color={Colors.textMuted} />
+            </TouchableOpacity>
 
             <Text style={styles.fieldLabel}>Vendor Invoice No.</Text>
             <TextInput style={styles.input} placeholder="Supplier's own invoice number" placeholderTextColor={Colors.textMuted} value={form.vendorInvoiceNo} onChangeText={v => setForm(f => ({ ...f, vendorInvoiceNo: v }))} />
 
-            <Text style={styles.fieldLabel}>Invoice Date *</Text>
+            <Text style={styles.fieldLabel}>Invoice Date * (YYYY-MM-DD)</Text>
             <TextInput style={styles.input} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.textMuted} value={form.invoiceDate} onChangeText={v => setForm(f => ({ ...f, invoiceDate: v }))} />
 
             <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>Subtotal</Text>
+                <Text style={styles.fieldLabel}>Subtotal *</Text>
                 <TextInput style={styles.input} placeholder="0" placeholderTextColor={Colors.textMuted} value={form.subtotal} onChangeText={v => setForm(f => ({ ...f, subtotal: v }))} keyboardType="decimal-pad" />
               </View>
               <View style={{ flex: 1 }}>
@@ -283,14 +414,14 @@ const PurchaseInvoiceScreen: React.FC = () => {
             </View>
 
             {/* Grand total preview */}
-            {(form.subtotal || form.taxTotal) && (
+            {(form.subtotal || form.taxTotal) ? (
               <View style={styles.totalPreview}>
                 <Text style={styles.totalPreviewLabel}>Grand Total (preview)</Text>
                 <Text style={styles.totalPreviewVal}>
                   {fmt((parseFloat(form.subtotal) || 0) + (parseFloat(form.taxTotal) || 0) + (parseFloat(form.freight) || 0) - (parseFloat(form.discount) || 0))}
                 </Text>
               </View>
-            )}
+            ) : null}
 
             <Text style={styles.fieldLabel}>Notes</Text>
             <TextInput style={[styles.input, { minHeight: 60 }]} placeholder="Optional notes" placeholderTextColor={Colors.textMuted} value={form.notes} onChangeText={v => setForm(f => ({ ...f, notes: v }))} multiline />
@@ -299,6 +430,7 @@ const PurchaseInvoiceScreen: React.FC = () => {
               {saving ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.saveBtnText}>Create Invoice</Text>}
             </TouchableOpacity>
           </ScrollView>
+          )}
         </View>
       </Modal>
     </View>
@@ -308,8 +440,10 @@ const PurchaseInvoiceScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
 
-  tabs: { backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border, maxHeight: 52 },
-  tab: { paddingHorizontal: Spacing.md, paddingVertical: 10, borderRadius: BorderRadius.round, borderWidth: 1, borderColor: Colors.border },
+  // flexGrow 0 (not a fixed maxHeight): chips keep their natural height at any font size.
+  tabs: { flexGrow: 0, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  tabsContent: { gap: 8, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, alignItems: 'center' },
+  tab: { paddingHorizontal: Spacing.md, paddingVertical: 6, borderRadius: BorderRadius.round, borderWidth: 1, borderColor: Colors.border },
   tabActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   tabText: { fontSize: FontSize.sm, color: Colors.textMuted, fontWeight: '600' },
   tabTextActive: { color: Colors.white },
@@ -347,6 +481,15 @@ const styles = StyleSheet.create({
   totalPreviewVal: { fontSize: FontSize.lg, fontWeight: '800', color: Colors.primary },
   saveBtn: { backgroundColor: Colors.primary, padding: Spacing.md, borderRadius: BorderRadius.md, alignItems: 'center', marginTop: Spacing.lg, marginBottom: 40 },
   saveBtnText: { color: Colors.white, fontWeight: '700', fontSize: FontSize.md },
+
+  pickerField: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pickerText: { flex: 1, fontSize: FontSize.md, color: Colors.text },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, margin: Spacing.md, marginBottom: 0, paddingHorizontal: Spacing.sm, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderRadius: BorderRadius.md },
+  searchInput: { flex: 1, paddingVertical: Spacing.sm, fontSize: FontSize.md, color: Colors.text },
+  vendorRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.surface, padding: Spacing.md, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border, marginBottom: Spacing.sm },
+  vendorRowActive: { borderColor: Colors.primary, backgroundColor: Colors.primaryBg },
+  vendorRowName: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
+  vendorRowSub: { fontSize: FontSize.xs, color: Colors.textMuted, marginTop: 2 },
 });
 
 export default PurchaseInvoiceScreen;

@@ -1,8 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, TextInput, ActivityIndicator, Alert, ScrollView, Switch,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Alert, ScrollView, Switch, StatusBar,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -11,7 +11,18 @@ import { useSettings } from '../context/SettingsContext';
 import * as api from '../services/api';
 import { Coupon } from '../types';
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
+// Local (hotel) date. toISOString() is UTC and gives yesterday before 5:30 am IST.
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const isYmd = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(`${v}T00:00:00`).getTime());
+// A bare "YYYY-MM-DD" is read as UTC midnight (5:30 am IST): the coupon started late and lost
+// its last day. Send the start/end of that day in India instead.
+const dayStartIST = (v: string) => `${v}T00:00:00+05:30`;
+const dayEndIST   = (v: string) => `${v}T23:59:59+05:30`;
+const fmtDay = (iso?: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
 
 const emptyForm = () => ({
   code: '',
@@ -67,26 +78,45 @@ const CouponScreen: React.FC = () => {
   const save = async () => {
     const code = form.code.trim().toUpperCase();
     if (!code) { Alert.alert('Validation', 'Coupon code is required'); return; }
-    const value = parseFloat(form.value);
-    if (!value || value <= 0) { Alert.alert('Validation', 'Discount value must be > 0'); return; }
+    if (!/^[A-Z0-9_-]{3,20}$/.test(code)) { Alert.alert('Validation', 'Coupon code: 3–20 letters or numbers (no spaces)'); return; }
+    const value = Number(form.value.trim());
+    if (!Number.isFinite(value) || value <= 0) { Alert.alert('Validation', 'Discount value must be > 0'); return; }
     if (form.type === 'percent' && value > 100) { Alert.alert('Validation', 'Percentage cannot exceed 100'); return; }
-    if (!form.validFrom) { Alert.alert('Validation', 'Valid from date is required'); return; }
+    const num = (v: string) => (v.trim() === '' ? 0 : Number(v.trim()));
+    const minOrder = num(form.minOrderValue);
+    const maxDisc  = form.type === 'percent' ? num(form.maxDiscount) : 0;
+    const usage    = num(form.usageLimit);
+    const perCust  = num(form.perCustomerLimit);
+    if ([minOrder, maxDisc, usage, perCust].some(n => !Number.isFinite(n) || n < 0)) {
+      Alert.alert('Validation', 'Amounts and limits must be numbers of 0 or more'); return;
+    }
+    if (form.type === 'flat' && minOrder > 0 && value > minOrder) {
+      Alert.alert('Validation', `Flat discount (${cur}${value}) is more than the minimum order (${cur}${minOrder})`); return;
+    }
+    if (!isYmd(form.validFrom)) { Alert.alert('Validation', 'Enter Valid From as YYYY-MM-DD'); return; }
+    if (form.validUntil.trim()) {
+      if (!isYmd(form.validUntil.trim())) { Alert.alert('Validation', 'Enter Valid Until as YYYY-MM-DD, or leave it blank'); return; }
+      if (form.validUntil.trim() < form.validFrom) { Alert.alert('Validation', 'Valid Until is before Valid From'); return; }
+      if (new Date(dayEndIST(form.validUntil.trim())) < new Date()) { Alert.alert('Validation', 'Valid Until is in the past'); return; }
+    }
 
     setSaving(true);
     try {
-      await api.createCoupon({
+      const created = await api.createCoupon({
         code,
         description: form.description.trim(),
         type: form.type,
         value,
-        minOrderValue: form.minOrderValue ? parseFloat(form.minOrderValue) : 0,
-        maxDiscount: form.maxDiscount ? parseFloat(form.maxDiscount) : undefined,
-        validFrom: form.validFrom,
-        validUntil: form.validUntil || undefined,
-        usageLimit: form.usageLimit ? parseInt(form.usageLimit, 10) : undefined,
-        perCustomerLimit: form.perCustomerLimit ? parseInt(form.perCustomerLimit, 10) : undefined,
+        minOrderValue: minOrder,
+        maxDiscount: maxDisc || undefined,
+        validFrom: dayStartIST(form.validFrom),
+        validUntil: form.validUntil.trim() ? dayEndIST(form.validUntil.trim()) : undefined,
+        usageLimit: usage ? Math.floor(usage) : undefined,
+        perCustomerLimit: perCust ? Math.floor(perCust) : undefined,
         isActive: form.isActive,
       });
+      // The server always creates coupons active; honour the "Active" switch.
+      if (!form.isActive && created?.coupon?._id) await api.deactivateCoupon(created.coupon._id);
       setShowModal(false);
       load(1);
     } catch (err: any) {
@@ -104,7 +134,21 @@ const CouponScreen: React.FC = () => {
           try {
             await api.deactivateCoupon(id);
             load(1);
-          } catch { Alert.alert('Error', 'Failed to deactivate'); }
+          } catch (err: any) { Alert.alert('Error', err?.message || 'Failed to deactivate'); }
+        },
+      },
+    ]);
+  };
+
+  const activate = (id: string, code: string) => {
+    Alert.alert('Activate', `Activate coupon ${code} again? Customers can use it from now.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Activate', onPress: async () => {
+          try {
+            await api.activateCoupon(id);
+            load(1);
+          } catch (err: any) { Alert.alert('Error', err?.message || 'Failed to activate'); }
         },
       },
     ]);
@@ -152,8 +196,8 @@ const CouponScreen: React.FC = () => {
 
         {(item.validFrom || item.validUntil) && (
           <Text style={styles.validity}>
-            {item.validFrom ? `From ${item.validFrom}` : ''}
-            {item.validUntil ? ` · Until ${item.validUntil}` : ''}
+            {item.validFrom ? `From ${fmtDay(item.validFrom)}` : ''}
+            {item.validUntil ? ` · Until ${fmtDay(item.validUntil)}` : ' · No expiry'}
           </Text>
         )}
 
@@ -162,6 +206,15 @@ const CouponScreen: React.FC = () => {
             <MaterialIcons name="block" size={14} color={Colors.danger} />
             <Text style={styles.deactivateBtnText}>Deactivate</Text>
           </TouchableOpacity>
+        )}
+        {!item.isActive && !expired && (
+          <TouchableOpacity style={styles.deactivateBtn} onPress={() => activate(item._id, item.code)}>
+            <MaterialIcons name="check-circle-outline" size={14} color={Colors.success} />
+            <Text style={[styles.deactivateBtnText, { color: Colors.success }]}>Activate</Text>
+          </TouchableOpacity>
+        )}
+        {!item.isActive && expired && (
+          <Text style={styles.validity}>Expired coupons cannot be activated. Create a new coupon instead.</Text>
         )}
       </View>
     );
@@ -219,7 +272,7 @@ const CouponScreen: React.FC = () => {
       )}
 
       {/* Create Modal */}
-      <Modal visible={showModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowModal(false)}>
+      <Modal visible={showModal} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={() => setShowModal(false)}>
         <View style={styles.modal}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>New Coupon</Text>
@@ -228,7 +281,7 @@ const CouponScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
+          <ScrollView style={styles.modalBody} contentContainerStyle={{ paddingBottom: bottom }} keyboardShouldPersistTaps="handled">
             <Text style={styles.fieldLabel}>Coupon Code *</Text>
             <TextInput
               style={styles.input}
@@ -426,6 +479,8 @@ const styles = StyleSheet.create({
   // Modal
   modal: { flex: 1, backgroundColor: Colors.background },
   modalHeader: {
+    // Drawn under the Android status bar (statusBarTranslucent) — keep the title below it.
+    paddingTop: (StatusBar.currentHeight ?? 0) + Spacing.md,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     padding: Spacing.md, backgroundColor: Colors.surface,
     borderBottomWidth: 1, borderBottomColor: Colors.border,

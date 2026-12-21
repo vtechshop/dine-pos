@@ -1,9 +1,10 @@
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  ActivityIndicator, Alert, Linking, Modal, TextInput,
+  ActivityIndicator, Alert, Linking, TextInput,
   ScrollView,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Print from 'expo-print';
@@ -42,11 +43,11 @@ const toWhatsAppNumber = (phone: string): string => {
   return digits;
 };
 
-const TEMPLATES = [
-  { icon: '😊', label: 'Miss you', text: (h: string) => `Hi! 😊 We miss you at ${h}. Come back soon — we have some amazing dishes waiting for you! 🍽️` },
-  { icon: '🎉', label: 'Thank you', text: (h: string) => `Hi! 🎉 Thank you for being a valued customer at ${h}. Your support means the world to us! Hope to see you again soon.` },
-  { icon: '🍽️', label: 'New menu', text: (h: string) => `Hi! 🍽️ Exciting news — we have new dishes on the menu at ${h}! Come try them out and treat yourself today.` },
-  { icon: '🎁', label: 'Special offer', text: (h: string) => `Hi! 🎁 We have a special offer just for you at ${h}. Visit us today and enjoy a great meal. We'd love to serve you again!` },
+const TEMPLATES: { icon: keyof typeof MaterialIcons.glyphMap; label: string; text: (h: string) => string }[] = [
+  { icon: 'sentiment-satisfied', label: 'Miss you', text: (h: string) => `Hi! We miss you at ${h}. Come back soon — we have some amazing dishes waiting for you! ` },
+  { icon: 'celebration', label: 'Thank you', text: (h: string) => `Hi! Thank you for being a valued customer at ${h}. Your support means the world to us! Hope to see you again soon.` },
+  { icon: 'restaurant-menu', label: 'New menu', text: (h: string) => `Hi! Exciting news — we have new dishes on the menu at ${h}! Come try them out and treat yourself today.` },
+  { icon: 'card-giftcard', label: 'Special offer', text: (h: string) => `Hi! We have a special offer just for you at ${h}. Visit us today and enjoy a great meal. We'd love to serve you again!` },
 ];
 
 const CustomersScreen: React.FC = () => {
@@ -102,7 +103,7 @@ const CustomersScreen: React.FC = () => {
 
   const sendWhatsApp = (c: Customer) => {
     const name = c.customerName || 'there';
-    const message = `Hi ${name}! 👋 Thank you for ordering from ${settings.hotelName}. We'd love to serve you again soon! 🍽️`;
+    const message = `Hi ${name}! Thank you for ordering from ${settings.hotelName}. We'd love to serve you again soon! `;
     const number = toWhatsAppNumber(c.phone);
     const url = `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
     Linking.openURL(url).catch(() => Alert.alert('Error', 'WhatsApp is not installed or the number is invalid'));
@@ -150,7 +151,7 @@ const CustomersScreen: React.FC = () => {
     const url = `https://wa.me/${toWhatsAppNumber(c.phone)}?text=${encodeURIComponent(blastMsg)}`;
     Linking.openURL(url).catch(() => {});
     if (blastIdx + 1 >= blastQueue.length) {
-      setTimeout(() => { exitBroadcast(); Alert.alert('Done! 🎉', `Blast sent to ${blastQueue.length} customers.`); }, 400);
+      setTimeout(() => { exitBroadcast(); Alert.alert('Done!', `Blast sent to ${blastQueue.length} customers.`); }, 400);
     } else {
       setBlastIdx(i => i + 1);
     }
@@ -483,7 +484,10 @@ const CustomersScreen: React.FC = () => {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { paddingBottom: (bottom || 0) + Spacing.xl }]}>
             <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>📣 WhatsApp Blast</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <MaterialIcons name="campaign" size={24} color={Colors.primary} />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>WhatsApp Blast</Text>
+            </View>
             <Text style={styles.modalSub}>Sending to {blastQueue.length} customer{blastQueue.length !== 1 ? 's' : ''}</Text>
 
             <Text style={styles.sectionLabel}>Quick Templates</Text>
@@ -496,7 +500,7 @@ const CustomersScreen: React.FC = () => {
                     onPress={() => setBlastMsg(t.text(settings.hotelName || 'our restaurant'))}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.templateIcon}>{t.icon}</Text>
+                    <MaterialIcons name={t.icon} size={22} color={Colors.primary} style={styles.templateIcon} />
                     <Text style={styles.templateLabel}>{t.label}</Text>
                   </TouchableOpacity>
                 ))}
@@ -560,7 +564,7 @@ const CustomersScreen: React.FC = () => {
             </View>
 
             <TouchableOpacity style={styles.blastSendBtn} onPress={openCurrentWA} activeOpacity={0.85}>
-              <Text style={{ fontSize: 18 }}>💬</Text>
+              <MaterialIcons name="chat" size={18} color="#fff" />
               <Text style={styles.blastSendBtnText}>
                 {blastIdx + 1 === blastQueue.length ? 'Open WhatsApp & Finish' : 'Open WhatsApp & Next →'}
               </Text>
@@ -762,7 +766,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background, borderRadius: BorderRadius.lg,
     borderWidth: 1.5, borderColor: Colors.border, minWidth: 76,
   },
-  templateIcon:  { fontSize: 22, marginBottom: 4 },
+  templateIcon:  { marginBottom: 4 },
   templateLabel: { fontSize: 11, fontWeight: '700', color: Colors.textSecondary },
 
   msgInput: {

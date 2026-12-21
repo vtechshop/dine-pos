@@ -1,10 +1,12 @@
 import React, { useState, useCallback, useRef } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, Modal, TextInput,
+  View, Text, FlatList, TouchableOpacity, TextInput,
   RefreshControl, ActivityIndicator, StyleSheet, Alert, Share,
-  Linking, ScrollView, KeyboardAvoidingView, Platform,
+  Linking, ScrollView, KeyboardAvoidingView, Platform, StatusBar,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Colors, FontSize, BorderRadius, Shadows } from '../utils/constants';
 import { getVendors, getVendorStatement, createVendorPayment, getVendorPayments } from '../services/api';
@@ -47,7 +49,16 @@ function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function todayISO() { return new Date().toISOString().slice(0, 10); }
+// Local (hotel) date; toISOString() is UTC and gives yesterday before 5:30 am IST.
+function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+const isYmd = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(`${v}T00:00:00`).getTime());
+// Full-screen modals draw under the Android navigation bar (edge-to-edge): keep bottom bars above it.
+const NAV_BOTTOM = initialWindowMetrics?.insets.bottom ?? 0;
+// Indian mobile for wa.me: last 10 digits with 91 (the stored number may already carry +91).
+const waNumber = (m: string) => { const d = m.replace(/\D/g, ''); return d.length >= 10 ? `91${d.slice(-10)}` : ''; };
 
 // ── Payment Modal ─────────────────────────────────────────────────────────────
 
@@ -74,19 +85,33 @@ function PaymentModal({ visible, vendor, onClose, onCreated }: PaymentModalProps
 
   function close() { if (!saving) { reset(); onClose(); } }
 
-  async function submit() {
+  async function submit(confirmedAdvance = false) {
     if (!vendor) return;
-    const amt = parseFloat(amount);
-    if (!amt || amt <= 0) { Alert.alert('Validation', 'Enter a valid amount'); return; }
+    const amt = Number(amount.trim());
+    if (!Number.isFinite(amt) || amt <= 0) { Alert.alert('Validation', 'Enter a valid amount'); return; }
+    if (!isYmd(paymentDate)) { Alert.alert('Validation', 'Enter the payment date as YYYY-MM-DD'); return; }
+    if (paymentDate > todayISO()) { Alert.alert('Validation', 'Payment date cannot be in the future'); return; }
+    if ((method === 'cheque' || method === 'bank_transfer') && !reference.trim()) {
+      Alert.alert('Validation', method === 'cheque' ? 'Enter the cheque number' : 'Enter the bank reference / UTR number'); return;
+    }
+    const owed = Math.max(0, vendor.currentOutstanding || 0);
+    if (!confirmedAdvance && amt > owed + 0.005) {
+      Alert.alert(
+        'More than outstanding',
+        `Outstanding is ${fmt(owed, sym)}. Paying ${fmt(amt, sym)} records ${fmt(amt - owed, sym)} as an advance to this vendor.`,
+        [{ text: 'Change amount', style: 'cancel' }, { text: 'Record anyway', onPress: () => void submit(true) }],
+      );
+      return;
+    }
     setSaving(true);
     try {
       const p = await createVendorPayment({
         vendorId: vendor._id,
         paymentDate,
         paymentMethod: method,
-        amount: amt,
-        referenceNumber: reference || undefined,
-        notes: notes || undefined,
+        amount: Math.round(amt * 100) / 100,
+        referenceNumber: reference.trim() || undefined,
+        notes: notes.trim() || undefined,
       });
       reset();
       onCreated(p);
@@ -98,7 +123,7 @@ function PaymentModal({ visible, vendor, onClose, onCreated }: PaymentModalProps
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={close}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.modalWrap}>
           {/* Header */}
@@ -111,6 +136,11 @@ function PaymentModal({ visible, vendor, onClose, onCreated }: PaymentModalProps
           </View>
 
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+            {vendor && vendor.currentOutstanding > 0 && !amount && (
+              <TouchableOpacity onPress={() => setAmount(String(vendor.currentOutstanding))} style={styles.payFullBtn}>
+                <Text style={styles.payFullTxt}>Pay full outstanding ({fmt(vendor.currentOutstanding, sym)})</Text>
+              </TouchableOpacity>
+            )}
             {vendor && (
               <View style={styles.vendorChip}>
                 <Text style={styles.vendorChipName}>{vendor.businessName}</Text>
@@ -222,7 +252,7 @@ function StatementModal({ vendor, onClose, onPayNow }: StatementModalProps) {
       getVendorPayments({ vendorId: vendor._id, limit: 50 }),
     ])
       .then(([stmt, pays]) => { setData(stmt); setPayments(pays.payments); })
-      .catch(() => Alert.alert('Error', 'Failed to load statement'))
+      .catch((e: any) => Alert.alert('Error', e?.message || 'Failed to load statement'))
       .finally(() => setLoading(false));
   }, [vendor]);
 
@@ -230,13 +260,13 @@ function StatementModal({ vendor, onClose, onPayNow }: StatementModalProps) {
 
   async function callVendor() {
     if (!vendor?.mobile) return;
-    await Linking.openURL(`tel:${vendor.mobile}`).catch(() => {});
+    await Linking.openURL(`tel:${vendor.mobile.replace(/[^0-9+]/g, '')}`).catch(() => Alert.alert('Error', 'Could not start the call'));
   }
 
   async function whatsApp() {
-    if (!vendor?.mobile) return;
-    const num = vendor.mobile.replace(/[^0-9]/g, '');
-    await Linking.openURL(`https://wa.me/91${num}`).catch(() => {});
+    const num = waNumber(vendor?.mobile ?? '');
+    if (!num) { Alert.alert('No number', 'This vendor has no valid mobile number'); return; }
+    await Linking.openURL(`https://wa.me/${num}`).catch(() => Alert.alert('Error', 'Could not open WhatsApp'));
   }
 
   async function shareStatement() {
@@ -256,7 +286,7 @@ function StatementModal({ vendor, onClose, onPayNow }: StatementModalProps) {
   const visible = vendor !== null;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.modalWrap}>
         {/* Header */}
         <View style={styles.modalHeader}>
@@ -310,7 +340,7 @@ function StatementModal({ vendor, onClose, onPayNow }: StatementModalProps) {
               <Text style={styles.emptyText}>No ledger entries yet</Text>
             </View>
           ) : (
-            <ScrollView style={{ flex: 1 }}>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 + NAV_BOTTOM }}>
               {/* Summary */}
               <View style={styles.summaryRow}>
                 <View style={styles.summaryCell}>
@@ -360,7 +390,7 @@ function StatementModal({ vendor, onClose, onPayNow }: StatementModalProps) {
               <Text style={styles.emptyText}>No payments yet</Text>
             </View>
           ) : (
-            <ScrollView style={{ flex: 1 }}>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 + NAV_BOTTOM }}>
               {payments.map(p => (
                 <View key={p._id} style={[styles.payRow, p.isReversed && { opacity: 0.5 }]}>
                   <View style={{ flex: 1 }}>
@@ -419,7 +449,7 @@ export default function VendorLedgerScreen() {
   const filtered = vendors.filter(v =>
     !search.trim() ||
     v.businessName.toLowerCase().includes(search.toLowerCase()) ||
-    v.mobile.includes(search),
+    (v.mobile ?? '').includes(search),
   );
 
   const totalOutstanding = vendors.reduce((s, v) => s + v.currentOutstanding, 0);
@@ -432,10 +462,16 @@ export default function VendorLedgerScreen() {
     setPayModal(selectedVendor);
   }
 
-  function handlePaymentCreated() {
+  async function handlePaymentCreated() {
     setPayModal(null);
-    // Refresh data and re-open statement with fresh vendor data
-    void loadVendors(true);
+    // Reload vendors, then hand the open statement the fresh vendor object so it reloads
+    // (it showed the old outstanding and ledger after a payment).
+    try {
+      const r = await getVendors({ limit: 200 });
+      const sorted = [...r.vendors].sort((a, b) => b.currentOutstanding - a.currentOutstanding);
+      setVendors(sorted);
+      setSelected(cur => (cur ? sorted.find(v => v._id === cur._id) ?? cur : cur));
+    } catch { void loadVendors(true); }
   }
 
   const renderVendor = ({ item }: { item: Vendor }) => (
@@ -516,7 +552,7 @@ export default function VendorLedgerScreen() {
               <Text style={styles.emptyText}>{search ? 'No vendors match your search' : 'No vendors found'}</Text>
             </View>
           }
-          contentContainerStyle={filtered.length === 0 ? { flex: 1 } : { paddingBottom: 24 }}
+          contentContainerStyle={filtered.length === 0 ? { flex: 1 } : { paddingBottom: 24 + NAV_BOTTOM }}
         />
       )}
 
@@ -657,6 +693,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   modalHeader: {
+    // Drawn under the Android status bar (statusBarTranslucent) — keep the title below it.
+    paddingTop: (StatusBar.currentHeight ?? 0) + 14,
     flexDirection:   'row',
     alignItems:      'center',
     backgroundColor: Colors.surface,
@@ -938,8 +976,14 @@ const styles = StyleSheet.create({
   methodPillTextActive: {
     color: '#fff',
   },
+  payFullBtn: {
+    alignSelf: 'flex-start', marginBottom: 10, paddingHorizontal: 12, paddingVertical: 6,
+    borderRadius: 16, borderWidth: 1, borderColor: Colors.primary, backgroundColor: Colors.primaryBg,
+  },
+  payFullTxt: { color: Colors.primary, fontSize: FontSize.sm, fontWeight: '600' },
   modalFooter: {
     padding:         16,
+    paddingBottom:   16 + NAV_BOTTOM,
     borderTopWidth:  1,
     borderTopColor:  Colors.border,
     backgroundColor: Colors.surface,

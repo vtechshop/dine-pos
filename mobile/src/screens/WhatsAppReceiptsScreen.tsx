@@ -189,7 +189,7 @@ const Inner: React.FC = () => {
           <Text style={[styles.bannerSub, { color: ok ? Colors.success : Colors.warning }]}>
             {ok
               ? (provider.integratedNumber ?? provider.providerType ?? 'Active')
-              : 'Contact support to set up MSG91'}
+              : 'Receipts are not sent (shown as Skipped) until a MSG91 WhatsApp account is added. Add it in the web dashboard under Integrations, or contact support.'}
           </Text>
         </View>
       </View>
@@ -293,8 +293,12 @@ const Inner: React.FC = () => {
           </Text>
         </View>
 
-        {item.status === 'failed' && item.failureReason ? (
-          <Text style={styles.failureReason} numberOfLines={1}>{item.failureReason}</Text>
+        {(item.status === 'failed' || item.status === 'skipped') && item.failureReason ? (
+          <Text style={styles.failureReason} numberOfLines={2}>
+            {item.status === 'skipped' && (item as any).failureCode === 'no_provider'
+              ? 'Not sent: no WhatsApp (MSG91) account is connected.'
+              : item.failureReason}
+          </Text>
         ) : null}
 
         {canRetry ? (
@@ -491,6 +495,7 @@ const styles = StyleSheet.create({
 
   // History tab
   filterScroll: {
+    flexGrow: 0,   // horizontal ScrollView in a flex column would stretch to full height
     backgroundColor: Colors.surface,
     borderBottomWidth: 1, borderBottomColor: Colors.border,
   },

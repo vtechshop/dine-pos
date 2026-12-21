@@ -1,5 +1,5 @@
 // API Base URL - change this to your backend server IP
-export const API_BASE_URL = 'https://dine-pos.onrender.com/api';
+export const API_BASE_URL = 'https://dine-pos-eknm.onrender.com/api';
 
 // Must match versionName in android/app/build.gradle
 export const APP_VERSION = '1.5.2';

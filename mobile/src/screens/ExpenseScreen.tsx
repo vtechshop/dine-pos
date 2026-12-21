@@ -1,8 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, TextInput, ActivityIndicator, Alert, ScrollView,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Alert, ScrollView,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -24,7 +24,22 @@ const CATEGORIES: { id: Expense['category']; label: string; icon: string; color:
   { id: 'other',       label: 'Other',       icon: 'more-horiz',     color: '#616161' },
 ];
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
+// Local (hotel) dates. toISOString() is UTC: before 5:30 am IST it gives yesterday, and for a local
+// midnight (e.g. 1st of the month) it gives the previous day — which broke Today / This Month.
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayStr = () => ymd(new Date());
+const parseYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const isYmd = (s: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = parseYmd(s);
+  return ymd(d) === s;
+};
+const errMsg = (e: unknown, fallback: string) => {
+  const err = e as { code?: string; message?: string };
+  if (err?.code === 'FEATURE_DISABLED') return 'Expenses are not enabled on your plan. Contact support to turn it on.';
+  return err?.message || fallback;
+};
 
 const ExpenseScreen: React.FC = () => {
   const { settings } = useSettings();
@@ -53,14 +68,16 @@ const ExpenseScreen: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [expResult, pnlData] = await Promise.all([
+      // One failing call must not blank the other tab.
+      const [expRes, pnlRes] = await Promise.allSettled([
         api.getExpenses({ date }),
         api.getPnLReport({ from: pnlFrom, to: pnlTo }),
       ]);
-      setExpenses(expResult);
-      setPnl(pnlData);
-    } catch { Alert.alert('Error', 'Failed to load data'); }
-    finally { setLoading(false); }
+      if (expRes.status === 'fulfilled') setExpenses(expRes.value);
+      if (pnlRes.status === 'fulfilled') setPnl(pnlRes.value);
+      const failed = [expRes, pnlRes].find(r => r.status === 'rejected') as PromiseRejectedResult | undefined;
+      if (failed) Alert.alert('Could not load', errMsg(failed.reason, 'Check your internet connection and try again.'));
+    } finally { setLoading(false); }
   }, [date, pnlFrom, pnlTo]);
 
   const applyPeriod = useCallback((period: PnLPeriod) => {
@@ -69,7 +86,7 @@ const ExpenseScreen: React.FC = () => {
       return;
     }
     const today = new Date();
-    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    const fmt = ymd;
     let from: string, to: string;
     if (period === 'today') {
       from = to = todayStr();
@@ -93,16 +110,20 @@ const ExpenseScreen: React.FC = () => {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const save = async () => {
-    if (!form.description.trim() || !form.amount) {
-      Alert.alert('Error', 'Description and amount are required'); return;
+    if (!form.description.trim()) { Alert.alert('Check the form', 'Enter a description.'); return; }
+    const amt = Number(form.amount.trim());
+    if (!form.amount.trim() || !Number.isFinite(amt) || amt <= 0) {
+      Alert.alert('Check the form', 'Amount must be a number more than 0.'); return;
     }
+    if (!isYmd(form.date.trim())) { Alert.alert('Check the form', 'Date must be a valid date (YYYY-MM-DD).'); return; }
+    if (form.date.trim() > todayStr()) { Alert.alert('Check the form', 'Expense date cannot be in the future.'); return; }
     setSaving(true);
     try {
       const payload = {
         description: form.description.trim(),
-        amount:      parseFloat(form.amount),
+        amount:      Math.round(amt * 100) / 100,
         category:    form.category,
-        date:        form.date,
+        date:        form.date.trim(),
         notes:       form.notes.trim(),
       };
       if (editingId) {
@@ -114,7 +135,7 @@ const ExpenseScreen: React.FC = () => {
       setEditingId(null);
       load();
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to save');
+      Alert.alert('Error', errMsg(e, 'Failed to save'));
     } finally { setSaving(false); }
   };
 
@@ -124,19 +145,20 @@ const ExpenseScreen: React.FC = () => {
       {
         text: 'Delete', style: 'destructive', onPress: async () => {
           try { await api.deleteExpense(e._id); load(); }
-          catch { Alert.alert('Error', 'Failed'); }
+          catch (err) { Alert.alert('Error', errMsg(err, 'Delete failed')); }
         },
       },
     ]);
   };
 
   const prevDay = () => {
-    const d = new Date(date); d.setDate(d.getDate() - 1);
-    setDate(d.toISOString().slice(0, 10));
+    const d = parseYmd(date); d.setDate(d.getDate() - 1);
+    setDate(ymd(d));
   };
   const nextDay = () => {
-    const d = new Date(date); d.setDate(d.getDate() + 1);
-    setDate(d.toISOString().slice(0, 10));
+    if (date >= todayStr()) return;   // no future days
+    const d = parseYmd(date); d.setDate(d.getDate() + 1);
+    setDate(ymd(d));
   };
 
   const getCat = (id: string) => CATEGORIES.find(c => c.id === id) || CATEGORIES[5];
@@ -258,7 +280,12 @@ const ExpenseScreen: React.FC = () => {
               />
               <TouchableOpacity
                 style={styles.customApplyBtn}
-                onPress={() => { setPnlFrom(customFrom); setPnlTo(customTo); }}
+                onPress={() => {
+                  const f = customFrom.trim(), t = customTo.trim();
+                  if (!isYmd(f) || !isYmd(t)) { Alert.alert('Check dates', 'Use YYYY-MM-DD, e.g. 2026-12-01.'); return; }
+                  if (f > t) { Alert.alert('Check dates', 'From date must be before the To date.'); return; }
+                  setPnlFrom(f); setPnlTo(t);
+                }}
               >
                 <Text style={styles.customApplyTxt}>Apply</Text>
               </TouchableOpacity>
@@ -318,7 +345,7 @@ const ExpenseScreen: React.FC = () => {
               ]}>
                 <Text style={styles.profitLabel}>Net Profit</Text>
                 <Text style={[styles.profitValue, { color: pnl.profit >= 0 ? Colors.success : Colors.danger }]}>
-                  {pnl.profit >= 0 ? '+' : ''}{fmt(pnl.profit)}
+                  {pnl.profit >= 0 ? '+' : '-'}{fmt(Math.abs(pnl.profit))}
                 </Text>
                 <Text style={[styles.profitMargin, { color: pnl.profit >= 0 ? Colors.success : Colors.danger }]}>
                   {pnl.profitMargin}% margin
@@ -531,7 +558,7 @@ const styles = StyleSheet.create({
   breakdownCat: { flex: 1, fontSize: FontSize.md, color: Colors.text },
   breakdownAmt: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
 
-  periodBar: { maxHeight: 44, backgroundColor: Colors.surface },
+  periodBar: { flexGrow: 0, backgroundColor: Colors.surface },
   periodBarContent: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, gap: Spacing.sm, alignItems: 'center' as const },
   periodChip: { paddingHorizontal: Spacing.md, paddingVertical: 6, borderRadius: BorderRadius.round, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card },
   periodChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },

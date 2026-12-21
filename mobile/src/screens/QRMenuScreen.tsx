@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   TextInput,
   Share,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -17,19 +19,23 @@ import { API_BASE_URL } from '../utils/constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PremiumGate } from '../components/PremiumGate';
 import { getStoredHotelId } from '../services/api';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import * as api from '../services/api';
+import type { Table } from '../types';
 
 const DEFAULT_MENU_BASE = 'https://dine-pos-qr-rho.vercel.app';
 
-const TABLE_COUNT_KEY = 'qr_table_count';
 const CUSTOM_URL_KEY  = 'qr_custom_menu_base';
 
 function QRMenuScreenInner() {
   const { bottom } = useSafeAreaInsets();
   const { settings } = useSettings();
-  const navigation = useNavigation();
-  const [tableCount,     setTableCount]     = useState(5);
-  const [tempTableCount, setTempTableCount] = useState('5');
+  const navigation = useNavigation<any>();
+  // QR codes are made for the real tables in Table Layout: the order server looks the table up by
+  // its number, so a QR for a table that does not exist fails with "Table X was not found".
+  const [tables,         setTables]         = useState<Table[]>([]);
+  const [tablesLoading,  setTablesLoading]  = useState(true);
+  const [tablesError,    setTablesError]    = useState<string | null>(null);
   const [selectedTable,  setSelectedTable]  = useState<number | null>(null);
   const [customBase,     setCustomBase]     = useState('');
   const [editingURL,     setEditingURL]     = useState(false);
@@ -41,25 +47,41 @@ function QRMenuScreenInner() {
 
   useEffect(() => {
     Promise.all([
-      AsyncStorage.getItem(TABLE_COUNT_KEY),
       AsyncStorage.getItem(CUSTOM_URL_KEY),
       getStoredHotelId(),
-    ]).then(([tc, cu, hid]) => {
-      if (tc) { setTableCount(parseInt(tc, 10)); setTempTableCount(tc); }
+    ]).then(([cu, hid]) => {
       if (cu) setCustomBase(cu);
       if (hid) setHotelId(hid);
     }).catch(err => console.warn('[QRMenuScreen] setup error:', err));
   }, []);
 
-  const saveTableCount = async () => {
-    const n = parseInt(tempTableCount, 10);
-    if (!n || n < 1 || n > 50) return;
-    setTableCount(n);
-    await AsyncStorage.setItem(TABLE_COUNT_KEY, String(n));
-  };
+  // Reload on focus so tables added in Table Layout show up straight away.
+  useFocusEffect(useCallback(() => {
+    let alive = true;
+    setTablesLoading(true);
+    api.getTables()
+      .then(ts => {
+        if (!alive) return;
+        const list = (Array.isArray(ts) ? ts : []).filter(t => t.status !== 'inactive');
+        setTables(list.sort((a, b) => a.number - b.number));
+        setTablesError(null);
+      })
+      .catch((e: { code?: string; message?: string }) => {
+        if (!alive) return;
+        setTablesError(e?.code === 'FEATURE_DISABLED'
+          ? 'Tables are not enabled on your plan, so table QR codes cannot be made. Contact support.'
+          : (e?.message || 'Could not load your tables. Check the internet and try again.'));
+      })
+      .finally(() => { if (alive) setTablesLoading(false); });
+    return () => { alive = false; };
+  }, []));
 
   const saveURL = async () => {
-    const url = tempURL.trim().replace(/\/$/, '');
+    const url = tempURL.trim().replace(/\/+$/, '');
+    if (url && !/^https:\/\/[^\s/]+\.[^\s]+$/.test(url)) {
+      Alert.alert('Check the link', 'Menu URL must start with https:// — or leave it empty to use the default.');
+      return;
+    }
     setCustomBase(url);
     setEditingURL(false);
     if (url) {
@@ -85,7 +107,6 @@ function QRMenuScreenInner() {
     } catch (err) { console.warn('[QRMenuScreen] share error:', err); }
   };
 
-  const tables = Array.from({ length: tableCount }, (_, i) => i + 1);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={[styles.content, { paddingBottom: 48 + bottom }]}>
@@ -104,14 +125,22 @@ function QRMenuScreenInner() {
 
       {/* How it works */}
       <View style={styles.infoBox}>
-        <Text style={styles.infoTitle}>⚡ How It Works</Text>
+        <View style={styles.infoTitleRow}>
+          <MaterialIcons name="bolt" size={16} color={Colors.primary} />
+          <Text style={[styles.infoTitle, { marginBottom: 0 }]}>How It Works</Text>
+        </View>
         {[
-          '1️⃣  Print QR code and place on each table',
-          '2️⃣  Customer scans with camera (works over internet)',
-          '3️⃣  Menu opens in browser — add items & place order',
-          '4️⃣  Order appears instantly in Admin → Orders tab',
+          'Print QR code and place on each table',
+          'Customer scans with camera (works over internet)',
+          'Menu opens in browser — add items & place order',
+          'Order appears instantly in Admin → Orders tab',
         ].map((step, i) => (
-          <Text key={i} style={styles.infoStep}>{step}</Text>
+          <View key={i} style={styles.infoStepRow}>
+            <View style={styles.infoStepNum}>
+              <Text style={styles.infoStepNumText}>{i + 1}</Text>
+            </View>
+            <Text style={[styles.infoStep, { flex: 1, marginBottom: 0 }]}>{step}</Text>
+          </View>
         ))}
       </View>
 
@@ -159,33 +188,39 @@ function QRMenuScreenInner() {
         )}
       </View>
 
-      {/* Table count */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Number of Tables</Text>
-        <View style={styles.editRow}>
-          <TextInput
-            style={[styles.input, { width: 100 }]}
-            value={tempTableCount}
-            onChangeText={setTempTableCount}
-            keyboardType="numeric"
-            placeholder="5"
-            placeholderTextColor={Colors.textMuted}
-          />
-          <TouchableOpacity style={styles.saveBtn} onPress={saveTableCount}>
-            <Text style={styles.saveBtnText}>Set</Text>
-          </TouchableOpacity>
-          <Text style={[styles.hint, { marginLeft: 8 }]}>max 50 tables</Text>
+      {/* Missing hotel id → every QR would open "We could not tell which restaurant" */}
+      {!hotelId ? (
+        <View style={styles.warnBox}>
+          <MaterialIcons name="warning-amber" size={18} color={Colors.danger} />
+          <Text style={styles.warnText}>Restaurant ID not found on this phone. Log out and log in again as Admin before printing QR codes.</Text>
         </View>
-      </View>
+      ) : null}
 
       {/* Table QR grid */}
       <View>
         <Text style={styles.sectionTitle}>Table QR Codes</Text>
         <Text style={[styles.hint, { marginBottom: 12 }]}>
-          Tap to expand QR • Long press to share link
+          One QR for each table in Table Layout • Tap to show the QR • Long press to share link
         </Text>
 
-        {tables.map((t) => (
+        {tablesLoading ? (
+          <ActivityIndicator color={Colors.primary} style={{ marginVertical: 24 }} />
+        ) : tablesError ? (
+          <View style={styles.warnBox}>
+            <MaterialIcons name="error-outline" size={18} color={Colors.danger} />
+            <Text style={styles.warnText}>{tablesError}</Text>
+          </View>
+        ) : tables.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <MaterialIcons name="table-restaurant" size={36} color={Colors.textMuted} />
+            <Text style={styles.emptyText}>No tables yet. Add your tables in Table Layout — a QR code is made for each one.</Text>
+            <TouchableOpacity style={[styles.saveBtn, { marginLeft: 0 }]} onPress={() => navigation.navigate('TableLayout')}>
+              <Text style={styles.saveBtnText}>Open Table Layout</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {!tablesLoading && !tablesError && tables.map((tbl) => { const t = tbl.number; const label = tbl.name && tbl.name !== String(t) ? `${tbl.name}` : `Table ${t}`; return (
           <TouchableOpacity
             key={t}
             style={[styles.tableCard, selectedTable === t && styles.tableCardActive]}
@@ -195,7 +230,7 @@ function QRMenuScreenInner() {
             <View style={styles.tableRow}>
               <View style={styles.tableNumBadge}>
                 <MaterialIcons name="table-restaurant" size={16} color={Colors.primary} />
-                <Text style={styles.tableNumText}>Table {t}</Text>
+                <Text style={styles.tableNumText} numberOfLines={1}>{label}</Text>
               </View>
               <Text style={styles.tableURL} numberOfLines={1}>{tableURL(t)}</Text>
               <MaterialIcons
@@ -216,17 +251,17 @@ function QRMenuScreenInner() {
                   />
                 </View>
                 <Text style={styles.qrLabel}>
-                  {settings.hotelName || 'Our Menu'} — Table {t}
+                  {settings.hotelName || 'Our Menu'} — {label}
                 </Text>
                 <Text style={styles.qrSub}>Scan to view menu & order</Text>
                 <TouchableOpacity style={styles.shareBtn} onPress={() => shareTable(t)}>
                   <MaterialIcons name="share" size={16} color="#fff" />
-                  <Text style={styles.shareBtnText}>Share Table {t} Link</Text>
+                  <Text style={styles.shareBtnText}>Share {label} Link</Text>
                 </TouchableOpacity>
               </View>
             )}
           </TouchableOpacity>
-        ))}
+        ); })}
       </View>
 
       <View style={styles.printTip}>
@@ -265,6 +300,13 @@ const styles = StyleSheet.create({
   },
   infoTitle: { fontSize: 14, fontWeight: '700', color: Colors.text, marginBottom: 10 },
   infoStep: { fontSize: 13, color: Colors.textMuted, marginBottom: 6, lineHeight: 20 },
+  infoTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
+  infoStepRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  infoStepNum: {
+    width: 20, height: 20, borderRadius: 6, backgroundColor: Colors.primaryBg,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  infoStepNumText: { fontSize: 11, fontWeight: '800', color: Colors.primary },
 
   section: { marginBottom: 20 },
   sectionTitle: {
@@ -341,6 +383,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20, paddingVertical: 10,
   },
   shareBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+
+  warnBox: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 8,
+    backgroundColor: Colors.dangerBg, borderRadius: 10, padding: 12, marginBottom: 16,
+  },
+  warnText: { flex: 1, fontSize: 13, color: Colors.danger, lineHeight: 19 },
+  emptyBox: { alignItems: 'center', gap: 10, paddingVertical: 20 },
+  emptyText: { fontSize: 13, color: Colors.textMuted, textAlign: 'center', lineHeight: 19 },
 
   printTip: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 10,

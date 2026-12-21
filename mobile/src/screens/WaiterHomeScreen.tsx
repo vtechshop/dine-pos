@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, FlatList,
-  ActivityIndicator, StatusBar, Vibration, Modal, Alert,
+  ActivityIndicator, StatusBar, Vibration, Alert,
   RefreshControl, ScrollView, Dimensions, TextInput,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { io, Socket } from 'socket.io-client';
@@ -128,7 +129,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
         incBadge();
         Vibration.vibrate([0, 300, 150, 300, 150, 500]);
         Notifications.scheduleNotificationAsync({
-          content: { title: '🛎️ Order Ready!', body: `${tableLabel(data.tableNumber) || '—'} · ${data.orderNumber}`, data: { type: 'waiter_ready' } },
+          content: { title: 'Order Ready!', body: `${tableLabel(data.tableNumber) || '—'} · ${data.orderNumber}`, data: { type: 'waiter_ready' } },
           trigger: { channelId: 'order_alerts_v2' },
         }).catch(() => {});
         setReadyPopup({ orderNumber: data.orderNumber, tableNumber: data.tableNumber || '' });
@@ -274,7 +275,9 @@ export default function WaiterHomeScreen({ navigation }: Props) {
       <View style={styles.header}>
         <View style={styles.hLeft}>
           <View>
-            <Text style={{ fontSize: 20 }}>🛎️</Text>
+            <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center' }}>
+              <MaterialIcons name="room-service" size={20} color={Colors.primary} />
+            </View>
             {badge > 0 && <View style={{ position: 'absolute', top: -6, right: -8 }}><UnreadBadge count={badge} /></View>}
           </View>
           <View>
@@ -377,7 +380,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
           </View>
         ) : dineInOrders.length === 0 ? (
           <View style={styles.centered}>
-            <Text style={{ fontSize: 52, marginBottom: Spacing.lg }}>✅</Text>
+            <MaterialIcons name="check-circle" size={60} color={Colors.success} style={{ marginBottom: Spacing.lg }} />
             <Text style={styles.emptyTitle}>Nothing to serve</Text>
             <Text style={styles.emptySub}>Dine-in orders marked Ready will appear here</Text>
           </View>

@@ -107,9 +107,9 @@ export const notifyChatMessage = async (
   try {
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: `💬 Table ${tableNumber}`,
+        title: `Table ${tableNumber}`,
         body: message.startsWith('[Waiter Request]')
-          ? message.replace('[Waiter Request] ', '🔔 ')
+          ? message.replace('[Waiter Request] ', 'Waiter request: ')
           : message,
         data: { type: 'chat', tableNumber },
       },
@@ -129,7 +129,7 @@ export const notifyNewOrder = async (
     const table = tableNumber ? tableLabel(tableNumber) : 'Walk-in';
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: '🍽 New Order!',
+        title: 'New Order!',
         body: `${table} · ${itemCount} item${itemCount !== 1 ? 's' : ''} · ${currency}${grandTotal.toFixed(0)}`,
         sound: 'order_alert.wav',
       },
@@ -144,7 +144,7 @@ export const notifyNewKitchenOrder = async (): Promise<void> => {
   try {
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: '🍽 New Order!',
+        title: 'New Order!',
         body: 'New order received in kitchen',
         sound: 'order_alert.wav',
         data: { type: 'kitchen_new_order' },
@@ -159,7 +159,7 @@ export const notifyOrderPreparing = async (tableNumber: string, orderNumber: str
     const label = tableNumber ? tableLabel(tableNumber) : `Order ${orderNumber}`;
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: '👨‍🍳 Preparing',
+        title: 'Preparing',
         body: `${label} is being prepared`,
         data: { type: 'order_preparing' },
       },
@@ -173,7 +173,7 @@ export const notifyOrderReady = async (tableNumber: string, orderNumber: string)
     const label = tableNumber ? tableLabel(tableNumber) : `Order ${orderNumber}`;
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: '✅ Order Ready!',
+        title: 'Order Ready!',
         body: `${label} is ready to serve`,
         sound: 'order_alert.wav',
         data: { type: 'order_ready' },

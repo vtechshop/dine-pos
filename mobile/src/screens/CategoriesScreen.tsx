@@ -1,8 +1,9 @@
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  TextInput, Modal, ActivityIndicator, StatusBar, ScrollView,
+  TextInput, ActivityIndicator, StatusBar, ScrollView,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,11 +18,14 @@ const PRESET_COLORS = [
   '#6366F1', '#14B8A6',
 ];
 
+// Material icon names (same set the web dashboard uses) — no emoji.
 const PRESET_ICONS = [
-  '🍽️', '🍜', '🍕', '🍔', '🥗', '🍱', '🥤', '☕',
-  '🍰', '🥩', '🍗', '🌮', '🍣', '🥘', '🍲', '🍛',
-  '🥪', '🍩', '🧃', '🍺',
+  'restaurant', 'restaurant-menu', 'ramen-dining', 'local-pizza', 'lunch-dining', 'rice-bowl',
+  'set-meal', 'soup-kitchen', 'dinner-dining', 'brunch-dining', 'kebab-dining', 'tapas',
+  'breakfast-dining', 'egg', 'bakery-dining', 'cake', 'icecream', 'emoji-food-beverage',
+  'local-cafe', 'coffee', 'local-drink', 'liquor', 'wine-bar', 'fastfood',
 ];
+const isMaterialIcon = (name?: string) => !!name && /^[a-z0-9-_]+$/.test(name);
 
 const CategoriesScreen: React.FC = () => {
   const { bottom } = useSafeAreaInsets();
@@ -62,7 +66,8 @@ const CategoriesScreen: React.FC = () => {
     setEditing(cat);
     setName(cat.name);
     setSelectedColor(cat.color || PRESET_COLORS[0]);
-    setSelectedIcon(cat.icon || PRESET_ICONS[0]);
+    // Old categories may hold an emoji — switch them to a proper icon on edit.
+    setSelectedIcon(isMaterialIcon(cat.icon) ? cat.icon! : PRESET_ICONS[0]);
     setShowModal(true);
   };
 
@@ -116,10 +121,7 @@ const CategoriesScreen: React.FC = () => {
     <View style={styles.categoryRow}>
       <View style={styles.categoryLeft}>
         <View style={[styles.colorDot, { backgroundColor: item.color || PRESET_COLORS[index % PRESET_COLORS.length] }]}>
-          {/^[a-z0-9-_]+$/.test(item.icon || '')
-            ? <MaterialIcons name={item.icon as any} size={18} color="#fff" />
-            : <Text style={styles.colorDotIcon}>{item.icon || '🍽️'}</Text>
-          }
+          <MaterialIcons name={(isMaterialIcon(item.icon) ? item.icon : 'restaurant-menu') as any} size={18} color="#fff" />
         </View>
         <View style={styles.categoryInfo}>
           <Text style={styles.categoryName}>{item.name}</Text>
@@ -199,7 +201,7 @@ const CategoriesScreen: React.FC = () => {
               {/* Preview */}
               <View style={styles.previewRow}>
                 <View style={[styles.previewBadge, { backgroundColor: selectedColor + '30', borderColor: selectedColor }]}>
-                  <Text style={styles.previewIcon}>{selectedIcon}</Text>
+                  <MaterialIcons name={selectedIcon as any} size={22} color={selectedColor} />
                   <Text style={[styles.previewName, { color: selectedColor }]}>
                     {name.trim() || 'Category Name'}
                   </Text>
@@ -227,7 +229,7 @@ const CategoriesScreen: React.FC = () => {
                     style={[styles.iconOption, selectedIcon === icon && { backgroundColor: selectedColor + '40', borderColor: selectedColor }]}
                     onPress={() => setSelectedIcon(icon)}
                   >
-                    <Text style={styles.iconOptionText}>{icon}</Text>
+                    <MaterialIcons name={icon as any} size={22} color={selectedIcon === icon ? selectedColor : Colors.textSecondary} />
                   </TouchableOpacity>
                 ))}
               </View>

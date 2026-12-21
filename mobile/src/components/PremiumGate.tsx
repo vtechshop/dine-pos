@@ -37,7 +37,7 @@ export const PremiumGate: React.FC<Props> = ({ feature, description, children })
       <View style={styles.card}>
         {/* Crown icon */}
         <View style={styles.iconCircle}>
-          <Text style={styles.crownEmoji}>👑</Text>
+          <MaterialIcons name="workspace-premium" size={44} color={Colors.primary} />
         </View>
 
         <Text style={styles.title}>Premium Feature</Text>
@@ -111,7 +111,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
     marginBottom: Spacing.lg,
   },
-  crownEmoji: { fontSize: 40 },
   title: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 1, marginBottom: Spacing.xs },
   featureName: { fontSize: FontSize.xxl, fontWeight: '900', color: Colors.text, marginBottom: Spacing.sm, textAlign: 'center' },
   desc: { fontSize: FontSize.md, color: Colors.textSecondary, textAlign: 'center', lineHeight: 22, marginBottom: Spacing.lg },

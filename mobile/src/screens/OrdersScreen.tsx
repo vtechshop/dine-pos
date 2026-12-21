@@ -1,9 +1,9 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { showAlert } from '../utils/alert';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, ActivityIndicator, StatusBar, ScrollView,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, StatusBar, ScrollView, TextInput,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -21,25 +21,38 @@ type OrderStatus = Order['status'];
 type OrderSource = NonNullable<Order['orderSource']>;
 
 // Keyed by string: the server also sends 'waiter' and 'admin' (an unknown key must never crash a card)
-const SOURCE_CONFIG: Record<string, { label: string; emoji: string; color: string }> = {
-  'dine-in':  { label: 'Dine-in',  emoji: '🍴', color: Colors.primary },
-  takeaway:   { label: 'Takeaway', emoji: '🥡', color: Colors.warning },
-  swiggy:     { label: 'Swiggy',   emoji: '🛵', color: '#FC8019' },
-  zomato:     { label: 'Zomato',   emoji: '🍕', color: '#E23744' },
-  qr:         { label: 'QR',       emoji: '📲', color: Colors.upi },
-  kiosk:      { label: 'Kiosk',   emoji: '🖥️', color: Colors.textSecondary },
-  waiter:     { label: 'Waiter',   emoji: '🧑‍🍳', color: Colors.primary },
-  admin:      { label: 'Counter',  emoji: '🧾', color: Colors.textSecondary },
+type IconName = keyof typeof MaterialIcons.glyphMap;
+
+const SOURCE_CONFIG: Record<string, { label: string; icon: IconName; color: string }> = {
+  'dine-in':  { label: 'Dine-in',  icon: 'restaurant',      color: Colors.primary },
+  takeaway:   { label: 'Takeaway', icon: 'takeout-dining',  color: Colors.warning },
+  swiggy:     { label: 'Swiggy',   icon: 'delivery-dining', color: '#FC8019' },
+  zomato:     { label: 'Zomato',   icon: 'local-pizza',     color: '#E23744' },
+  qr:         { label: 'QR',       icon: 'qr-code-2',       color: Colors.upi },
+  kiosk:      { label: 'Kiosk',    icon: 'desktop-windows', color: Colors.textSecondary },
+  waiter:     { label: 'Waiter',   icon: 'room-service',    color: Colors.primary },
+  admin:      { label: 'Counter',  icon: 'receipt-long',    color: Colors.textSecondary },
 };
 
-const SOURCE_FILTER_OPTIONS = [
-  { key: 'all',       emoji: '',    label: 'All Sources' },
-  { key: 'dine-in',   emoji: '🍴',  label: 'Dine-in' },
-  { key: 'takeaway',  emoji: '🥡',  label: 'Takeaway' },
-  { key: 'swiggy',    emoji: '🛵',  label: 'Swiggy' },
-  { key: 'zomato',    emoji: '🍕',  label: 'Zomato' },
-  { key: 'qr',        emoji: '📲',  label: 'QR' },
+const SOURCE_FILTER_OPTIONS: { key: string; icon: IconName | null; label: string }[] = [
+  { key: 'all',       icon: null,              label: 'All Sources' },
+  { key: 'dine-in',   icon: 'restaurant',      label: 'Dine-in' },
+  { key: 'takeaway',  icon: 'takeout-dining',  label: 'Takeaway' },
+  { key: 'swiggy',    icon: 'delivery-dining', label: 'Swiggy' },
+  { key: 'zomato',    icon: 'local-pizza',     label: 'Zomato' },
+  { key: 'qr',        icon: 'qr-code-2',       label: 'QR' },
+  { key: 'waiter',    icon: 'room-service',    label: 'Waiter' },
+  { key: 'admin',     icon: 'receipt-long',    label: 'Counter' },
 ];
+
+// Dine-in / Takeaway are order TYPES (isParcel), not an orderSource: waiter and counter orders are
+// dine-in too, so these two chips filter on isParcel instead of the server's source field.
+const TYPE_KEYS = new Set(['dine-in', 'takeaway']);
+const matchesType = (o: Order, key: string) =>
+  key === 'takeaway' ? !!o.isParcel : key === 'dine-in' ? !o.isParcel : true;
+
+// "Active" = everything still in progress, not only "pending".
+const ACTIVE_STATUSES = ['payment_pending', 'pending', 'preparing', 'ready', 'served'];
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: string }> = {
   payment_pending: { label: 'Awaiting Payment', color: Colors.warning, bg: Colors.warningBg, icon: 'payment' },
@@ -96,7 +109,8 @@ const OrdersScreen: React.FC = () => {
   const [totalPages,   setTotalPages]   = useState(1);
   const [activeTab,    setActiveTab]    = useState('active');
   const [activeSource, setActiveSource] = useState('all');
-  const [typeFilter,   setTypeFilter]   = useState<'all' | 'dine-in' | 'takeaway'>('all');
+  const [search,       setSearch]       = useState('');
+  const [query,        setQuery]        = useState('');   // debounced search sent to the server
   const [selected,     setSelected]     = useState<Order | null>(null);
   const [updating,     setUpdating]     = useState(false);
   const [reprinting,   setReprinting]   = useState(false);
@@ -107,18 +121,19 @@ const OrdersScreen: React.FC = () => {
   const socketRef    = useRef<Socket | null>(null);
   const newOrderIds  = useRef<Set<string>>(new Set());
 
-  const fetchOrders = useCallback(async (pageNum: number, tab: string, append = false, source = 'all') => {
+  const fetchOrders = useCallback(async (pageNum: number, tab: string, append = false, source = 'all', q = '') => {
     try {
       append ? setLoadingMore(true) : setLoading(true);
-      const params: Record<string, string> = {
+      const params: Record<string, string | string[]> = {
         page: pageNum.toString(),
         limit: PAGE_SIZE.toString(),
         sort: '-createdAt',
       };
-      // 'active' maps to pending on server — avoids broken client-side pagination
-      if (tab === 'active') params.status = 'pending';
+      // Status filtering is done on the server so pagination stays correct
+      if (tab === 'active') params.status = ACTIVE_STATUSES;
       else if (tab !== 'all') params.status = tab;
-      if (source !== 'all') params.source = source;
+      if (source !== 'all' && !TYPE_KEYS.has(source)) params.source = source;
+      if (q.trim()) params.q = q.trim();
       const data = await getOrders(params);
 
       setOrders(prev => append ? [...prev, ...data.orders] : data.orders);
@@ -137,8 +152,16 @@ const OrdersScreen: React.FC = () => {
   // Refs let useFocusEffect always read the current filter without being a dep
   const activeTabRef    = useRef(activeTab);
   const activeSourceRef = useRef(activeSource);
+  const queryRef        = useRef(query);
   activeTabRef.current    = activeTab;
   activeSourceRef.current = activeSource;
+  queryRef.current        = query;
+
+  // Debounce typing → server search
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search), 400);
+    return () => clearTimeout(t);
+  }, [search]);
 
   // Tracks whether initial focus-fetch has already run (skip first useEffect call)
   const filterMountedRef = useRef(false);
@@ -147,7 +170,7 @@ const OrdersScreen: React.FC = () => {
   useFocusEffect(useCallback(() => {
     let active = true;
     (async () => {
-      const ok = await fetchOrders(1, activeTabRef.current, false, activeSourceRef.current);
+      const ok = await fetchOrders(1, activeTabRef.current, false, activeSourceRef.current, queryRef.current);
       if (ok && active) resetAdminBadge();
     })();
     return () => { active = false; };
@@ -157,8 +180,8 @@ const OrdersScreen: React.FC = () => {
   // (useFocusEffect already handles that, avoiding a double fetch)
   useEffect(() => {
     if (!filterMountedRef.current) { filterMountedRef.current = true; return; }
-    fetchOrders(1, activeTab, false, activeSource);
-  }, [activeTab, activeSource, fetchOrders]);
+    fetchOrders(1, activeTab, false, activeSource, query);
+  }, [activeTab, activeSource, query, fetchOrders]);
 
   // Socket — connect on mount, disconnect on unmount
   useEffect(() => {
@@ -191,10 +214,12 @@ const OrdersScreen: React.FC = () => {
         // Only prepend to list if it matches current tab/source filters
         const tab    = activeTabRef.current;
         const source = activeSourceRef.current;
-        const statusMatch  = tab === 'active' || tab === 'all' || tab === (order as Order).status;
-        const sourceMatch  = source === 'all' || source === (order as Order).orderSource;
+        const st = (order as Order).status;
+        const statusMatch  = tab === 'all' || (tab === 'active' ? ACTIVE_STATUSES.includes(st) : tab === st);
+        const sourceMatch  = source === 'all'
+          || (TYPE_KEYS.has(source) ? matchesType(order as Order, source) : source === (order as Order).orderSource);
 
-        if (statusMatch && sourceMatch) {
+        if (statusMatch && sourceMatch && !queryRef.current.trim()) {
           setOrders(prev => {
             if (prev.some(o => o._id === (order as Order)._id)) return prev;
             return [(order as Order), ...prev];
@@ -224,9 +249,7 @@ const OrdersScreen: React.FC = () => {
   const handleTabChange    = (tab: string) => setActiveTab(tab);
   const handleSourceFilter = (src: string) => setActiveSource(src);
 
-  const displayedOrders = typeFilter === 'all' ? orders
-    : typeFilter === 'takeaway' ? orders.filter(o => o.isParcel)
-    : orders.filter(o => !o.isParcel);
+  const displayedOrders = TYPE_KEYS.has(activeSource) ? orders.filter(o => matchesType(o, activeSource)) : orders;
 
   const handleStatusUpdate = async (order: Order, newStatus: OrderStatus) => {
     setUpdating(true);
@@ -234,7 +257,10 @@ const OrdersScreen: React.FC = () => {
       const updated = await updateOrderStatus(order._id, newStatus);
       setOrders(prev => prev.map(o => o._id === updated._id ? updated : o));
       if (selected?._id === updated._id) setSelected(updated);
-      if (activeTab === 'active' && newStatus !== 'pending') {
+      const leavesTab = activeTab === 'active'
+        ? !ACTIVE_STATUSES.includes(newStatus)
+        : activeTab !== 'all' && activeTab !== newStatus;
+      if (leavesTab) {
         setOrders(prev => prev.filter(o => o._id !== updated._id));
         setSelected(null);
       }
@@ -308,7 +334,7 @@ const OrdersScreen: React.FC = () => {
             if (!src) return null;
             return (
               <View style={[styles.sourceBadge, { backgroundColor: src.color + '22', borderColor: src.color + '50' }]}>
-                <Text style={styles.sourceBadgeEmoji}>{src.emoji}</Text>
+                <MaterialIcons name={src.icon} size={13} color={src.color} />
                 <Text style={[styles.sourceBadgeText, { color: src.color }]}>{src.label}</Text>
               </View>
             );
@@ -356,7 +382,12 @@ const OrdersScreen: React.FC = () => {
                 {selected.tableNumber ? (
                   <Text style={styles.tableTag}>{tableLabel(selected.tableNumber)}</Text>
                 ) : null}
-                {selected.isParcel ? <Text style={styles.tableTag}>📦 Parcel</Text> : null}
+                {selected.isParcel ? (
+                  <View style={styles.tableTagRow}>
+                    <MaterialIcons name="inventory-2" size={13} color={Colors.textSecondary} />
+                    <Text style={styles.tableTagText}>Parcel</Text>
+                  </View>
+                ) : null}
               </View>
 
               {/* Items */}
@@ -467,7 +498,7 @@ const OrdersScreen: React.FC = () => {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Orders</Text>
-        <TouchableOpacity onPress={() => fetchOrders(1, activeTab, false, activeSource)} style={styles.refreshBtn}>
+        <TouchableOpacity onPress={() => fetchOrders(1, activeTab, false, activeSource, query)} style={styles.refreshBtn}>
           <MaterialIcons name="refresh" size={22} color={Colors.primary} />
         </TouchableOpacity>
       </View>
@@ -486,6 +517,25 @@ const OrdersScreen: React.FC = () => {
           <MaterialIcons name="close" size={14} color={Colors.white} />
         </TouchableOpacity>
       )}
+
+      {/* Search */}
+      <View style={styles.searchWrap}>
+        <MaterialIcons name="search" size={20} color={Colors.textMuted} />
+        <TextInput
+          style={styles.searchInput}
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search order no, customer name or phone"
+          placeholderTextColor={Colors.textMuted}
+          returnKeyType="search"
+          autoCorrect={false}
+        />
+        {search ? (
+          <TouchableOpacity onPress={() => setSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <MaterialIcons name="close" size={18} color={Colors.textMuted} />
+          </TouchableOpacity>
+        ) : null}
+      </View>
 
       {/* Status Tabs */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={styles.tabsContent}>
@@ -513,9 +563,9 @@ const OrdersScreen: React.FC = () => {
               onPress={() => handleSourceFilter(s.key)}
               activeOpacity={0.75}
             >
-              {s.emoji ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                  <Text>{s.emoji}</Text>
+              {s.icon ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <MaterialIcons name={s.icon} size={14} color={isActive ? Colors.text : (SOURCE_CONFIG[s.key]?.color ?? Colors.textMuted)} />
                   <Text style={textStyle}>{s.label}</Text>
                 </View>
               ) : (
@@ -525,24 +575,6 @@ const OrdersScreen: React.FC = () => {
           );
         })}
       </ScrollView>
-
-      {/* Order Type Filter */}
-      <View style={styles.typeFilterRow}>
-        {([
-          { key: 'all',      label: 'All Types' },
-          { key: 'dine-in',  label: '🍽 Dine In' },
-          { key: 'takeaway', label: '🛍 Takeaway' },
-        ] as const).map(f => (
-          <TouchableOpacity
-            key={f.key}
-            style={[styles.typeFilterBtn, typeFilter === f.key && styles.typeFilterBtnActive]}
-            onPress={() => setTypeFilter(f.key)}
-            activeOpacity={0.75}
-          >
-            <Text style={[styles.typeFilterText, typeFilter === f.key && styles.typeFilterTextActive]}>{f.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
 
       {/* List */}
       {loading ? (
@@ -555,7 +587,7 @@ const OrdersScreen: React.FC = () => {
           <MaterialIcons name="receipt-long" size={56} color={Colors.border} />
           <Text style={styles.emptyText}>No orders</Text>
           <Text style={styles.emptySubText}>
-            {activeTab === 'active' ? 'No active orders right now' : 'Orders will appear here'}
+            {query.trim() ? `No orders match "${query.trim()}"` : activeTab === 'active' ? 'No active orders right now' : 'Orders will appear here'}
           </Text>
         </View>
       ) : (
@@ -567,7 +599,7 @@ const OrdersScreen: React.FC = () => {
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
           ListFooterComponent={page < totalPages ? (
-            <TouchableOpacity style={styles.loadMore} onPress={() => fetchOrders(page + 1, activeTab, true, activeSource)} disabled={loadingMore}>
+            <TouchableOpacity style={styles.loadMore} onPress={() => fetchOrders(page + 1, activeTab, true, activeSource, query)} disabled={loadingMore}>
               {loadingMore ? <ActivityIndicator color={Colors.primary} /> : <Text style={styles.loadMoreText}>Load More</Text>}
             </TouchableOpacity>
           ) : null}
@@ -591,8 +623,16 @@ const styles = StyleSheet.create({
   refreshBtn: { padding: Spacing.sm },
 
   // Tabs
-  tabs: { backgroundColor: Colors.surface, maxHeight: 48 },
-  tabsContent: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, gap: Spacing.sm },
+  tabs: { backgroundColor: Colors.surface, flexGrow: 0 },
+  tabsContent: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, gap: Spacing.sm, alignItems: 'center' },
+  searchWrap: {
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
+    backgroundColor: Colors.surface, paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm,
+  },
+  searchInput: {
+    flex: 1, fontSize: FontSize.md, color: Colors.text, paddingVertical: 8, paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.background, borderRadius: BorderRadius.round, borderWidth: 1, borderColor: Colors.border,
+  },
   tab: {
     paddingHorizontal: Spacing.lg, paddingVertical: 7, borderRadius: BorderRadius.round,
     backgroundColor: Colors.background, borderWidth: 1, borderColor: Colors.border,
@@ -602,10 +642,10 @@ const styles = StyleSheet.create({
   tabTextActive: { color: Colors.white, fontWeight: '700' },
 
   // Source filter row
-  sourceTabs: { backgroundColor: Colors.card, maxHeight: 44, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  sourceTabsContent: { paddingHorizontal: Spacing.lg, paddingVertical: 6, gap: Spacing.sm },
+  sourceTabs: { backgroundColor: Colors.card, flexGrow: 0, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  sourceTabsContent: { paddingHorizontal: Spacing.lg, paddingVertical: 8, gap: Spacing.sm, alignItems: 'center' },
   sourceFilterBtn: {
-    paddingHorizontal: Spacing.md, paddingVertical: 5, borderRadius: BorderRadius.round,
+    paddingHorizontal: Spacing.md, paddingVertical: 6, minHeight: 32, justifyContent: 'center', borderRadius: BorderRadius.round,
     backgroundColor: Colors.background, borderWidth: 1, borderColor: Colors.border,
   },
   sourceFilterBtnActive: { backgroundColor: Colors.elevated, borderColor: Colors.textSecondary },
@@ -671,7 +711,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm, paddingVertical: 4,
     borderRadius: BorderRadius.round, borderWidth: 1,
   },
-  sourceBadgeEmoji: { fontSize: 11 },
   sourceBadgeText: { fontSize: FontSize.xs, fontWeight: '700' },
 
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: Spacing.sm },
@@ -699,6 +738,8 @@ const styles = StyleSheet.create({
   },
   statusRowText: { fontSize: FontSize.md, fontWeight: '800', flex: 1 },
   tableTag: { fontSize: FontSize.sm, color: Colors.textSecondary, backgroundColor: Colors.card, paddingHorizontal: Spacing.sm, paddingVertical: 2, borderRadius: BorderRadius.sm },
+  tableTagRow: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.card, paddingHorizontal: Spacing.sm, paddingVertical: 2, borderRadius: BorderRadius.sm },
+  tableTagText: { fontSize: FontSize.sm, color: Colors.textSecondary },
 
   section: { backgroundColor: Colors.card, borderRadius: BorderRadius.lg, padding: Spacing.md, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.border },
   itemRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },

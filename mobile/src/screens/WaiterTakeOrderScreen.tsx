@@ -1,20 +1,21 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, FlatList, ScrollView,
-  TextInput, ActivityIndicator, StatusBar, Dimensions, Image,
-  Modal, Alert, KeyboardAvoidingView, Platform,
+  TextInput, ActivityIndicator, StatusBar, Dimensions, Image, Alert, KeyboardAvoidingView, Platform, AppState,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, Product, Category, SelectedModifier, ModifierGroup } from '../types';
-import { getPublicMenu, createWaiterOrder } from '../services/api';
+import { getPublicMenu, createWaiterOrder, createCashierOrder } from '../services/api';
 import { applyCloudinaryTransform } from '../utils/cloudinary';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WaiterTakeOrder'>;
 
 interface CartItem {
+  lineId:            string;   // productId + chosen option ids: same dish, different add-ons = separate lines
   productId:         string;
   productName:       string;
   basePrice:         number;
@@ -46,7 +47,8 @@ const cartTotal = (items: CartItem[]) =>
   items.reduce((s, it) => s + (it.basePrice + it.modifierTotal) * it.quantity, 0);
 
 export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
-  const { tableNumber, tableName } = route.params;
+  const { tableNumber, tableName, mode, takeaway = false } = route.params;
+  const isCashier = mode === 'cashier';
   // The name only adds something when it is not just the number again (e.g. "Table 4" for table 4)
   const showTableName = !!tableName && ![String(tableNumber), `Table ${tableNumber}`].map(x => x.toLowerCase()).includes(tableName.trim().toLowerCase());
   const { top, bottom } = useSafeAreaInsets();
@@ -66,32 +68,45 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
   // Modifier selection state (for detail modal)
   const [selectedMods,  setSelectedMods]  = useState<Record<string, SelectedModifier>>({});
 
+  // Load once, then quietly every 60s and when the app returns to the front, so a dish the
+  // admin switches off disappears while the waiter is still on this screen.
   useEffect(() => {
-    (async () => {
+    let first = true;
+    const load = async () => {
       try {
         const { products: prods, categories: cats, hotel } = await getPublicMenu();
         setProducts(prods);
         setCategories(cats.filter(c => c.isActive));
         setCurrency(hotel.currency || '₹');
       } catch {
-        Alert.alert('Error', 'Failed to load menu. Check your connection.');
+        if (first) Alert.alert('Error', 'Failed to load menu. Check your connection.');
       } finally {
-        setLoading(false);
+        if (first) setLoading(false);
+        first = false;
       }
-    })();
+    };
+    load();
+    const timer = setInterval(load, 60_000);
+    const sub = AppState.addEventListener('change', st => { if (st === 'active') load(); });
+    return () => { clearInterval(timer); sub.remove(); };
   }, []);
 
   // ── Cart helpers ──────────────────────────────────────────────────────────
-  const getCartItem = (productId: string) => cart.find(i => i.productId === productId);
+  // Total quantity of a dish across all its add-on lines (for the menu card badge).
+  const productQty = (productId: string) =>
+    cart.filter(i => i.productId === productId).reduce((s, i) => s + i.quantity, 0);
 
   const addToCart = useCallback((product: Product, mods: SelectedModifier[] = []) => {
     const modTotal = mods.reduce((s, m) => s + (m.modifierPrice || 0), 0);
+    const lineId = mods.length
+      ? `${product._id}::${mods.map(m => m.modifierOptionId).sort().join('|')}`
+      : product._id;
     setCart(prev => {
-      const existing = prev.find(i => i.productId === product._id);
-      if (existing && mods.length === 0) {
-        return prev.map(i => i.productId === product._id ? { ...i, quantity: i.quantity + 1 } : i);
+      if (prev.some(i => i.lineId === lineId)) {
+        return prev.map(i => i.lineId === lineId ? { ...i, quantity: i.quantity + 1 } : i);
       }
       return [...prev, {
+        lineId,
         productId:         product._id,
         productName:       product.name,
         basePrice:         product.price,
@@ -106,16 +121,22 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
     setSelectedMods({});
   }, []);
 
-  const increment = (productId: string) =>
-    setCart(prev => prev.map(i => i.productId === productId ? { ...i, quantity: i.quantity + 1 } : i));
+  const increment = (lineId: string) =>
+    setCart(prev => prev.map(i => i.lineId === lineId ? { ...i, quantity: i.quantity + 1 } : i));
 
-  const decrement = (productId: string) =>
+  const decrement = (lineId: string) =>
     setCart(prev => {
-      const item = prev.find(i => i.productId === productId);
+      const item = prev.find(i => i.lineId === lineId);
       if (!item) return prev;
-      if (item.quantity <= 1) return prev.filter(i => i.productId !== productId);
-      return prev.map(i => i.productId === productId ? { ...i, quantity: i.quantity - 1 } : i);
+      if (item.quantity <= 1) return prev.filter(i => i.lineId !== lineId);
+      return prev.map(i => i.lineId === lineId ? { ...i, quantity: i.quantity - 1 } : i);
     });
+
+  // Menu card -: take one off the most recently added line of this dish.
+  const decrementProduct = (productId: string) => {
+    const lines = cart.filter(i => i.productId === productId);
+    if (lines.length) decrement(lines[lines.length - 1].lineId);
+  };
 
   const totalQty    = cart.reduce((s, i) => s + i.quantity, 0);
   const totalAmount = cartTotal(cart);
@@ -125,9 +146,9 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
     if (cart.length === 0) return;
     setPlacing(true);
     try {
-      const result = await createWaiterOrder({
-        tableNumber,
-        customerName:  `Table ${tableNumber}`,
+      const payload = {
+        tableNumber:   takeaway ? 'Takeaway' : tableNumber,
+        customerName:  takeaway ? 'Takeaway' : `Table ${tableNumber}`,
         customerPhone: '0000000000',
         notes:         notes.trim(),
         items: cart.map(i => ({
@@ -138,10 +159,15 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
           taxPercent:        i.taxPercent,
           selectedModifiers: i.selectedModifiers,
         })),
-      });
+      };
+      const result = isCashier
+        ? await createCashierOrder(payload, { takeaway })
+        : await createWaiterOrder(payload);
       Alert.alert(
-        '✅ KOT Sent!',
-        `Order ${result.orderNumber} sent to kitchen for Table ${tableNumber}.`,
+        'KOT Sent!',
+        takeaway
+          ? `Takeaway order ${result.orderNumber} sent to kitchen.`
+          : `Order ${result.orderNumber} sent to kitchen for Table ${tableNumber}.`,
         [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
     } catch (e: any) {
@@ -153,7 +179,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
 
   // ── Modifier modal helpers ────────────────────────────────────────────────
   const openDetail = (product: Product) => {
-    const hasModifiers = (product.modifierGroups?.length ?? 0) > 0;
+    const hasModifiers = (product.modifierGroups ?? []).some(g => g.isActive !== false && (g.options ?? []).some(o => o.isActive !== false));
     if (hasModifiers) {
       setSelectedMods({});
       setDetailProduct(product);
@@ -183,6 +209,12 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
           delete next[key];
           return next;
         }
+        const max = group.maxSelections || 0;
+        const count = Object.values(prev).filter(m => m.modifierGroupId === group._id).length;
+        if (max > 0 && count >= max) {
+          Alert.alert('Limit reached', `"${group.name}" allows at most ${max} selection(s).`);
+          return prev;
+        }
         return {
           ...prev,
           [key]: {
@@ -203,9 +235,14 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
     const mods = Object.values(selectedMods);
     // Check required groups
     for (const g of detailProduct.modifierGroups ?? []) {
+      if (!g || g.isActive === false || !(g.options ?? []).some(o => o.isActive !== false)) continue;
       if (g.isRequired) {
-        const hasSel = mods.some(m => m.modifierGroupId === g._id);
-        if (!hasSel) { Alert.alert('Required', `Please select an option for "${g.name}"`); return; }
+        const need = Math.max(1, g.minSelections || 1);
+        const have = mods.filter(m => m.modifierGroupId === g._id).length;
+        if (have < need) {
+          Alert.alert('Required', need > 1 ? `Please select at least ${need} options for "${g.name}"` : `Please select an option for "${g.name}"`);
+          return;
+        }
       }
     }
     addToCart(detailProduct, mods);
@@ -224,7 +261,8 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
 
   // ── Product card ──────────────────────────────────────────────────────────
   const renderProduct = ({ item }: { item: Product }) => {
-    const inCart = getCartItem(item._id);
+    const qty = productQty(item._id);
+    const inCart = qty > 0 ? { quantity: qty } : null;
     const imageUri = item.image && item.imageStatus !== 'placeholder'
       ? applyCloudinaryTransform(item.image, 400, 400) ?? item.image
       : null;
@@ -252,11 +290,11 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
         <View style={styles.cardFooter}>
           {inCart ? (
             <View style={styles.qtyRow}>
-              <TouchableOpacity style={styles.qtyBtn} onPress={() => decrement(item._id)} activeOpacity={0.8}>
+              <TouchableOpacity style={styles.qtyBtn} onPress={() => decrementProduct(item._id)} activeOpacity={0.8}>
                 <MaterialIcons name="remove" size={16} color={Colors.primary} />
               </TouchableOpacity>
               <Text style={styles.qtyText}>{inCart.quantity}</Text>
-              <TouchableOpacity style={styles.qtyBtn} onPress={() => increment(item._id)} activeOpacity={0.8}>
+              <TouchableOpacity style={styles.qtyBtn} onPress={() => openDetail(item)} activeOpacity={0.8}>
                 <MaterialIcons name="add" size={16} color={Colors.primary} />
               </TouchableOpacity>
             </View>
@@ -291,8 +329,8 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
           <MaterialIcons name="arrow-back" size={22} color={Colors.text} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Table {tableNumber}{showTableName ? ` — ${tableName}` : ''}</Text>
-          <Text style={styles.headerSub}>Take order · Pay at counter</Text>
+          <Text style={styles.headerTitle}>{takeaway ? 'Takeaway' : `Table ${tableNumber}${showTableName ? ` — ${tableName}` : ''}`}</Text>
+          <Text style={styles.headerSub}>{isCashier ? 'New order · Collect payment from Active orders' : 'Take order · Pay at counter'}</Text>
         </View>
         {totalQty > 0 && (
           <TouchableOpacity style={styles.cartBtn} onPress={() => setCartOpen(true)} activeOpacity={0.85}>
@@ -391,7 +429,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
             <View style={[styles.cartSheet, { paddingBottom: bottom + 16 }]}>
               {/* Sheet header */}
               <View style={styles.sheetHeader}>
-                <Text style={styles.sheetTitle}>Table {tableNumber} — Order</Text>
+                <Text style={styles.sheetTitle}>{takeaway ? 'Takeaway' : `Table ${tableNumber}`} — Order</Text>
                 <TouchableOpacity onPress={() => setCartOpen(false)}>
                   <MaterialIcons name="close" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>
@@ -400,7 +438,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
               {/* Cart items */}
               <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
                 {cart.map(item => (
-                  <View key={item.productId} style={styles.cartRow}>
+                  <View key={item.lineId} style={styles.cartRow}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.cartItemName} numberOfLines={1}>{item.productName}</Text>
                       {item.selectedModifiers.length > 0 && (
@@ -411,11 +449,11 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
                       <Text style={styles.cartItemPrice}>{fmt((item.basePrice + item.modifierTotal) * item.quantity, currency)}</Text>
                     </View>
                     <View style={styles.qtyRow}>
-                      <TouchableOpacity style={styles.qtyBtn} onPress={() => decrement(item.productId)} activeOpacity={0.8}>
+                      <TouchableOpacity style={styles.qtyBtn} onPress={() => decrement(item.lineId)} activeOpacity={0.8}>
                         <MaterialIcons name="remove" size={15} color={Colors.primary} />
                       </TouchableOpacity>
                       <Text style={styles.qtyText}>{item.quantity}</Text>
-                      <TouchableOpacity style={styles.qtyBtn} onPress={() => increment(item.productId)} activeOpacity={0.8}>
+                      <TouchableOpacity style={styles.qtyBtn} onPress={() => increment(item.lineId)} activeOpacity={0.8}>
                         <MaterialIcons name="add" size={15} color={Colors.primary} />
                       </TouchableOpacity>
                     </View>
@@ -474,7 +512,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
               {detailProduct.description ? <Text style={styles.detailDesc}>{detailProduct.description}</Text> : null}
 
               <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
-                {(detailProduct.modifierGroups ?? []).map(g => (
+                {(detailProduct.modifierGroups ?? []).filter(g => !!g && g.isActive !== false && (g.options ?? []).some(o => o.isActive !== false)).map(g => (
                   <View key={g._id} style={styles.modGroup}>
                     <Text style={styles.modGroupName}>
                       {g.name}{g.isRequired ? ' *' : ''}

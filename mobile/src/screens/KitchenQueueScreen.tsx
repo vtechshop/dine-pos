@@ -291,7 +291,7 @@ const KitchenQueueScreen: React.FC<Props> = ({ navigation }) => {
               </>
             ) : (
               <>
-                <Text style={{ fontSize: 52 }}>🍳</Text>
+                <MaterialIcons name="soup-kitchen" size={52} color={Colors.textMuted} />
                 <Text style={styles.emptyTitle}>Kitchen is clear</Text>
                 <Text style={styles.emptyText}>
                   No orders are currently being prepared or ready to serve.

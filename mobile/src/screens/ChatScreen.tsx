@@ -11,6 +11,7 @@ import { Colors, Spacing, FontSize, BorderRadius } from '../utils/constants';
 import { API_BASE_URL } from '../utils/constants';
 import { PremiumGate } from '../components/PremiumGate';
 import { getToken, getStoredHotelId } from '../services/api';
+import { SUPPORT_PHONE, SUPPORT_PHONE_DISPLAY, SUPPORT_EMAIL, supportWhatsAppUrl } from '../config/support';
 
 const SOCKET_URL = API_BASE_URL.replace('/api', '');
 
@@ -199,7 +200,7 @@ function ChatScreenInner() {
                   </View>
                   <View style={styles.tableBottom}>
                     <Text style={styles.tableLastMsg} numberOfLines={1}>
-                      {item.lastSender === 'admin' ? '✓ You: ' : ''}{item.lastMessage}
+                      {item.lastSender === 'admin' ? 'You: ' : ''}{item.lastMessage}
                     </Text>
                     {item.unread > 0 && (
                       <View style={styles.unreadBadge}>
@@ -283,9 +284,9 @@ export default function ChatScreen() {
 // ── Support Contact Screen ─────────────────────────────────
 export function SupportScreen() {
   const contacts = [
-    { icon: 'phone' as const, label: 'Call Support', value: '+91 98765 43210', action: 'tel:+919876543210', color: '#4CAF50' },
-    { icon: 'chat' as const, label: 'WhatsApp', value: '+91 98765 43210', action: 'whatsapp://send?phone=919876543210', color: '#25D366' },
-    { icon: 'email' as const, label: 'Email Support', value: 'info@happya.in', action: 'mailto:info@happya.in', color: '#2196F3' },
+    { icon: 'phone' as const, label: 'Call Support', value: SUPPORT_PHONE_DISPLAY, action: `tel:${SUPPORT_PHONE}`, color: '#4CAF50' },
+    { icon: 'chat' as const, label: 'WhatsApp', value: SUPPORT_PHONE_DISPLAY, action: supportWhatsAppUrl(), color: '#25D366' },
+    { icon: 'email' as const, label: 'Email Support', value: SUPPORT_EMAIL, action: `mailto:${SUPPORT_EMAIL}`, color: '#2196F3' },
   ];
 
   return (

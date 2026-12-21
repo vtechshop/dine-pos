@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, FlatList, ScrollView,
-  StyleSheet, TextInput, ActivityIndicator, useWindowDimensions,
-  Modal, Linking, Vibration, Image,
+  StyleSheet, TextInput, ActivityIndicator, useWindowDimensions, Linking, Vibration, Image,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -32,12 +32,12 @@ const CART_W = 340; // tablet landscape cart panel width
 
 type OrderSource = 'dine-in' | 'takeaway' | 'swiggy' | 'zomato' | 'qr';
 
-const SOURCE_OPTIONS: { id: OrderSource; label: string; emoji: string; color: string }[] = [
-  { id: 'dine-in',  label: 'Dine In',  emoji: '🍴', color: Colors.primary },
-  { id: 'takeaway', label: 'Takeaway', emoji: '🥡', color: Colors.warning },
-  { id: 'swiggy',   label: 'Swiggy',   emoji: '🛵', color: '#FC8019' },
-  { id: 'zomato',   label: 'Zomato',   emoji: '🍕', color: '#E23744' },
-  { id: 'qr',       label: 'QR Order', emoji: '📲', color: Colors.upi },
+const SOURCE_OPTIONS: { id: OrderSource; label: string; icon: keyof typeof MaterialIcons.glyphMap; color: string }[] = [
+  { id: 'dine-in',  label: 'Dine In',  icon: 'restaurant',      color: Colors.primary },
+  { id: 'takeaway', label: 'Takeaway', icon: 'takeout-dining',  color: Colors.warning },
+  { id: 'swiggy',   label: 'Swiggy',   icon: 'delivery-dining', color: '#FC8019' },
+  { id: 'zomato',   label: 'Zomato',   icon: 'local-pizza',     color: '#E23744' },
+  { id: 'qr',       label: 'QR Order', icon: 'qr-code-2',       color: Colors.upi },
 ];
 
 
@@ -103,7 +103,7 @@ const BillingScreen: React.FC = () => {
   const [useWallet,      setUseWallet]      = useState(false);
 
   const openModifiersOrAdd = (product: Product, effectivePrice: number, variantId?: string, variantName?: string) => {
-    const mgs = (product.modifierGroups || []).filter(g => g.isActive);
+    const mgs = (product.modifierGroups || []).filter((g: ModifierGroup) => !!g && g.isActive && (g.options || []).some(o => o.isActive !== false));
     if (mgs.length > 0) {
       const init: Record<string, string[]> = {};
       mgs.forEach(g => { init[g._id] = []; });
@@ -115,7 +115,7 @@ const BillingScreen: React.FC = () => {
   };
 
   const buildSelectedModifiers = (product: Product): SelectedModifier[] => {
-    const groups = (product.modifierGroups || []).filter(g => g.isActive);
+    const groups = (product.modifierGroups || []).filter((g: ModifierGroup) => !!g && g.isActive && (g.options || []).some(o => o.isActive !== false));
     const result: SelectedModifier[] = [];
     groups.forEach(group => {
       const chosen = modSelections[group._id] || [];
@@ -137,7 +137,7 @@ const BillingScreen: React.FC = () => {
   };
 
   const validateModifiers = (product: Product): string | null => {
-    const groups = (product.modifierGroups || []).filter(g => g.isActive);
+    const groups = (product.modifierGroups || []).filter((g: ModifierGroup) => !!g && g.isActive && (g.options || []).some(o => o.isActive !== false));
     for (const group of groups) {
       const chosen = (modSelections[group._id] || []).length;
       if (group.isRequired && chosen < (group.minSelections || 1)) {
@@ -174,16 +174,23 @@ const BillingScreen: React.FC = () => {
     if (!silent) setLoading(true);
     const hotelId = getAuthCache()?.hotelId ?? '';
     try {
-      const [cats, prods, tbls] = await Promise.all([api.getCategories(), api.getProducts(), api.getTables()]);
+      // Tables are loaded separately: a tables error (e.g. a 304/timeout) must not throw away a
+      // good menu and show the "cached menu" banner while the phone is actually online.
+      const [cats, prods] = await Promise.all([api.getCategories(), api.getProducts()]);
       setCategories(cats);
       setProducts(prods);
       setFiltered(prods);
       setSelectedCat(null);
-      setTables(tbls.filter(t => t.status !== 'inactive'));
       saveCategories(hotelId, cats);
       saveProducts(hotelId, prods);
-      saveTables(tbls.filter(t => t.status !== 'inactive')); // H12: persist tables for offline use
       setServedFromCache(false);
+      try {
+        const tbls = await api.getTables();
+        setTables(tbls.filter(t => t.status !== 'inactive'));
+        saveTables(tbls.filter(t => t.status !== 'inactive')); // H12: persist tables for offline use
+      } catch {
+        setTables(getLocalTables().filter(t => t.status !== 'inactive'));
+      }
       productsLoadedRef.current = true;
     } catch (err: any) {
       // Offline: load from SQLite cache
@@ -264,6 +271,41 @@ const BillingScreen: React.FC = () => {
     finally { setCouponLoading(false); }
   };
 
+  // The coupon discount is worked out for the cart total at the time it was applied. When the
+  // cart changes, ask the server again so the screen matches what the bill will charge
+  // (e.g. a 10% coupon must grow with the order, and fall off below the minimum order).
+  const cartTotalForCoupon = Math.round((cart.subtotal + cart.taxTotal) * 100) / 100;
+  const couponCheckSeq = useRef(0);
+  useEffect(() => {
+    if (!appliedCoupon) return;
+    if (cartTotalForCoupon <= 0) { setAppliedCoupon(null); setCouponCode(''); return; }
+    const seq = ++couponCheckSeq.current;
+    const t = setTimeout(async () => {
+      try {
+        const r = await api.validateCoupon(appliedCoupon.code, cartTotalForCoupon, undefined);
+        if (seq !== couponCheckSeq.current) return;
+        if (r.valid && r.couponId) {
+          if ((r.discountAmount ?? 0) !== appliedCoupon.discountAmount) {
+            setAppliedCoupon(c => (c ? { ...c, discountAmount: r.discountAmount ?? 0 } : c));
+          }
+        } else {
+          setAppliedCoupon(null);
+          showAlert('Coupon removed', r.message ?? `${appliedCoupon.code} no longer applies to this bill.`);
+        }
+      } catch (e: any) {
+        if (seq !== couponCheckSeq.current) return;
+        // 4xx = the coupon no longer applies (below minimum, expired, limit reached).
+        if (e?.status && e.status < 500) {
+          setAppliedCoupon(null);
+          showAlert('Coupon removed', e?.message ?? `${appliedCoupon.code} no longer applies to this bill.`);
+        }
+        // Network error: keep it; the server re-checks the coupon when the bill is saved.
+      }
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartTotalForCoupon, appliedCoupon?.code]);
+
   const handleCheckVoucher = async () => {
     const code = voucherCode.trim().toUpperCase();
     if (!code) return;
@@ -333,7 +375,7 @@ Subtotal: ${cur}${order.subtotal.toFixed(2)}
 Tax: ${cur}${order.taxTotal.toFixed(2)}
 ${order.discountAmount > 0 ? `Discount: -${cur}${order.discountAmount.toFixed(2)}\n` : ''}*Total: ${cur}${order.grandTotal.toFixed(2)}*
 ---
-Thank you for dining with us! 🍽️`;
+Thank you for dining with us! `;
     const url = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
     Linking.openURL(url).catch(() => showAlert('Error', 'Could not open WhatsApp'));
   };
@@ -689,9 +731,7 @@ Thank you for dining with us! 🍽️`;
       >
         {isMaterialIcon(cat?.icon)
           ? <MaterialIcons name={cat!.icon as any} size={22} color={active ? Colors.primary : Colors.textSecondary} />
-          : cat?.icon
-            ? <Text style={{ fontSize: 18, lineHeight: 22 }}>{cat.icon}</Text>
-            : <MaterialIcons name="apps" size={22} color={active ? Colors.primary : Colors.textSecondary} />
+          : <MaterialIcons name={cat ? 'restaurant-menu' : 'apps'} size={22} color={active ? Colors.primary : Colors.textSecondary} />
         }
         <Text style={[styles.catText, active && styles.catTextActive]} numberOfLines={2}>
           {cat?.name || 'All'}
@@ -713,9 +753,7 @@ Thank you for dining with us! 🍽️`;
       >
         {isMaterialIcon(iconName)
           ? <MaterialIcons name={iconName as any} size={15} color={active ? Colors.white : Colors.textSecondary} />
-          : iconName
-            ? <Text style={{ fontSize: 13 }}>{iconName}</Text>
-            : <MaterialIcons name="apps" size={15} color={active ? Colors.white : Colors.textSecondary} />
+          : <MaterialIcons name={cat ? 'restaurant-menu' : 'apps'} size={15} color={active ? Colors.white : Colors.textSecondary} />
         }
         <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
           {cat?.name || 'All'}
@@ -726,6 +764,7 @@ Thank you for dining with us! 🍽️`;
 
   // ── Product tile — card style with image ──────────────────────────────────
   const renderProduct = ({ item }: { item: Product }) => {
+    if ((item as any)._spacer) return <View style={[styles.prodTile, styles.prodTileSpacer]} />;
     const qty = cart.items.filter(i => i.product._id === item._id).reduce((sum, i) => sum + i.quantity, 0);
     const accentColor = item.isVeg ? Colors.veg : Colors.nonVeg;
     const hasVariants = (item.variants?.length ?? 0) > 0;
@@ -761,6 +800,7 @@ Thank you for dining with us! 🍽️`;
         {/* Content */}
         <View style={styles.prodTileInner}>
           <Text style={styles.prodTileName} numberOfLines={2}>{item.name}</Text>
+          <View style={{ flex: 1 }} />
           <View style={styles.prodTilePriceRow}>
             <Text style={styles.prodTilePrice}>{cur}{getChannelPrice(item).toFixed(0)}</Text>
             {item.taxPercent > 0 && <Text style={styles.prodTileTax}> +{item.taxPercent}%</Text>}
@@ -835,13 +875,18 @@ Thank you for dining with us! 🍽️`;
     <View style={styles.container}>
       {/* ── Offline cache banner ── */}
       {servedFromCache && (
-        <View style={{ backgroundColor: '#92400E', paddingHorizontal: 12, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <MaterialIcons name="cloud-done" size={13} color="#FCD34D" />
-          <Text style={{ fontSize: 11, color: '#FCD34D', fontWeight: '600' }}>
-            {'Showing cached menu'}
-            {lastSynced ? ` (Last synced: ${new Date(lastSynced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
+        <TouchableOpacity
+          onPress={() => fetchData(true)}
+          activeOpacity={0.8}
+          style={{ backgroundColor: '#92400E', paddingHorizontal: 12, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+        >
+          <MaterialIcons name="cloud-off" size={14} color="#FCD34D" />
+          <Text style={{ flex: 1, fontSize: 11, color: '#FCD34D', fontWeight: '600' }}>
+            {'Offline — showing saved menu'}
+            {lastSynced ? ` (synced ${new Date(lastSynced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
           </Text>
-        </View>
+          <Text style={{ fontSize: 11, color: '#FFFFFF', fontWeight: '800' }}>RETRY</Text>
+        </TouchableOpacity>
       )}
 
       {/* ── Header / Search — hidden when cart is open on mobile ── */}
@@ -897,7 +942,8 @@ Thank you for dining with us! 🍽️`;
               </View>
             )}
             <FlatList
-              data={filtered}
+              data={filtered.length % COLS === 0 ? filtered
+                : [...filtered, ...Array.from({ length: COLS - (filtered.length % COLS) }, (_, i) => ({ _id: `__spacer_${i}`, _spacer: true } as any))]}
               renderItem={renderProduct}
               keyExtractor={i => i._id}
               numColumns={COLS}
@@ -936,7 +982,7 @@ Thank you for dining with us! 🍽️`;
                   onPress={() => handleSourceChange(s.id)}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.sourceEmoji}>{s.emoji}</Text>
+                  <MaterialIcons name={s.icon} size={16} color={s.color} />
                   <Text style={[styles.sourceLabel, orderSource === s.id && { color: s.color, fontWeight: '700' }]}>{s.label}</Text>
                 </TouchableOpacity>
               ))}
@@ -990,10 +1036,22 @@ Thank you for dining with us! 🍽️`;
               keyExtractor={i => i.cartLineId}
               style={{ flex: 1 }}
               ListEmptyComponent={
-                <View style={styles.emptyCart}>
-                  <MaterialIcons name="add-shopping-cart" size={36} color={Colors.textMuted} />
-                  <Text style={styles.emptyCartText}>Tap items to add</Text>
-                </View>
+                (!IS_TABLET || tabletPortrait) ? (
+                  // Phone: the cart covers the menu, so this takes the user back to the items.
+                  <TouchableOpacity style={styles.emptyCart} onPress={() => setShowCart(false)} activeOpacity={0.7}>
+                    <MaterialIcons name="add-shopping-cart" size={36} color={Colors.primary} />
+                    <Text style={styles.emptyCartText}>Cart is empty</Text>
+                    <View style={styles.emptyCartBtn}>
+                      <MaterialIcons name="restaurant-menu" size={16} color={Colors.white} />
+                      <Text style={styles.emptyCartBtnText}>Add items</Text>
+                    </View>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.emptyCart}>
+                    <MaterialIcons name="add-shopping-cart" size={36} color={Colors.textMuted} />
+                    <Text style={styles.emptyCartText}>Tap items on the left to add</Text>
+                  </View>
+                )
               }
             />
 
@@ -1362,7 +1420,7 @@ Thank you for dining with us! 🍽️`;
             <View style={styles.payModalHandle} />
             <Text style={styles.payModalTitle}>{modifierPicker?.product.name}</Text>
             {modifierPicker && (() => {
-              const mgs: ModifierGroup[] = (modifierPicker.product.modifierGroups || []).filter((g: ModifierGroup) => g.isActive);
+              const mgs: ModifierGroup[] = (modifierPicker.product.modifierGroups || []).filter((g: ModifierGroup) => !!g && g.isActive && (g.options || []).some(o => o.isActive !== false));
               const modTotal = mgs.reduce((s, group) => {
                 const chosen = modSelections[group._id] || [];
                 return s + chosen.reduce((gs, optId) => {
@@ -1392,7 +1450,7 @@ Thank you for dining with us! 🍽️`;
                           )}
                         </View>
                         <Text style={{ fontSize: 11, color: Colors.textMuted, marginBottom: Spacing.sm }}>
-                          {group.selectionType === 'single' ? 'Choose one' : `Choose up to ${group.maxSelections}`}
+                          {group.selectionType === 'single' ? 'Choose one' : (group.maxSelections > 0 && group.maxSelections < 99 ? `Choose up to ${group.maxSelections}` : 'Choose any')}
                         </Text>
                         {group.options.filter(o => o.isActive).map(opt => {
                           const chosen = (modSelections[group._id] || []).includes(opt._id);
@@ -1495,7 +1553,7 @@ Thank you for dining with us! 🍽️`;
               </TouchableOpacity>
             </View>
             {!!customerPhone.trim() && (
-              <Text style={styles.waReceiptNote}>📲 WhatsApp receipt queued</Text>
+              <View style={styles.waReceiptRow}><MaterialIcons name="mark-chat-read" size={14} color={Colors.success} /><Text style={styles.waReceiptNote}>WhatsApp receipt queued</Text></View>
             )}
             <TouchableOpacity style={[styles.successDoneBtn, { width: '100%', marginTop: 8 }]} onPress={() => { setShowSuccess(null); setCustomerPhone(''); setOrderSource('dine-in'); setParcel(false); }}>
               <Text style={styles.successDoneText}>New Order</Text>
@@ -1597,8 +1655,10 @@ const styles = StyleSheet.create({
   qtyBadgeText: { color: Colors.white, fontSize: 10, fontWeight: '800' },
 
   // Content below image
-  prodTileInner: { padding: 8 },
-  prodTileName: { fontSize: 13, fontWeight: '700', color: Colors.text, lineHeight: 18, marginBottom: 4 },
+  // Name always reserves 2 lines and the button sits at the bottom, so every card in a row lines up.
+  prodTileInner: { padding: 8, flex: 1 },
+  prodTileName: { fontSize: 13, fontWeight: '700', color: Colors.text, lineHeight: 18, minHeight: 36, marginBottom: 4 },
+  prodTileSpacer: { backgroundColor: 'transparent', borderWidth: 0, elevation: 0, shadowOpacity: 0 },
   prodTilePriceRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: 7 },
   prodTilePrice: { fontSize: 14, fontWeight: '800', color: Colors.primary },
   prodTileTax: { fontSize: 10, color: Colors.textMuted, fontWeight: '500' },
@@ -1634,7 +1694,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.round, backgroundColor: Colors.card,
     borderWidth: 1.5, borderColor: Colors.border, marginRight: Spacing.sm,
   },
-  sourceEmoji: { fontSize: 14 },
   sourceLabel: { fontSize: FontSize.sm, color: Colors.textSecondary, fontWeight: '600' },
 
   customerRow: { flexDirection: 'row', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, gap: 6 },
@@ -1659,6 +1718,11 @@ const styles = StyleSheet.create({
   qtyNum: { color: Colors.text, fontSize: FontSize.md, fontWeight: '700', minWidth: 22, textAlign: 'center' },
   removeBtn: { padding: 4 },
   emptyCart: { alignItems: 'center', paddingVertical: 32 },
+  emptyCartBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12,
+    backgroundColor: Colors.primary, borderRadius: BorderRadius.round, paddingHorizontal: 18, paddingVertical: 9,
+  },
+  emptyCartBtnText: { color: Colors.white, fontWeight: '700', fontSize: 14 },
   emptyCartText: { color: Colors.textMuted, fontSize: FontSize.sm, marginTop: 8 },
 
   // Discount
@@ -1785,7 +1849,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12, borderRadius: BorderRadius.lg, backgroundColor: Colors.primary, ...Shadows.primary,
   },
   successDoneText: { color: Colors.white, fontSize: FontSize.lg, fontWeight: '800' },
-  waReceiptNote:   { fontSize: FontSize.xs, color: Colors.success, marginTop: 6, textAlign: 'center' },
+  waReceiptRow:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 6 },
+  waReceiptNote:   { fontSize: FontSize.xs, color: Colors.success, textAlign: 'center' },
 });
 
 export default BillingScreen;

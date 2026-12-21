@@ -43,7 +43,9 @@ let _cachedRefreshToken: string | null = null;
 export const getBaseUrl = async (): Promise<string> => {
   if (_cachedBaseUrl) return _cachedBaseUrl;
   try {
-    const stored = await AsyncStorage.getItem(API_URL_STORAGE_KEY);
+    // The server address can no longer be changed in Settings. Release builds always use the
+    // built-in server, so a phone that saved a wrong address earlier reconnects on its own.
+    const stored = __DEV__ ? await AsyncStorage.getItem(API_URL_STORAGE_KEY) : null;
     _cachedBaseUrl = stored?.trim() || API_BASE_URL;
   } catch {
     _cachedBaseUrl = API_BASE_URL;
@@ -202,6 +204,13 @@ export const getJwtExpiryMs = async (): Promise<number | null> => {
 
 let _refreshing: Promise<boolean> | null = null;
 
+// Why the last refresh failed. Only 'rejected' (server said the refresh token is invalid / no
+// token stored) means the session is really over. 'unreachable' = timeout, network, 429 or 5xx
+// (e.g. Render cold start) — the tokens are still good, so the user must NOT be logged out.
+export type RefreshOutcome = 'ok' | 'rejected' | 'unreachable';
+let _lastRefreshOutcome: RefreshOutcome = 'ok';
+export const getLastRefreshOutcome = (): RefreshOutcome => _lastRefreshOutcome;
+
 // ── Proactive token refresh scheduler ───────────────────────────────────────
 // Fires 5 minutes before the JWT expires so the user never hits a 401 mid-session.
 let _proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -226,7 +235,7 @@ export const cancelProactiveRefresh = (): void => {
 
 const _doRefresh = async (): Promise<boolean> => {
   const refreshToken = await getRefreshToken();
-  if (!refreshToken) return false;
+  if (!refreshToken) { _lastRefreshOutcome = 'rejected'; return false; }
   try {
     const result = await fetchAPI<{ token: string; refreshToken: string }>(
       '/auth/refresh',
@@ -239,13 +248,17 @@ const _doRefresh = async (): Promise<boolean> => {
     await Promise.all([saveToken(result.token), saveRefreshToken(result.refreshToken)]);
     const expMs = await getJwtExpiryMs();
     if (expMs) scheduleProactiveRefresh(expMs);
+    _lastRefreshOutcome = 'ok';
     return true;
   } catch (err: any) {
     // Only wipe tokens when the server explicitly rejected them (401/403).
     // Network timeouts leave the tokens intact so the next API call can retry
     // the refresh once the server has finished waking up (Render free-tier cold start).
     if (err?.status === 401 || err?.status === 403) {
+      _lastRefreshOutcome = 'rejected';
       await Promise.all([clearToken(), clearRefreshToken()]);
+    } else {
+      _lastRefreshOutcome = 'unreachable';
     }
     return false;
   }
@@ -259,19 +272,19 @@ export const tryRefreshTokens = (): Promise<boolean> => {
 
 // Validates the stored JWT locally (expiry check) and refreshes if needed.
 // Safe to call at app launch — avoids a network round-trip when token is still fresh.
-export const validateSession = async (): Promise<'valid' | 'refreshed' | 'expired'> => {
+export const validateSession = async (): Promise<'valid' | 'refreshed' | 'expired' | 'unreachable'> => {
   const token = await getToken();
   if (!token) {
     const ok = await tryRefreshTokens();
-    return ok ? 'refreshed' : 'expired';
+    return ok ? 'refreshed' : getLastRefreshOutcome() === 'unreachable' ? 'unreachable' : 'expired';
   }
   const payload = decodeJwtPayload(token);
   // If we can't decode, trust the token and let the server reject if stale.
   if (typeof payload?.exp !== 'number') return 'valid';
   if (payload.exp * 1000 > Date.now()) return 'valid';
-  // Token expired — attempt silent refresh.
+  // Token expired — attempt silent refresh. Server unreachable ≠ session over.
   const ok = await tryRefreshTokens();
-  return ok ? 'refreshed' : 'expired';
+  return ok ? 'refreshed' : getLastRefreshOutcome() === 'unreachable' ? 'unreachable' : 'expired';
 };
 
 // ── Generic fetch wrapper ────────────────────────────────────────────────────
@@ -286,7 +299,14 @@ const fetchAPI = async <T>(
 ): Promise<T> => {
   const baseUrl = await getBaseUrl();
 
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  // 'no-cache' makes the server send fresh data instead of "304 Not Modified" when Android's HTTP
+  // layer adds If-None-Match by itself. A 304 has no body, so any unchanged list (tables, menu…)
+  // used to fail with "Failed to load" — e.g. Floor Map showed no tables.
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-cache',
+    Pragma: 'no-cache',
+  };
   if (!skipAuth) {
     const token = await getToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -297,12 +317,17 @@ const fetchAPI = async <T>(
 
   let lastError: Error = new Error('Unknown error');
 
+  let bustCache = false;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    // After a 304, retry with a unique URL so no cache can answer it.
+    const url = bustCache
+      ? `${baseUrl}${endpoint}${endpoint.includes('?') ? '&' : '?'}_ts=${Date.now()}`
+      : `${baseUrl}${endpoint}`;
 
     try {
-      const response = await fetch(`${baseUrl}${endpoint}`, {
+      const response = await fetch(url, {
         ...options,
         headers: mergedHeaders,
         signal: controller.signal,
@@ -316,7 +341,8 @@ const fetchAPI = async <T>(
         // next attempt (without conditional headers) gets a full 200 response.
         // This happens when Android's OkHttp layer adds If-None-Match automatically.
         if (response.status === 304) {
-          lastError = new Error('Not Modified');
+          lastError = new Error('Could not refresh data. Pull down to try again.');
+          bustCache = true;
           continue;
         }
 
@@ -328,7 +354,13 @@ const fetchAPI = async <T>(
           if (refreshed) {
             return fetchAPI<T>(endpoint, options, skipAuth, retries, true);
           }
-          // Both tokens exhausted — notify AuthContext to clear state and redirect.
+          if (getLastRefreshOutcome() === 'unreachable') {
+            // Server slow / waking up / network blip — keep the user logged in and let them retry.
+            const err: any = new Error('Server is not responding. Please try again in a moment.');
+            err.code = 'REFRESH_UNREACHABLE';
+            throw err;
+          }
+          // Refresh token really rejected — notify AuthContext to clear state and redirect.
           emitSessionExpired().catch(() => {});
           const err: any = new Error('Session expired. Please login again.');
           err.code = 'SESSION_EXPIRED';
@@ -561,11 +593,15 @@ export const uploadPlaceholderImage = async (sourceUrl: string): Promise<string>
 // ==================== ORDERS ====================
 
 export const getOrders = (
-  params?: Record<string, string>
+  params?: Record<string, string | string[]>
 ): Promise<{ orders: Order[]; total: number; page: number; pages: number }> => {
-  const query = params
-    ? '?' + new URLSearchParams(params).toString()
-    : '';
+  // Arrays become repeated keys (?status=a&status=b) — the backend turns those into $in.
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) {
+    if (Array.isArray(v)) v.forEach(x => sp.append(k, x)); else sp.append(k, v);
+  }
+  const qs = sp.toString();
+  const query = qs ? '?' + qs : '';
   return fetchAPI(`/orders${query}`);
 };
 
@@ -964,6 +1000,10 @@ export const rejectHotel = (id: string, reason: string): Promise<{ message: stri
   return superAdminFetch(`/superadmin/hotels/${id}/reject`, { method: 'PUT', body: JSON.stringify({ reason }) });
 };
 
+/** Support unlock: clears the chosen write-once legal/bank fields so the hotel can re-enter them. */
+export const unlockHotelLegal = (id: string, fields: string[]): Promise<{ message: string; fields: string[] }> =>
+  superAdminFetch(`/superadmin/hotels/${id}/legal-unlock`, { method: 'PATCH', body: JSON.stringify({ fields }) });
+
 export const suspendHotel = (id: string): Promise<{ message: string }> => {
   return superAdminFetch(`/superadmin/hotels/${id}/suspend`, { method: 'PUT' });
 };
@@ -1119,6 +1159,9 @@ export const validateCoupon = (code: string, orderTotal: number, customerId?: st
 export const deactivateCoupon = (id: string): Promise<{ coupon: Coupon }> =>
   fetchAPI(`/coupons/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive: false }) });
 
+export const activateCoupon = (id: string): Promise<{ coupon: Coupon }> =>
+  fetchAPI(`/coupons/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive: true }) });
+
 // ==================== GIFT VOUCHERS ====================
 
 export const getGiftVouchers = (params?: { page?: number; active?: boolean }): Promise<{ vouchers: GiftVoucher[]; total: number }> => {
@@ -1158,8 +1201,10 @@ export const getWalletHistory = (customerId: string, page = 1): Promise<{ wallet
 // ==================== EXPENSES ====================
 
 export const getExpenses = (params?: { date?: string; from?: string; to?: string }): Promise<Expense[]> => {
-  const q = params ? '?' + new URLSearchParams(params as any).toString() : '';
-  return fetchAPI<Expense[]>(`/expenses${q}`);
+  const q = '?' + new URLSearchParams({ ...(params as any), limit: '200' }).toString();
+  // Backend returns { expenses, total, limit, skip }; older builds returned an array.
+  return fetchAPI<{ expenses?: Expense[] } | Expense[]>(`/expenses${q}`).then((r) =>
+    Array.isArray(r) ? r : (r?.expenses ?? []));
 };
 
 export const getPnLReport = (params?: { date?: string; from?: string; to?: string }): Promise<PnLReport> => {
@@ -1179,8 +1224,10 @@ export const deleteExpense = (id: string): Promise<void> =>
 // ==================== WASTE LOGS ====================
 
 export const getWasteLogs = (date?: string): Promise<WasteLog[]> => {
-  const q = date ? `?date=${date}` : '';
-  return fetchAPI<WasteLog[]>(`/waste${q}`);
+  const q = '?' + new URLSearchParams({ ...(date ? { date } : {}), limit: '200' }).toString();
+  // Backend returns { logs, total, limit, skip }; older builds returned an array.
+  return fetchAPI<{ logs?: WasteLog[] } | WasteLog[]>(`/waste${q}`).then((r) =>
+    Array.isArray(r) ? r : (r?.logs ?? []));
 };
 
 export const getWasteAnalytics = (date?: string): Promise<{
@@ -1272,7 +1319,9 @@ export const getChatTables = (): Promise<any[]> =>
   fetchAPI('/chat');
 
 export const getChatMessages = (tableNumber: string): Promise<any[]> =>
-  fetchAPI(`/chat/${tableNumber}`);
+  // Backend returns { messages, total, limit, skip }; older builds returned an array.
+  fetchAPI<any>(`/chat/${tableNumber}`).then((r) =>
+    Array.isArray(r) ? r : (r?.messages ?? []));
 
 export const markChatRead = (tableNumber: string): Promise<void> =>
   fetchAPI(`/chat/${tableNumber}/read`, { method: 'PATCH' });
@@ -1636,6 +1685,31 @@ export const createWaiterOrder = async (payload: WaiterOrderPayload): Promise<{ 
   return data;
 };
 
+/** Cashier counter order: a table order (dine-in) or a takeaway parcel. */
+export const createCashierOrder = async (
+  payload: WaiterOrderPayload,
+  opts: { takeaway: boolean },
+): Promise<{ _id: string; orderNumber: string }> => {
+  const [base, token] = await Promise.all([getBaseUrl(), getCashierToken()]);
+  const res = await staffFetch(`${base}/orders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ ...payload, isParcel: opts.takeaway, orderSource: opts.takeaway ? 'takeaway' : 'dine-in' }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error((data as any).message || 'Failed to create order');
+  return data;
+};
+
+/** Tables for the cashier's New Order picker. */
+export const getCashierTables = async (): Promise<Table[]> => {
+  const [base, token] = await Promise.all([getBaseUrl(), getCashierToken()]);
+  const res = await staffFetch(`${base}/tables`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return Array.isArray(data) ? data : (data?.tables ?? data?.data ?? []);
+};
+
 export const getWaiterOrders = async (): Promise<WaiterOrder[]> => {
   const [base, token] = await Promise.all([getBaseUrl(), getWaiterToken()]);
   const res = await staffFetch(`${base}/orders/waiter`, {
@@ -1884,6 +1958,8 @@ export const searchOrders = async (params: {
   const res = await staffFetch(`${base}/orders?${new URLSearchParams(p).toString()}`, {
     headers: { Authorization: `Bearer ${cashierToken}` },
   });
+  // A leftover cashier token on an admin phone must not block the admin's own Bill History.
+  if (res.status === 401 && (await getToken())) return getOrders(p);
   if (res.status === 401) throw new Error('Cashier session expired. Please log in with your PIN again.');
   if (!res.ok) throw new Error('Failed to load bill history');
   return res.json();
@@ -1923,27 +1999,62 @@ export interface OnlineDeliveryOrder {
   createdAt: string;
 }
 
+/**
+ * For screens a cashier can open from the Cashier dashboard (Online Orders): use the cashier's
+ * own token when a cashier is signed in. These used the admin token only, so on a staff device
+ * (no admin login) every call returned 401 → "Session expired. Please login again."
+ * Falls back to the admin session if there is no cashier token or it was rejected.
+ */
+const staffAwareFetch = async <T>(endpoint: string, options: RequestInit = {}): Promise<T> => {
+  const cashierToken = await getCashierToken();
+  if (cashierToken) {
+    const base = await getBaseUrl();
+    const res = await staffFetch(`${base}${endpoint}`, {
+      ...options,
+      headers: { 'Content-Type': 'application/json', ...(options.headers as any), Authorization: `Bearer ${cashierToken}` },
+    });
+    if (res.status === 401 && (await getToken())) return fetchAPI<T>(endpoint, options);
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 401) throw new Error('Cashier session expired. Please log in with your PIN again.');
+    if (!res.ok) {
+      const err: any = new Error(body?.message || 'Request failed');
+      err.status = res.status; if (body?.code) err.code = body.code;
+      throw err;
+    }
+    return body as T;
+  }
+  return fetchAPI<T>(endpoint, options);
+};
+
 export const getOnlineOrders = (
   params?: { platform?: string; status?: string; date?: string; limit?: string; page?: string }
 ): Promise<{ orders: OnlineDeliveryOrder[]; total: number; page: number; pages: number }> => {
   const query = params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : '';
-  return fetchAPI(`/aggregator/orders${query}`);
+  return staffAwareFetch(`/aggregator/orders${query}`);
 };
 
 export const acceptOnlineOrder = (orderId: string, prepMinutes?: number): Promise<{ ok: boolean }> =>
-  fetchAPI(`/aggregator/orders/${orderId}/accept`, {
+  staffAwareFetch(`/aggregator/orders/${orderId}/accept`, {
     method: 'POST',
     body: JSON.stringify({ prepMinutes: prepMinutes ?? 20 }),
   });
 
 export const rejectOnlineOrder = (orderId: string, reason: string): Promise<{ ok: boolean }> =>
-  fetchAPI(`/aggregator/orders/${orderId}/reject`, {
+  staffAwareFetch(`/aggregator/orders/${orderId}/reject`, {
     method: 'POST',
     body: JSON.stringify({ reason }),
   });
 
 export const dispatchOnlineOrder = (orderId: string): Promise<{ ok: boolean }> =>
-  fetchAPI(`/aggregator/orders/${orderId}/dispatch`, { method: 'POST' });
+  staffAwareFetch(`/aggregator/orders/${orderId}/dispatch`, { method: 'POST' });
+
+/** Order status change from Online Orders — cashier token when a cashier is signed in. */
+export const updateOnlineOrderStatus = (id: string, status: Order['status']): Promise<Order> =>
+  staffAwareFetch<Order>(`/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+
+/** Socket auth for staff screens: cashier token first, else admin token. */
+export const getStaffOrAdminToken = async (): Promise<string | null> =>
+  (await getCashierToken()) || (await getToken());
 
 // ── Aggregator integration management ─────────────────────────────────────────
 
@@ -2104,7 +2215,7 @@ export interface POInput {
   vendorId:              string;
   status?:               string;
   orderDate?:            string;
-  expectedDeliveryDate?: string;
+  expectedDeliveryDate?: string | null;
   currency?:             string;
   notes?:                string;
   items:                 POItemInput[];
@@ -2345,8 +2456,11 @@ export const getPurchaseInvoice = (id: string) =>
 export const verifyPurchaseInvoice = (id: string) =>
   fetchAPI<{ invoice: Record<string, any> }>(`/purchase-invoices/${id}/verify`, { method: 'POST', body: JSON.stringify({}) });
 
-export const markPurchaseInvoicePaid = (id: string, paymentRef: string) =>
-  fetchAPI<{ invoice: Record<string, any> }>(`/purchase-invoices/${id}/mark-paid`, { method: 'POST', body: JSON.stringify({ paymentRef }) });
+export const markPurchaseInvoicePaid = (id: string, paymentRef: string, paymentMethod?: 'cash' | 'upi' | 'bank_transfer' | 'cheque' | 'card') =>
+  fetchAPI<{ invoice: Record<string, any> }>(`/purchase-invoices/${id}/mark-paid`, { method: 'POST', body: JSON.stringify({ paymentRef, paymentMethod }) });
+
+export const cancelPurchaseInvoice = (id: string, reason?: string) =>
+  fetchAPI<{ success: boolean }>(`/purchase-invoices/${id}`, { method: 'DELETE', body: JSON.stringify({ reason: reason || '' }) });
 
 // ── Payment Gateway & Transactions ───────────────────────────────────────────
 
@@ -3022,6 +3136,13 @@ export const updateModifierOption = (groupId: string, optId: string, data: Parti
 export const deleteModifierOption = (groupId: string, optId: string): Promise<ModifierGroup> =>
   fetchAPI(`/modifiers/${groupId}/options/${optId}`, { method: 'DELETE' });
 
+// Link / unlink a modifier group to a product (server checks the group belongs to this hotel).
+export const assignModifierGroupToProduct = (productId: string, modifierGroupId: string): Promise<Product> =>
+  fetchAPI(`/products/${productId}/modifier-groups`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modifierGroupId }) });
+
+export const removeModifierGroupFromProduct = (productId: string, modifierGroupId: string): Promise<Product> =>
+  fetchAPI(`/products/${productId}/modifier-groups/${modifierGroupId}`, { method: 'DELETE' });
+
 // ── Campaigns ─────────────────────────────────────────────────────────────────
 
 export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled' | 'failed';
@@ -3034,12 +3155,12 @@ export interface Campaign {
   channel:        CampaignChannel;
   status:         CampaignStatus;
   audience:       AudienceSegment;
-  templateName?:  string;
-  message?:       string;
+  messageTemplate: string;
+  waTemplateName?: string | null;
   scheduledAt?:   string | null;
   sentAt?:        string | null;
   recipientCount: number;
-  deliveredCount: number;
+  sentCount:      number;
   failedCount:    number;
   createdAt:      string;
   updatedAt:      string;
@@ -3057,7 +3178,8 @@ export const fetchCampaigns = (params?: { status?: CampaignStatus; page?: number
 
 export const createCampaign = (data: {
   name: string; channel: CampaignChannel; audience: AudienceSegment;
-  templateName?: string; message?: string; scheduledAt?: string;
+  // Backend field names: messageTemplate (required, any channel), waTemplateName (WhatsApp send).
+  messageTemplate: string; waTemplateName?: string; scheduledAt?: string;
 }): Promise<Campaign> =>
   fetchAPI('/campaigns', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
 
@@ -3067,7 +3189,7 @@ export const updateCampaign = (id: string, data: Partial<Campaign>): Promise<Cam
 export const deleteCampaign = (id: string): Promise<{ message: string }> =>
   fetchAPI(`/campaigns/${id}`, { method: 'DELETE' });
 
-export const sendCampaign = (id: string): Promise<{ message: string; recipientCount: number }> =>
+export const sendCampaign = (id: string): Promise<{ status?: string; message: string }> =>
   fetchAPI(`/campaigns/${id}/send`, { method: 'POST' });
 
 export const testSendCampaign = (id: string, phone: string): Promise<{ message: string }> =>

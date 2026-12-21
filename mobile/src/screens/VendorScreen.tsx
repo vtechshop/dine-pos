@@ -1,11 +1,11 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, TextInput, ActivityIndicator, Alert, ScrollView,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Alert, ScrollView,
   Linking, RefreshControl, KeyboardAvoidingView, Platform,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets, initialWindowMetrics } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Colors, Spacing, FontSize, BorderRadius, Shadows } from '../utils/constants';
 import { useSettings } from '../context/SettingsContext';
@@ -49,6 +49,34 @@ function fmt(n: number, sym: string) {
   return `${sym}${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
+// Sheets draw under the Android navigation bar (edge-to-edge): keep bottom buttons above it.
+const NAV_BOTTOM = initialWindowMetrics?.insets.bottom ?? 0;
+
+/** Indian mobile → 10 digits (accepts +91 / 91 / 0 prefixes, spaces, dashes); null if not valid. */
+function cleanMobile(raw: string): string | null {
+  const d = raw.replace(/[\s-]/g, '');
+  if (!/^\+?\d+$/.test(d)) return null;
+  const digits = d.replace(/^\+/, '');
+  if (/^[6-9]\d{9}$/.test(digits)) return digits;
+  if (/^0[6-9]\d{9}$/.test(digits)) return digits.slice(1);
+  if (/^91[6-9]\d{9}$/.test(digits)) return digits.slice(2);
+  return null;
+}
+
+/** wa.me needs country code + number, digits only. */
+function waNumber(mobile: string): string {
+  const d = (mobile || '').replace(/\D/g, '');
+  return d.length >= 10 ? `91${d.slice(-10)}` : d;
+}
+
+async function openLink(url: string, what: string) {
+  try {
+    await Linking.openURL(url);
+  } catch {
+    Alert.alert('Could not open', `No app found to ${what} on this phone.`);
+  }
+}
+
 function ptLabel(pt: string) {
   return PAYMENT_TERMS.find(t => t.id === pt)?.label ?? pt;
 }
@@ -75,7 +103,7 @@ function VendorRow({
         )}
         <View style={[styles.badge, { backgroundColor: vendor.isActive ? '#E8F5E9' : '#F5F5F5' }]}>
           <Text style={[styles.badgeText, { color: vendor.isActive ? '#2E7D32' : Colors.textSecondary }]}>
-            {vendor.isActive ? 'Active' : 'Off'}
+            {vendor.isActive ? 'Active' : 'Inactive'}
           </Text>
         </View>
       </View>
@@ -127,14 +155,14 @@ function DetailModal({
             <View style={styles.contactRow}>
               <TouchableOpacity
                 style={styles.contactBtn}
-                onPress={() => Linking.openURL(`tel:${vendor.mobile}`)}
+                onPress={() => void openLink(`tel:${vendor.mobile}`, 'make a call')}
               >
                 <MaterialIcons name="call" size={20} color="#1565C0" />
                 <Text style={[styles.contactBtnText, { color: '#1565C0' }]}>Call</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.contactBtn}
-                onPress={() => Linking.openURL(`https://wa.me/91${vendor.mobile.replace(/\D/g, '')}`)}
+                onPress={() => void openLink(`https://wa.me/${waNumber(vendor.mobile)}`, 'open WhatsApp')}
               >
                 <MaterialIcons name="chat" size={20} color="#2E7D32" />
                 <Text style={[styles.contactBtnText, { color: '#2E7D32' }]}>WhatsApp</Text>
@@ -142,7 +170,7 @@ function DetailModal({
               {vendor.email ? (
                 <TouchableOpacity
                   style={styles.contactBtn}
-                  onPress={() => Linking.openURL(`mailto:${vendor.email}`)}
+                  onPress={() => void openLink(`mailto:${vendor.email}`, 'send an email')}
                 >
                   <MaterialIcons name="email" size={20} color="#6A1B9A" />
                   <Text style={[styles.contactBtnText, { color: '#6A1B9A' }]}>Email</Text>
@@ -232,6 +260,21 @@ function FormModal({
   onSave:   () => void;
   onChange: (k: keyof VendorInput, v: string | number | boolean) => void;
 }) {
+  // Number fields keep their own text so decimals ("12.") and clearing the field work while typing.
+  const [creditText, setCreditText]   = useState('');
+  const [openingText, setOpeningText] = useState('');
+  useEffect(() => {
+    if (!visible) return;
+    setCreditText(form.creditLimit ? String(form.creditLimit) : '');
+    setOpeningText(form.openingBalance ? String(form.openingBalance) : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, editing]);
+  const onNumber = (key: 'creditLimit' | 'openingBalance', setText: (t: string) => void) => (t: string) => {
+    const clean = t.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+    setText(clean);
+    onChange(key, clean === '' || clean === '.' ? 0 : Number(clean));
+  };
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView
@@ -309,7 +352,7 @@ function FormModal({
               <TextInput
                 style={styles.input}
                 value={form.gstNumber ?? ''}
-                onChangeText={v => onChange('gstNumber', v.toUpperCase())}
+                onChangeText={v => onChange('gstNumber', v.toUpperCase().replace(/\s/g, '').slice(0, 15))}
                 placeholder="22AAAAA0000A1Z5"
                 placeholderTextColor={Colors.textSecondary}
                 autoCapitalize="characters"
@@ -319,7 +362,7 @@ function FormModal({
               <TextInput
                 style={styles.input}
                 value={form.pan ?? ''}
-                onChangeText={v => onChange('pan', v.toUpperCase())}
+                onChangeText={v => onChange('pan', v.toUpperCase().replace(/\s/g, '').slice(0, 10))}
                 placeholder="ABCDE1234F"
                 placeholderTextColor={Colors.textSecondary}
                 autoCapitalize="characters"
@@ -358,7 +401,7 @@ function FormModal({
               <TextInput
                 style={styles.input}
                 value={form.pincode ?? ''}
-                onChangeText={v => onChange('pincode', v)}
+                onChangeText={v => onChange('pincode', v.replace(/\D/g, '').slice(0, 6))}
                 placeholder="6 digits"
                 placeholderTextColor={Colors.textSecondary}
                 keyboardType="number-pad"
@@ -392,8 +435,9 @@ function FormModal({
             <FField label="Credit Limit">
               <TextInput
                 style={styles.input}
-                value={String(form.creditLimit ?? 0)}
-                onChangeText={v => onChange('creditLimit', parseFloat(v) || 0)}
+                value={creditText}
+                onChangeText={onNumber('creditLimit', setCreditText)}
+                placeholder="0 = no limit"
                 keyboardType="decimal-pad"
                 placeholderTextColor={Colors.textSecondary}
               />
@@ -401,8 +445,9 @@ function FormModal({
             <FField label="Opening Balance">
               <TextInput
                 style={styles.input}
-                value={String(form.openingBalance ?? 0)}
-                onChangeText={v => onChange('openingBalance', parseFloat(v) || 0)}
+                value={openingText}
+                onChangeText={onNumber('openingBalance', setOpeningText)}
+                placeholder="Amount you already owe this vendor"
                 keyboardType="decimal-pad"
                 placeholderTextColor={Colors.textSecondary}
               />
@@ -512,7 +557,17 @@ const VendorScreen: React.FC = () => {
     }
   }, [search, activeFilter]);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useFocusEffect(useCallback(() => { void loadRef.current(); }, []));
+
+  // Filter chip → reload now; typing in search → reload after a short pause (not on every key).
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) { firstRun.current = false; return; }
+    const t = setTimeout(() => { void load(); }, search ? 400 : 0);
+    return () => clearTimeout(t);
+  }, [load]);
 
   function openCreate() {
     setEditingVendor(null);
@@ -548,16 +603,40 @@ const VendorScreen: React.FC = () => {
   }
 
   async function handleSave() {
-    if (!form.businessName.trim()) { setFormError('Business name is required'); return; }
-    if (!form.mobile.trim())       { setFormError('Mobile number is required'); return; }
+    const fail = (m: string) => { setFormError(m); Alert.alert('Check the form', m); };
+    if (!form.businessName.trim()) return fail('Business name is required.');
+    if (!form.mobile.trim())       return fail('Mobile number is required.');
+    const mobile = cleanMobile(form.mobile);
+    if (!mobile) return fail('Enter a valid 10-digit mobile number.');
+    const alt = (form.alternateMobile ?? '').trim();
+    const altClean = alt ? cleanMobile(alt) : '';
+    if (altClean === null) return fail('Alternate mobile must be a valid 10-digit number, or leave it empty.');
+    if (altClean && altClean === mobile) return fail('Alternate mobile is the same as the mobile number.');
+    const email = (form.email ?? '').trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail('Enter a valid email, or leave it empty.');
+    const gst = (form.gstNumber ?? '').trim();
+    if (gst && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(gst)) return fail('GST number must be 15 characters, like 22AAAAA0000A1Z5.');
+    const pan = (form.pan ?? '').trim();
+    if (pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) return fail('PAN must be 10 characters, like ABCDE1234F.');
+    if (gst && pan && gst.slice(2, 12) !== pan) return fail('PAN does not match the PAN inside the GST number.');
+    const pin = (form.pincode ?? '').trim();
+    if (pin && !/^[1-9]\d{5}$/.test(pin)) return fail('Pincode must be 6 digits.');
+    if (!((form.creditLimit ?? 0) >= 0) || !((form.openingBalance ?? 0) >= 0)) return fail('Credit limit and opening balance cannot be negative.');
+    const payload: VendorInput = {
+      ...form,
+      businessName: form.businessName.trim(),
+      mobile,
+      alternateMobile: altClean || '',
+      email,
+    };
     setSaving(true);
     setFormError(null);
     try {
       if (editingVendor) {
-        const updated = await api.updateVendor(editingVendor._id, form);
+        const updated = await api.updateVendor(editingVendor._id, payload);
         setVendors(vs => vs.map(v => v._id === updated._id ? updated : v));
       } else {
-        const created = await api.createVendor(form);
+        const created = await api.createVendor(payload);
         setVendors(vs => [created, ...vs]);
         setTotal(t => t + 1);
       }
@@ -572,7 +651,9 @@ const VendorScreen: React.FC = () => {
   function confirmDelete(v: Vendor) {
     Alert.alert(
       'Delete Vendor',
-      `Remove "${v.businessName}"? This cannot be undone.`,
+      v.currentOutstanding > 0
+        ? `"${v.businessName}" still has ${fmt(v.currentOutstanding, sym)} outstanding. Delete anyway? This cannot be undone.\n\nTip: mark the vendor Inactive instead to keep its history.`
+        : `Remove "${v.businessName}"? This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -583,8 +664,8 @@ const VendorScreen: React.FC = () => {
               setVendors(vs => vs.filter(x => x._id !== v._id));
               setTotal(t => t - 1);
               setDetailVendor(null);
-            } catch {
-              Alert.alert('Error', 'Delete failed');
+            } catch (e) {
+              Alert.alert('Error', e instanceof Error ? e.message : 'Delete failed');
             }
           },
         },
@@ -599,8 +680,7 @@ const VendorScreen: React.FC = () => {
     <View style={[styles.container, { paddingBottom: bottom }]}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Vendors</Text>
-        <Text style={styles.headerCount}>{total}</Text>
+        <Text style={styles.headerTitle}>{total} vendor{total === 1 ? '' : 's'}</Text>
         <TouchableOpacity style={styles.addBtn} onPress={openCreate}>
           <MaterialIcons name="add" size={22} color="#fff" />
         </TouchableOpacity>
@@ -649,9 +729,10 @@ const VendorScreen: React.FC = () => {
         <View style={styles.center}>
           <MaterialIcons name="store" size={48} color={Colors.border} />
           <Text style={styles.emptyText}>
-            {search ? 'No vendors match your search' : 'No vendors yet'}
+            {search ? 'No vendors match your search'
+              : activeFilter === 'all' ? 'No vendors yet' : `No ${activeFilter} vendors`}
           </Text>
-          {!search && (
+          {!search && activeFilter === 'all' && (
             <TouchableOpacity style={styles.emptyBtn} onPress={openCreate}>
               <Text style={styles.emptyBtnText}>Add First Vendor</Text>
             </TouchableOpacity>
@@ -719,9 +800,9 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    fontSize: FontSize.lg,
-    fontWeight: '700',
-    color: Colors.text,
+    fontSize: FontSize.md,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
   headerCount: {
     fontSize: FontSize.sm,
@@ -869,7 +950,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: '85%',
-    paddingBottom: 24,
+    paddingBottom: 24 + NAV_BOTTOM,
   },
   formSheet: {
     backgroundColor: Colors.surface,
@@ -1084,7 +1165,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.sm,
+    paddingBottom: Spacing.sm + NAV_BOTTOM,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },

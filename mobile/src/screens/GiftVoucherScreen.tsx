@@ -1,8 +1,8 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, TextInput, ActivityIndicator, Alert, ScrollView,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Alert, ScrollView, StatusBar,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -60,16 +60,30 @@ const GiftVoucherScreen: React.FC = () => {
   useFocusEffect(useCallback(() => { load(1); }, [load]));
 
   const issue = async () => {
-    const amount = parseFloat(issueForm.amount);
-    if (!amount || amount <= 0) { Alert.alert('Validation', 'Amount must be > 0'); return; }
+    const amount = Number(issueForm.amount.trim());
+    if (!Number.isFinite(amount) || amount <= 0) { Alert.alert('Validation', 'Enter an amount greater than 0'); return; }
+    const phone = issueForm.issuedToPhone.replace(/\D/g, '');
+    if (phone && phone.length !== 10 && !(phone.length === 12 && phone.startsWith('91'))) {
+      Alert.alert('Validation', 'Enter a 10-digit phone number, or leave it blank'); return;
+    }
+    // Expiry: valid YYYY-MM-DD, not in the past; valid until the end of that day in India
+    // (a bare date is read as UTC midnight, which expired it at 5:30 am).
+    const exp = issueForm.expiresAt.trim();
+    let expiresAt: string | undefined;
+    if (exp) {
+      const ok = /^\d{4}-\d{2}-\d{2}$/.test(exp) && !isNaN(new Date(`${exp}T00:00:00`).getTime());
+      if (!ok) { Alert.alert('Validation', 'Enter the expiry date as YYYY-MM-DD, or leave it blank'); return; }
+      expiresAt = `${exp}T23:59:59+05:30`;
+      if (new Date(expiresAt) < new Date()) { Alert.alert('Validation', 'Expiry date is in the past'); return; }
+    }
 
     setSaving(true);
     try {
       const result = await api.issueGiftVoucher({
         amount,
         issuedToName: issueForm.issuedToName.trim() || undefined,
-        issuedToPhone: issueForm.issuedToPhone.trim() || undefined,
-        expiresAt: issueForm.expiresAt.trim() || undefined,
+        issuedToPhone: phone ? phone.slice(-10) : undefined,
+        expiresAt,
       });
       setShowIssueModal(false);
       setIssueForm({ amount: '', issuedToName: '', issuedToPhone: '', expiresAt: '' });
@@ -91,8 +105,9 @@ const GiftVoucherScreen: React.FC = () => {
     try {
       const result = await api.checkGiftVoucher(code);
       setCheckResult(result);
-    } catch {
-      setCheckResult({ valid: false, message: 'Failed to check voucher' });
+    } catch (err: any) {
+      // The server answers 400/404 with the reason (expired, no balance, not found…).
+      setCheckResult({ valid: false, message: err?.message || 'Failed to check voucher' });
     } finally {
       setChecking(false);
     }
@@ -100,8 +115,8 @@ const GiftVoucherScreen: React.FC = () => {
 
   const redeem = async () => {
     if (!checkResult?.voucher) return;
-    const amount = parseFloat(redeemAmount);
-    if (!amount || amount <= 0) { Alert.alert('Validation', 'Enter redemption amount'); return; }
+    const amount = Number(redeemAmount.trim());
+    if (!Number.isFinite(amount) || amount <= 0) { Alert.alert('Validation', 'Enter redemption amount'); return; }
     if (amount > checkResult.voucher.balance) {
       Alert.alert('Validation', `Cannot redeem more than balance (${fmt(checkResult.voucher.balance)})`);
       return;
@@ -296,7 +311,7 @@ const GiftVoucherScreen: React.FC = () => {
       )}
 
       {/* Issue Modal */}
-      <Modal visible={showIssueModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowIssueModal(false)}>
+      <Modal visible={showIssueModal} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent onRequestClose={() => setShowIssueModal(false)}>
         <View style={styles.modal}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Issue Gift Voucher</Text>
@@ -305,7 +320,7 @@ const GiftVoucherScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
+          <ScrollView style={styles.modalBody} contentContainerStyle={{ paddingBottom: bottom }} keyboardShouldPersistTaps="handled">
             <Text style={styles.fieldLabel}>Amount ({cur}) *</Text>
             <TextInput
               style={styles.input}
@@ -446,6 +461,8 @@ const styles = StyleSheet.create({
   // Modal
   modal: { flex: 1, backgroundColor: Colors.background },
   modalHeader: {
+    // Drawn under the Android status bar (statusBarTranslucent) — keep the title below it.
+    paddingTop: (StatusBar.currentHeight ?? 0) + Spacing.md,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     padding: Spacing.md, backgroundColor: Colors.surface,
     borderBottomWidth: 1, borderBottomColor: Colors.border,

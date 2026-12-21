@@ -1,18 +1,20 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, FlatList, ScrollView,
-  ActivityIndicator, StatusBar, Modal, Alert, TextInput,
+  ActivityIndicator, StatusBar, Alert, TextInput,
 } from 'react-native';
+import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { io, Socket } from 'socket.io-client';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { RootStackParamList, Settings, Order } from '../types';
+import { RootStackParamList, Settings, Order, Table } from '../types';
 import {
   getCashierOrders, clearCashierToken, markOrderCompleteCashier,
   getCashierToken, getStoredHotelId, getSocketUrl, getBaseUrl, getSettings, CashierOrder,
+  getCashierTables,
 } from '../services/api';
 import { CASHIER_PROFILE_KEY } from './CashierLoginScreen';
 import { setupNotifications } from '../utils/notifications';
@@ -50,6 +52,30 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const [orders, setOrders] = useState<CashierOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'active' | 'completed'>('active');
+  // New Order: pick Takeaway or a table, then take the order on the shared order screen.
+  const [pickerOpen, setPickerOpen]   = useState(false);
+  const [tables, setTables]           = useState<Table[]>([]);
+  const [tablesLoading, setTablesLoading] = useState(false);
+
+  const openNewOrder = async () => {
+    setPickerOpen(true);
+    setTablesLoading(true);
+    try {
+      const list = await getCashierTables();
+      setTables([...list].sort((a: any, b: any) => (Number(a.number) || 0) - (Number(b.number) || 0)));
+    } catch {
+      setTables([]);
+    } finally {
+      setTablesLoading(false);
+    }
+  };
+
+  const startOrder = (takeaway: boolean, table?: Table) => {
+    setPickerOpen(false);
+    navigation.navigate('WaiterTakeOrder', takeaway
+      ? { tableNumber: 'Takeaway', mode: 'cashier', takeaway: true }
+      : { tableNumber: String((table as any).number), tableName: (table as any).name || '', mode: 'cashier' });
+  };
   const [cashierName, setCashierName] = useState('');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [socketLost, setSocketLost] = useState(false);
@@ -293,7 +319,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
         if (!mountedRef.current) return;
         const label = orderLabel(data.tableNumber, data.orderNumber);
         if (data.status === 'ready') {
-          const ev = NotificationSvc.handle('order_ready', 'cashier', data.orderId, '✅ Order Ready!', `${label} is ready to serve`);
+          const ev = NotificationSvc.handle('order_ready', 'cashier', data.orderId, 'Order Ready!', `${label} is ready to serve`);
           if (ev) showToast(ev);
           incCashierBadge();
         } else if (data.status === 'preparing') {
@@ -386,7 +412,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
         <View style={[styles.orderTypeBanner, item.isParcel ? styles.orderTypeBannerTakeaway : styles.orderTypeBannerDineIn]}>
           <MaterialIcons name={item.isParcel ? 'shopping-bag' : 'restaurant'} size={14} color={item.isParcel ? Colors.warning : Colors.primary} />
           <Text style={[styles.orderTypeBannerText, { color: item.isParcel ? Colors.warning : Colors.primary }]}>
-            {item.isParcel ? '🛍 TAKEAWAY' : '🍽 DINE IN'}
+            {item.isParcel ? 'TAKEAWAY' : 'DINE IN'}
           </Text>
         </View>
         <View style={styles.cardHeader}>
@@ -530,7 +556,9 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={{ position: 'relative' }}>
-            <Text style={{ fontSize: 22 }}>💰</Text>
+            <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center' }}>
+              <MaterialIcons name="point-of-sale" size={22} color={Colors.primary} />
+            </View>
             {cashierBadge > 0 && (
               <View style={{ position: 'absolute', top: -6, right: -8 }}>
                 <UnreadBadge count={cashierBadge} />
@@ -604,6 +632,52 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={[styles.quickNavText, { color: Colors.primary }]}>Bill History</Text>
         </TouchableOpacity>
       </View>
+
+      <TouchableOpacity
+        style={styles.newOrderBtn}
+        onPress={openNewOrder}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="New order"
+      >
+        <MaterialIcons name="add-circle-outline" size={20} color={Colors.white} />
+        <Text style={styles.newOrderText}>New Order</Text>
+      </TouchableOpacity>
+
+      <Modal visible={pickerOpen} transparent animationType="slide" onRequestClose={() => setPickerOpen(false)}>
+        <View style={styles.pickerRoot}>
+          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setPickerOpen(false)} />
+          <View style={[styles.pickerSheet, { paddingBottom: Spacing.lg + bottom }]}>
+            <Text style={styles.pickerTitle}>New Order</Text>
+            <TouchableOpacity style={styles.takeawayBtn} onPress={() => startOrder(true)} activeOpacity={0.85}>
+              <MaterialIcons name="shopping-bag" size={22} color={Colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.takeawayText}>Takeaway</Text>
+                <Text style={styles.pickerSub}>Parcel order, no table</Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={22} color={Colors.textMuted} />
+            </TouchableOpacity>
+            <Text style={styles.pickerLabel}>DINE-IN · SELECT TABLE</Text>
+            {tablesLoading ? (
+              <ActivityIndicator color={Colors.primary} style={{ marginVertical: Spacing.lg }} />
+            ) : tables.length === 0 ? (
+              <Text style={styles.pickerSub}>No tables yet. Ask your admin to add tables in Floor Map.</Text>
+            ) : (
+              <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={styles.tableGrid}>
+                {tables.map((t: any) => (
+                  <TouchableOpacity key={t._id || String(t.number)} style={styles.tableChip} onPress={() => startOrder(false, t)} activeOpacity={0.85}>
+                    <Text style={styles.tableChipNum}>T{t.number}</Text>
+                    {!!t.name && <Text style={styles.tableChipName} numberOfLines={1}>{t.name}</Text>}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+            <TouchableOpacity style={styles.pickerCancel} onPress={() => setPickerOpen(false)}>
+              <Text style={styles.pickerCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <View style={styles.tabs}>
         {(['active', 'completed'] as const).map(t => (
@@ -747,7 +821,9 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
         contentContainerStyle={{ padding: Spacing.lg, paddingBottom: bottom + 32 }}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
-            <Text style={{ fontSize: 40 }}>{q ? '🔍' : tab === 'active' ? '✅' : '📋'}</Text>
+            <View style={{ width: 72, height: 72, borderRadius: 20, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center' }}>
+              <MaterialIcons name={q ? 'search' : tab === 'active' ? 'check-circle' : 'assignment'} size={40} color={Colors.primary} />
+            </View>
             <Text style={styles.emptyText}>
               {q ? 'No orders match your search' : tab === 'active' ? 'No active orders' : 'No completed orders today'}
             </Text>
@@ -846,6 +922,34 @@ const styles = StyleSheet.create({
   },
   quickNavDivider: { width: 1, backgroundColor: Colors.border, marginVertical: 8 },
   quickNavText: { fontSize: FontSize.sm, fontWeight: '800' },
+  newOrderBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginHorizontal: Spacing.md, marginTop: Spacing.sm, paddingVertical: 12,
+    borderRadius: BorderRadius.md, backgroundColor: Colors.primary,
+  },
+  newOrderText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '800' },
+  pickerRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
+  pickerSheet: {
+    backgroundColor: Colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20,
+    paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg, gap: Spacing.sm,
+  },
+  pickerTitle: { fontSize: FontSize.lg, fontWeight: '800', color: Colors.text },
+  pickerLabel: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textSecondary, letterSpacing: 0.8, marginTop: Spacing.sm },
+  pickerSub: { fontSize: FontSize.sm, color: Colors.textSecondary },
+  takeawayBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: Spacing.md,
+    borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.background,
+  },
+  takeawayText: { fontSize: FontSize.md, fontWeight: '800', color: Colors.text },
+  tableGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingBottom: Spacing.sm },
+  tableChip: {
+    width: 76, paddingVertical: 12, alignItems: 'center', borderRadius: BorderRadius.md,
+    borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.background,
+  },
+  tableChipNum: { fontSize: FontSize.md, fontWeight: '800', color: Colors.text },
+  tableChipName: { fontSize: FontSize.xs, color: Colors.textSecondary, maxWidth: 68 },
+  pickerCancel: { alignItems: 'center', paddingVertical: 12 },
+  pickerCancelText: { fontSize: FontSize.md, fontWeight: '700', color: Colors.textSecondary },
   tabs: {
     flexDirection: 'row', backgroundColor: Colors.surface,
     borderBottomWidth: 1, borderBottomColor: Colors.border,

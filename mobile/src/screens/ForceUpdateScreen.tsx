@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Linking, Platform } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 
@@ -15,7 +16,9 @@ export default function ForceUpdateScreen({ route }: Props) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.icon}>🚀</Text>
+      <View style={styles.iconWrap}>
+        <MaterialIcons name="system-update" size={48} color="#E8380D" />
+      </View>
       <Text style={styles.title}>Update Required</Text>
       <Text style={styles.subtitle}>Version {minimumVersion} or higher is required</Text>
       <Text style={styles.body}>
@@ -40,9 +43,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 32,
   },
-  icon: {
-    fontSize: 64,
-    marginBottom: 16,
+  iconWrap: {
+    width: 88,
+    height: 88,
+    borderRadius: 24,
+    backgroundColor: '#E8380D1A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
   },
   title: {
     fontSize: 26,

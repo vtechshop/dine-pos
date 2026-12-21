@@ -673,11 +673,13 @@ const styles = StyleSheet.create({
   bannerSub:     { fontSize: FontSize.xs, marginTop: 2 },
 
   // Jobs tab
+  // flexGrow 0: a horizontal ScrollView in a column otherwise stretches to fill the screen height.
   statsScroll: {
+    flexGrow: 0,
     backgroundColor: Colors.surface,
     borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
-  statsRow:  { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, gap: Spacing.sm },
+  statsRow:  { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, gap: Spacing.sm, alignItems: 'center' },
   statsPill: {
     paddingHorizontal: Spacing.md, paddingVertical: 8,
     borderRadius: BorderRadius.md, borderWidth: 1,
@@ -687,10 +689,11 @@ const styles = StyleSheet.create({
   statsLabel: { fontSize: FontSize.xs, fontWeight: '700', textTransform: 'capitalize', marginTop: 1 },
 
   filterScroll: {
+    flexGrow: 0,
     backgroundColor: Colors.surface,
     borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
-  filterRow:     { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, gap: Spacing.sm },
+  filterRow:     { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, gap: Spacing.sm, alignItems: 'center' },
   chip: {
     paddingHorizontal: Spacing.md, paddingVertical: 7,
     borderRadius: BorderRadius.round, borderWidth: 1.5, borderColor: Colors.border,

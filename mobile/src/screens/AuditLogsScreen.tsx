@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: FontSize.xl, fontWeight: '800', color: Colors.text },
   totalCount:  { fontSize: FontSize.sm, color: Colors.textMuted, fontWeight: '600' },
 
-  filterBar:        { maxHeight: 48, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  filterBar:        { flexGrow: 0, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border },
   filterBarContent: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, gap: Spacing.sm, alignItems: 'center' as const },
   filterChip: {
     paddingHorizontal: Spacing.md, paddingVertical: 6, borderRadius: BorderRadius.round,
