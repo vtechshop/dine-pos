@@ -2,11 +2,10 @@ import bcrypt from 'bcryptjs';
 import { randomInt } from 'crypto';
 import mongoose from 'mongoose';
 import Settings from '../models/Settings';
-import Category from '../models/Category';
 import Table from '../models/Table';
 
 /**
- * Default settings, menu categories and tables for a hotel. Safe to run again ($setOnInsert).
+ * Default settings and tables for a hotel (no menu categories: the owner adds their own). Safe to run again ($setOnInsert).
  * withKitchenPin (default true, used at approval): also give the kitchen a PIN. A hotel whose
  * owner already set up before approval (see prepareHotelForSetup) has settings without a PIN;
  * that empty PIN is filled here, so the returned PIN is the one stored.
@@ -40,23 +39,9 @@ export const bootstrapNewHotel = async (
     await Settings.updateOne({ hotelId: id, kitchenPin: { $in: ['', null] } }, { $set: { kitchenPin: pinHash } });
   }
 
-  const defaultCategories = [
-    { name: 'Meals',          icon: 'restaurant',            color: '#FF6B35', sortOrder: 1 },
-    { name: 'Biryani',        icon: 'lunch-dining',          color: '#E91E63', sortOrder: 2 },
-    { name: 'Starters',       icon: 'local-fire-department', color: '#FF5722', sortOrder: 3 },
-    { name: 'Drinks',         icon: 'local-cafe',            color: '#4CAF50', sortOrder: 4 },
-    { name: 'Snacks',         icon: 'fastfood',              color: '#FF9800', sortOrder: 5 },
-    { name: 'Desserts',       icon: 'cake',                  color: '#9C27B0', sortOrder: 6 },
-    { name: 'Juice & Shakes', icon: 'local-bar',             color: '#00BCD4', sortOrder: 7 },
-  ];
-
-  for (const cat of defaultCategories) {
-    await Category.findOneAndUpdate(
-      { hotelId: id, name: cat.name },
-      { $setOnInsert: { hotelId: id, ...cat, isActive: true, isDeleted: false } },
-      { upsert: true }
-    ).catch(() => {});
-  }
+  // No ready-made menu categories (owner, 21 Dec 2026: "let them create categories, don't show
+  // them already") — the setup guide walks the owner through adding their own. Hotels made before
+  // keep the ones they have.
 
   for (let i = 1; i <= 5; i++) {
     await Table.findOneAndUpdate(
@@ -82,7 +67,7 @@ export const bootstrapNewHotel = async (
 
 /**
  * Owner signs in before approval to set up (owner, 21 Dec 2026): give them the same default
- * settings, categories and tables, but no kitchen PIN yet — that is made and sent at approval.
+ * settings and tables, but no kitchen PIN yet — that is made and sent at approval.
  */
 export const prepareHotelForSetup = (
   hotelId: string | mongoose.Types.ObjectId,

@@ -168,6 +168,23 @@ router.put('/hotels/:id/approve', superAdminAuth, async (req: Request, res: Resp
       ? { adminId: requested.requestedAdminId, hash: requested.requestedPasswordHash }
       : null;
 
+    // Owner, 21 Dec 2026: GST, FSSAI and PAN are a must before approval. An owner who chose a
+    // login can sign in before approval and add them (Settings → Legal), so wait for them.
+    // (Older registrations without a chosen login cannot sign in before approval: not held up.)
+    if (requested?.requestedAdminId && requested.requestedPasswordHash) {
+      const legal = await Settings.findOne({ hotelId: req.params.id })
+        .select('gstNumber fssaiNumber panNumber').lean() as { gstNumber?: string; fssaiNumber?: string; panNumber?: string } | null;
+      const missing = ([['GST', legal?.gstNumber], ['FSSAI', legal?.fssaiNumber], ['PAN', legal?.panNumber]] as const)
+        .filter(([, v]) => !String(v ?? '').trim()).map(([k]) => k);
+      if (missing.length) {
+        return res.status(409).json({
+          code: 'LEGAL_DETAILS_MISSING',
+          missing,
+          message: `The owner has not added the legal details yet (${missing.join(', ')}). They can sign in with their chosen login and fill them in Settings → Legal; approve after that.`,
+        });
+      }
+    }
+
     // Generate credentials FIRST (before DB write) to avoid partial-write on retry
     let adminId = ownerLogin?.adminId ?? '';
     for (let attempt = 0; !adminId && attempt < 10; attempt++) {

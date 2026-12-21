@@ -146,3 +146,18 @@ describe('SWP-3 — kitchen PIN', () => {
     expect(await require('bcryptjs').compare(out.kitchenPin, update.$set.kitchenPin)).toBe(true);
   });
 });
+
+describe('SWP-4 — no ready-made menu categories (owner, 21 Dec 2026)', () => {
+  it('a new hotel gets tables but no categories; the owner adds their own', async () => {
+    const Category = CategoryModel as unknown as Record<string, jest.Mock>;
+    const Table = TableModel as unknown as Record<string, jest.Mock>;
+    Category.findOneAndUpdate.mockClear();
+    Table.findOneAndUpdate.mockClear().mockReturnValue(Promise.resolve({}));
+    (SettingsModel as any).findOneAndUpdate.mockResolvedValue({});
+    (SettingsModel as any).updateOne.mockResolvedValue({});
+    await prepareHotelForSetup(HOTEL_ID, { hotelName: 'Bava hotal' });
+    await bootstrapNewHotel(HOTEL_ID, { hotelName: 'Bava hotal' });
+    expect(Category.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(Table.findOneAndUpdate).toHaveBeenCalledTimes(10);
+  });
+});

@@ -5,7 +5,7 @@
 // Pure — tested in utils/__tests__/setupLock.test.ts.
 import type { SetupStep } from './getStarted';
 
-export const REQUIRED_STEP_KEYS = ['details', 'tables', 'categories', 'items'] as const;
+export const REQUIRED_STEP_KEYS = ['details', 'legal', 'tables', 'categories', 'items'] as const;
 
 /**
  * The steps that must be done before the rest of DinePOS opens. The tables step is left out

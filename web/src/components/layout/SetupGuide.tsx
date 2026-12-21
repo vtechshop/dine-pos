@@ -17,7 +17,7 @@ export function SetupGuideBar() {
   const navigate = useNavigate();
   if (!locked || required.length === 0) return null;
 
-  const here = stepOnPage(required, pathname);
+  const here = stepOnPage(required, pathname, search);
   const step = here ?? nextStep(required);
   if (!step) return null;
   const index = required.indexOf(step);

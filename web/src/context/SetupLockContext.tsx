@@ -68,7 +68,9 @@ export function SetupLockProvider({ children }: { children: ReactNode }) {
   // Once unlocked in this session, stay unlocked (no more checks).
   const unlockedRef = useRef(false);
 
-  const steps = useMemo(() => (counts ? setupSteps(settings, counts) : []), [settings, counts]);
+  // Waiting for approval: the legal details (GST, FSSAI, PAN) are a step too (owner, 21 Dec 2026).
+  const legalStep = Boolean(isAdmin && settings?.approvalPending === true);
+  const steps = useMemo(() => (counts ? setupSteps(settings, counts, { legal: legalStep }) : []), [settings, counts, legalStep]);
   // Setting up before approval: only the setup pages, whatever the steps (the server says the same).
   const approvalPending = Boolean(isAdmin && settings?.approvalPending === true);
   const locked = approvalPending

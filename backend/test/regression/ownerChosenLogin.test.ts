@@ -28,6 +28,10 @@ jest.mock('../../src/services/bootstrapHotel', () => ({
   bootstrapNewHotel: jest.fn().mockResolvedValue({ kitchenPin: '4821' }),
   prepareHotelForSetup: jest.fn().mockResolvedValue({ kitchenPin: '' }),
 }));
+jest.mock('../../src/models/Settings', () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() },
+}));
 jest.mock('../../src/models/RefreshToken', () => ({
   __esModule: true,
   default: { create: jest.fn().mockResolvedValue({}), findOneAndUpdate: jest.fn() },
@@ -187,9 +191,28 @@ describe('OL-3 — approval', () => {
   const approve = routeHandler(saRouter, 'put', '/hotels/:id/approve');
   const approvedDoc = (set: any) => ({ _id: HOTEL_ID, hotelName: 'Bava Hotel', ownerName: 'Prem', phone: '9123556683', email: 'bava@example.com', ...set });
 
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const Settings = require('../../src/models/Settings').default as Record<string, jest.Mock>;
+  const legalFilled = { gstNumber: '33AABCU9603R1ZX', fssaiNumber: '10022021000123', panNumber: 'AABCU9603R' };
+
   beforeEach(() => {
     Hotel.findOneAndUpdate.mockImplementation((_f: any, u: any) => q(approvedDoc(u.$set)));
     Hotel.findByIdAndUpdate.mockResolvedValue(null);
+    Settings.findOne.mockImplementation(() => q(legalFilled));
+  });
+
+  it('owner with a chosen login has not added GST / FSSAI / PAN → 409, nothing approved', async () => {
+    // Owner, 21 Dec 2026: "this is mandatory … then only superadmin will approve".
+    Hotel.findById.mockImplementation(() => q({ requestedAdminId: 'bavahotel', requestedPasswordHash: 'h' }));
+    Hotel.exists.mockResolvedValue(null);
+    Hotel.findOneAndUpdate.mockClear();
+    Settings.findOne.mockImplementation(() => q({ gstNumber: '33AABCU9603R1ZX', fssaiNumber: '', panNumber: '' }));
+    const res = mockRes();
+    await approve({ params: { id: HOTEL_ID }, body: {} }, res);
+    expect(res.statusCode).toBe(409);
+    expect(res.body.code).toBe('LEGAL_DETAILS_MISSING');
+    expect(res.body.missing).toEqual(['FSSAI', 'PAN']);
+    expect(Hotel.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('uses the chosen ID and password hash; Super Admin and WhatsApp never get a password', async () => {

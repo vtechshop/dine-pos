@@ -7,6 +7,7 @@ import { useSetupLock } from '../../context/SetupLockContext';
 import { useSettings } from '../../context/SettingsContext';
 import { stepNeed } from '../../utils/getStarted';
 import { PendingApprovalBar, SetupDoneBar, SetupGuideBar } from './SetupGuide';
+import { SetupCoach } from './SetupCoach';
 
 const PAGE_NAMES: Record<string, string> = {
   '/orders': 'Orders', '/kitchen': 'Kitchen', '/cashier': 'New Order', '/customers': 'Customers',
@@ -84,6 +85,7 @@ export function SetupGate({ children }: { children: ReactNode }) {
     <div data-print-expand className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {approvalPending && <PendingApprovalBar />}
       {guide ? <SetupGuideBar /> : justUnlocked ? <SetupDoneBar /> : null}
+      {guide && <SetupCoach />}
       <div data-print-expand className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
     </div>
   );

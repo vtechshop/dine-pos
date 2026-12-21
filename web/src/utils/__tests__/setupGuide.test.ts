@@ -57,3 +57,51 @@ describe('setting up before approval (owner, 21 Dec 2026)', () => {
     }
   });
 });
+
+describe('legal details before approval (owner, 21 Dec 2026: "this is mandatory")', () => {
+  it('only a hotel waiting for approval gets the legal step; it needs GST, FSSAI and PAN', async () => {
+    const { missingLegal } = await import('../getStarted');
+    const d = { hotelName: 'A', phone: '1', address: 'x' };
+    const c = { ...none, tables: 5, categories: 1, items: 1 };
+    expect(lockSteps(setupSteps(d, c)).map(s => s.key)).toEqual(['details', 'tables', 'categories', 'items']);
+    const pending = lockSteps(setupSteps(d, c, { legal: true }));
+    expect(pending.map(s => s.key)).toEqual(['details', 'legal', 'tables', 'categories', 'items']);
+    expect(nextStep(pending)?.key).toBe('legal');
+    expect(stepNeed(pending[1], { ...d, gstNumber: '33AABCU9603R1ZX' })).toBe('Fill in: FSSAI, PAN and bank details');
+    expect(missingLegal({ gstNumber: 'x', fssaiNumber: 'y', panNumber: 'z' })).toEqual([]);
+    const filled = lockSteps(setupSteps({ ...d, gstNumber: 'x', fssaiNumber: 'y', panNumber: 'z' }, c, { legal: true }));
+    expect(nextStep(filled)).toBeNull();
+  });
+});
+
+describe('sticky notes on each step (owner, 21 Dec 2026: "teach them how to do everything")', () => {
+  it('point at the empty box or the button to press, with a fallback tab', async () => {
+    const { coachNotes } = await import('../getStarted');
+    const steps = lockSteps(setupSteps({ hotelName: 'A', phone: '', address: '' }, none, { legal: true }));
+    const by = (k: string) => steps.find(s => s.key === k)!;
+    expect(coachNotes(by('details'), { hotelName: 'A' }).map(n => n.sel))
+      .toEqual(['[data-coach="details-phone"]', '[data-coach="details-address"]']);
+    expect(coachNotes(by('legal'), {}).map(n => n.sel)).toEqual([
+      '[data-coach="legal-gstNumber"]', '[data-coach="legal-fssaiNumber"]', '[data-coach="legal-panNumber"]', '[data-coach="tab-legal"]',
+    ]);
+    expect(coachNotes(by('tables'), {}).map(n => n.sel)).toEqual(['[data-coach="tables"]']);
+    expect(coachNotes(by('categories'), {}).map(n => n.sel)).toEqual(['[data-coach="categories"]', '[data-coach="tab-categories"]']);
+    expect(coachNotes(by('items'), {}).map(n => n.sel)).toEqual(['[data-coach="items"]', '[data-coach="tab-items"]']);
+    for (const s of steps) for (const n of coachNotes(s, {})) expect(n.text.length).toBeLessThan(120); // a quick read
+  });
+});
+
+describe('the step shown for the exact page and tab', () => {
+  it('a step just done on its own tab shows Done (with Next); an earlier open step on the page wins', () => {
+    const d = { hotelName: 'A', phone: '1', address: 'x' };
+    const catsDone = lockSteps(setupSteps(d, { ...none, tables: 5, categories: 1 }));
+    expect(stepOnPage(catsDone, '/products', '?tab=categories')?.key).toBe('categories'); // done → Next: items
+    expect(stepOnPage(catsDone, '/products', '')?.key).toBe('items');
+    const noCats = lockSteps(setupSteps(d, { ...none, tables: 5 }));
+    expect(stepOnPage(noCats, '/products', '')?.key).toBe('categories');                  // Items tab, no category yet
+    const legalOpen = lockSteps(setupSteps(d, { ...none, tables: 5 }, { legal: true }));
+    expect(stepOnPage(legalOpen, '/settings', '')?.key).toBe('details');                  // done → Next: legal
+    expect(stepOnPage(legalOpen, '/settings', '?tab=legal')?.key).toBe('legal');
+    expect(stepOnPage(legalOpen, '/settings', '?tab=staff')?.key).toBe('legal');
+  });
+});
