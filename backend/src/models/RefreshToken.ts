@@ -6,6 +6,7 @@ export interface IRefreshToken extends Document {
   familyId: string;
   expiresAt: Date;
   revokedAt: Date | null;
+  rotatedAt?: Date | null;
 }
 
 const RefreshTokenSchema = new Schema<IRefreshToken>({
@@ -17,6 +18,9 @@ const RefreshTokenSchema = new Schema<IRefreshToken>({
   familyId:  { type: String, required: true, index: true },
   expiresAt: { type: Date, required: true },
   revokedAt: { type: Date, default: null },
+  // Set only when the token was revoked by a normal rotation (/auth/refresh), never by a logout.
+  // Lets /auth/refresh tell "client lost the rotation response" apart from a real logout.
+  rotatedAt: { type: Date, default: null },
 });
 
 // TTL index — MongoDB auto-deletes expired tokens

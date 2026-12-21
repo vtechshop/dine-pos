@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import mongoose from 'mongoose';
 import ModifierGroup from '../models/ModifierGroup';
+import { invalidateProductList } from '../utils/menuCache';
 import Product from '../models/Product';
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth';
 import { logAudit } from '../utils/audit';
@@ -106,6 +107,7 @@ router.put('/:id', requireAdmin, async (req: AuthRequest, res: Response) => {
       { new: true, runValidators: true }
     );
     if (!group) return res.status(404).json({ message: 'Modifier group not found' });
+    invalidateProductList(req.hotelId!);   // products embed their populated groups
     logAudit(req, 'modifierGroup.updated', 'modifierGroup', req.params.id, { name: group.name });
     res.json(group);
   } catch (error) {
@@ -130,6 +132,7 @@ router.delete('/:id', requireAdmin, async (req: AuthRequest, res: Response) => {
       { hotelId: req.hotelId },
       { $pull: { modifierGroups: group._id } },
     );
+    invalidateProductList(req.hotelId!);   // products embed their populated groups
     logAudit(req, 'modifierGroup.deleted', 'modifierGroup', req.params.id, { name: group.name });
     res.json({ message: 'Modifier group deleted' });
   } catch (error) {
@@ -153,6 +156,7 @@ router.post('/:id/options', requireAdmin, async (req: AuthRequest, res: Response
       { new: true, runValidators: true }
     );
     if (!group) return res.status(404).json({ message: 'Modifier group not found' });
+    invalidateProductList(req.hotelId!);   // products embed their populated groups
     logAudit(req, 'modifierGroup.option.added', 'modifierGroup', req.params.id, { optionName: name });
     res.status(201).json(group);
   } catch (error) {
@@ -183,6 +187,7 @@ router.put('/:id/options/:optId', requireAdmin, async (req: AuthRequest, res: Re
       { new: true, runValidators: true }
     );
     if (!group) return res.status(404).json({ message: 'Modifier group or option not found' });
+    invalidateProductList(req.hotelId!);   // products embed their populated groups
     logAudit(req, 'modifierGroup.option.updated', 'modifierGroup', req.params.id, { optionId: req.params.optId });
     res.json(group);
   } catch (error) {
@@ -202,6 +207,7 @@ router.delete('/:id/options/:optId', requireAdmin, async (req: AuthRequest, res:
       { new: true }
     );
     if (!group) return res.status(404).json({ message: 'Modifier group not found' });
+    invalidateProductList(req.hotelId!);   // products embed their populated groups
     logAudit(req, 'modifierGroup.option.deleted', 'modifierGroup', req.params.id, { optionId: req.params.optId });
     res.json(group);
   } catch (error) {

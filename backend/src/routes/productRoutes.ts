@@ -385,6 +385,7 @@ router.post('/:id/modifier-groups', requireAdmin, async (req: AuthRequest, res: 
       { new: true }
     ).populate('category', 'name color').populate({ path: 'modifierGroups', match: { isDeleted: false } });
     if (!product) return res.status(404).json({ message: 'Product not found' });
+    invalidateProductCache(req.hotelId!);   // billing reads the cached list
     logAudit(req, 'product.modifierGroup.assigned', 'product', req.params.id, { modifierGroupId, modifierGroupName: mg.name });
     res.json(product);
   } catch (error) {
@@ -404,6 +405,7 @@ router.delete('/:id/modifier-groups/:mgId', requireAdmin, async (req: AuthReques
       { new: true }
     ).populate('category', 'name color').populate({ path: 'modifierGroups', match: { isDeleted: false } });
     if (!product) return res.status(404).json({ message: 'Product not found' });
+    invalidateProductCache(req.hotelId!);   // billing reads the cached list
     logAudit(req, 'product.modifierGroup.removed', 'product', req.params.id, { modifierGroupId: req.params.mgId });
     res.json(product);
   } catch (error) {

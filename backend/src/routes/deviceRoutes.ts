@@ -122,12 +122,15 @@ router.patch('/:id/logout', authMiddleware, requireAdmin, async (req: AuthReques
     const device = await Device.findOne({ _id: req.params.id, hotelId: req.hotelId });
     if (!device) return res.status(404).json({ message: 'Device not found' });
 
-    // Revoke the linked refresh token by matching its hash (RefreshToken.token stores the hash)
+    // The stored hash is the token from login; it has been rotated since, so revoke the whole
+    // session family it belongs to (revoking only that one hash left the device logged in).
     if (device.refreshTokenHash) {
-      await RefreshToken.findOneAndUpdate(
-        { token: device.refreshTokenHash, hotelId: req.hotelId, revokedAt: null },
-        { revokedAt: new Date() }
-      ).catch(() => {});
+      try {
+        const rec = await RefreshToken.findOne({ token: device.refreshTokenHash, hotelId: req.hotelId }).select('familyId').lean();
+        if (rec?.familyId) {
+          await RefreshToken.updateMany({ familyId: rec.familyId, hotelId: req.hotelId, revokedAt: null }, { revokedAt: new Date() });
+        }
+      } catch { /* non-critical */ }
     }
 
     await Device.findByIdAndUpdate(req.params.id, { isActive: false, isOnline: false });

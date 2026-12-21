@@ -259,6 +259,13 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
 });
 
 // POST /api/auth/refresh — exchange a valid refresh token for new token pair
+// Grace window for a rotated refresh token being presented again. On a slow/cold server the
+// phone can time out after the server already rotated the token: the phone never got the new
+// token and retries with the old one. Within this window that is treated as a lost response,
+// not theft — but only while the family still has a live token (a logout revokes the whole
+// family, so a logged-out session can never be revived through this path).
+const REFRESH_GRACE_MS = 2 * 60 * 1000;
+
 router.post('/refresh', refreshLimiter, async (req: Request, res: Response) => {
   const { refreshToken } = req.body;
   if (!refreshToken || typeof refreshToken !== 'string') {
@@ -273,15 +280,43 @@ router.post('/refresh', refreshLimiter, async (req: Request, res: Response) => {
     // Attempt to atomically revoke the token if it is still valid.
     const record = await RefreshToken.findOneAndUpdate(
       { token: tokenHash, revokedAt: null },
-      { revokedAt: new Date() },
+      { revokedAt: new Date(), rotatedAt: new Date() },
       { new: false },
     );
 
     if (!record) {
+      const prior = await RefreshToken.findOne({ token: tokenHash });
+      const now = Date.now();
+      if (
+        prior?.familyId && prior.rotatedAt &&
+        now - new Date(prior.rotatedAt).getTime() < REFRESH_GRACE_MS &&
+        prior.expiresAt > new Date()
+      ) {
+        // Retire the successor the phone never received, then issue a fresh pair in the same family.
+        // No rotatedAt here: the retired successor was never delivered, so if it ever shows up
+        // it is treated as theft (family revoked), not as another lost response.
+        const retired = await RefreshToken.updateMany(
+          { familyId: prior.familyId, revokedAt: null },
+          { revokedAt: new Date() },
+        );
+        if (retired.modifiedCount > 0) {
+          const hotelG = await Hotel.findById(prior.hotelId).select('hotelName status').lean();
+          if (!hotelG || !['active', 'trial'].includes((hotelG as any).status)) {
+            return res.status(403).json({ message: 'Account not active' });
+          }
+          const [tokenG, { token: refreshG }] = await Promise.all([
+            Promise.resolve(generateToken(prior.hotelId.toString(), (hotelG as any).hotelName)),
+            generateRefreshToken(prior.hotelId.toString(), prior.familyId),
+          ]);
+          logAuditRaw({ hotelId: prior.hotelId.toString(), action: 'auth.refresh.grace', targetType: 'session', metadata: { familyId: prior.familyId }, ip: req.ip });
+          return res.json({ token: tokenG, refreshToken: refreshG });
+        }
+      }
+
       // Token not found OR already revoked — check if it belongs to a known family.
       // If it does, this is a replay of a previously rotated token: potential theft.
       // H-9: Revoke the entire family so both the attacker and the victim must re-login.
-      const stolen = await RefreshToken.findOne({ token: tokenHash });
+      const stolen = prior;
       if (stolen?.familyId) {
         await RefreshToken.updateMany(
           { familyId: stolen.familyId, revokedAt: null },
@@ -489,10 +524,13 @@ router.post('/change-password', loginLimiter, authMiddleware, async (req: AuthRe
 router.post('/logout', logoutLimiter, async (req: Request, res: Response) => {
   const { refreshToken } = req.body;
   if (refreshToken && typeof refreshToken === 'string') {
-    await RefreshToken.findOneAndUpdate(
-      { token: hashRefreshToken(refreshToken), revokedAt: null },
-      { revokedAt: new Date() }
-    ).catch(() => {}); // fire-and-forget, non-critical
+    // Revoke the whole login session (family), so an older rotated token can't be used either.
+    try {
+      const rec = await RefreshToken.findOne({ token: hashRefreshToken(refreshToken) }).select('familyId').lean();
+      if (rec?.familyId) {
+        await RefreshToken.updateMany({ familyId: rec.familyId, revokedAt: null }, { revokedAt: new Date() });
+      }
+    } catch { /* non-critical */ }
   }
   return res.json({ ok: true });
 });
