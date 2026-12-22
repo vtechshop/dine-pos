@@ -226,6 +226,44 @@ describe('OL-3 — approval', () => {
     expect(res.body.code).toBeUndefined();
   });
 
+  it('bank details are needed only when Payment Processing or Kiosk is on', async () => {
+    // Owner, 22 Dec 2026: "bank details are not mandatory, mandatory when they have razorpay and kiosk".
+    const hash = await bcrypt.hash('bava2026', 4);
+    Settings.findOne.mockImplementation(() => q({ fssaiNumber: '10022021000123', panNumber: 'AABCU9603R' }));
+    // Payment switched on in this approval, no bank details → refused
+    Hotel.findById.mockImplementation(() => q({ requestedAdminId: 'bavahotel', requestedPasswordHash: hash }));
+    Hotel.findOneAndUpdate.mockClear();
+    let res = mockRes();
+    await approve({ params: { id: HOTEL_ID }, body: { features: { payment: true } } }, res);
+    expect(res.statusCode).toBe(409);
+    expect(res.body.missing).toEqual(['Bank details']);
+    expect(res.body.message).toContain('Payment Processing or Kiosk');
+    expect(Hotel.findOneAndUpdate).not.toHaveBeenCalled();
+    // Kiosk already on for the hotel → refused too
+    Hotel.findById.mockImplementation(() => q({ requestedAdminId: 'bavahotel', requestedPasswordHash: hash, features: { kiosk: true } }));
+    res = mockRes();
+    await approve({ params: { id: HOTEL_ID }, body: {} }, res);
+    expect(res.statusCode).toBe(409);
+    expect(res.body.missing).toEqual(['Bank details']);
+    // …unless this approval switches Kiosk off
+    res = mockRes();
+    await approve({ params: { id: HOTEL_ID }, body: { features: { kiosk: false } } }, res);
+    expect(res.statusCode).toBe(200);
+    // Neither on → no bank details needed
+    Hotel.findById.mockImplementation(() => q({ requestedAdminId: 'bavahotel', requestedPasswordHash: hash }));
+    res = mockRes();
+    await approve({ params: { id: HOTEL_ID }, body: {} }, res);
+    expect(res.statusCode).toBe(200);
+    // With bank details, Payment on is fine
+    Settings.findOne.mockImplementation(() => q({
+      fssaiNumber: '10022021000123', panNumber: 'AABCU9603R',
+      bankName: 'HDFC Bank', bankAccountHolder: 'Prem', bankAccountNumber: '123456789012', bankIfscCode: 'HDFC0001234',
+    }));
+    res = mockRes();
+    await approve({ params: { id: HOTEL_ID }, body: { features: { payment: true } } }, res);
+    expect(res.statusCode).toBe(200);
+  });
+
   it('uses the chosen ID and password hash; Super Admin and WhatsApp never get a password', async () => {
     const hash = await bcrypt.hash('bava2026', 4);
     Hotel.findById.mockImplementation(() => q({ requestedAdminId: 'bavahotel', requestedPasswordHash: hash }));

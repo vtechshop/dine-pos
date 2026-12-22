@@ -162,26 +162,35 @@ router.put('/hotels/:id/approve', superAdminAuth, async (req: Request, res: Resp
     // The owner may have chosen a login on the registration form. Use it if the ID is still free;
     // their password is never known here (only its hash), so nothing is shown for it.
     const requested = await Hotel.findById(req.params.id)
-      .select('requestedAdminId +requestedPasswordHash').lean() as { requestedAdminId?: string; requestedPasswordHash?: string } | null;
+      .select('requestedAdminId +requestedPasswordHash features.payment features.kiosk').lean() as { requestedAdminId?: string; requestedPasswordHash?: string; features?: { payment?: boolean; kiosk?: boolean } } | null;
     const ownerLogin = requested?.requestedAdminId && requested.requestedPasswordHash
       && !(await Hotel.exists({ adminId: new RegExp(`^${requested.requestedAdminId.replace(/[^a-z0-9]/gi, '')}$`, 'i'), _id: { $ne: req.params.id } }))
       ? { adminId: requested.requestedAdminId, hash: requested.requestedPasswordHash }
       : null;
 
     // Owner, 21 Dec 2026: FSSAI and PAN are a must before approval; GST is optional (owner,
-    // 22 Dec 2026: "gst is not mandatory" — not every restaurant is GST-registered). An owner who chose a
+    // 22 Dec 2026: "gst is not mandatory" — not every restaurant is GST-registered). Bank details
+    // are a must only when the hotel will take online payments: Payment Processing or Kiosk on, as
+    // this approval sets them (owner, 22 Dec 2026). An owner who chose a
     // login can sign in before approval and add them (Settings → Legal), so wait for them.
     // (Older registrations without a chosen login cannot sign in before approval: not held up.)
     if (requested?.requestedAdminId && requested.requestedPasswordHash) {
       const legal = await Settings.findOne({ hotelId: req.params.id })
-        .select('fssaiNumber panNumber').lean() as { fssaiNumber?: string; panNumber?: string } | null;
-      const missing = ([['FSSAI', legal?.fssaiNumber], ['PAN', legal?.panNumber]] as const)
+        .select('fssaiNumber panNumber bankName bankAccountHolder bankAccountNumber bankIfscCode').lean() as unknown as Record<string, string | undefined> | null;
+      const missing: string[] = ([['FSSAI', legal?.fssaiNumber], ['PAN', legal?.panNumber]] as const)
         .filter(([, v]) => !String(v ?? '').trim()).map(([k]) => k);
+      const willBe = (k: 'payment' | 'kiosk') =>
+        features && typeof features === 'object' && features[k] !== undefined ? Boolean(features[k]) : requested.features?.[k] === true;
+      const bankNeeded = willBe('payment') || willBe('kiosk');
+      if (bankNeeded && ['bankName', 'bankAccountHolder', 'bankAccountNumber', 'bankIfscCode'].some(k => !String(legal?.[k] ?? '').trim())) {
+        missing.push('Bank details');
+      }
       if (missing.length) {
         return res.status(409).json({
           code: 'LEGAL_DETAILS_MISSING',
           missing,
-          message: `The owner has not added the legal details yet (${missing.join(', ')}). They can sign in with their chosen login and fill them in Settings → Legal; approve after that.`,
+          message: `The owner has not added the legal details yet (${missing.join(', ')}). They can sign in with their chosen login and fill them in Settings → Legal; approve after that.`
+            + (missing.includes('Bank details') ? ' Bank details are needed because Payment Processing or Kiosk is on for this hotel.' : ''),
         });
       }
     }

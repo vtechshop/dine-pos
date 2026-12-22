@@ -60,18 +60,26 @@ describe('setting up before approval (owner, 21 Dec 2026)', () => {
 
 describe('legal details before approval (owner, 21 Dec 2026: "this is mandatory")', () => {
   it('only a hotel waiting for approval gets the legal step; it needs FSSAI and PAN, GST is optional', async () => {
-    const { missingLegal } = await import('../getStarted');
+    const { bankNeeded, missingLegal } = await import('../getStarted');
     const d = { hotelName: 'A', phone: '1', address: 'x' };
     const c = { ...none, tables: 5, categories: 1, items: 1 };
     expect(lockSteps(setupSteps(d, c)).map(s => s.key)).toEqual(['details', 'tables', 'categories', 'items']);
     const pending = lockSteps(setupSteps(d, c, { legal: true }));
     expect(pending.map(s => s.key)).toEqual(['details', 'legal', 'tables', 'categories', 'items']);
     expect(nextStep(pending)?.key).toBe('legal');
-    expect(stepNeed(pending[1], { ...d, gstNumber: '33AABCU9603R1ZX' })).toBe('Fill in: FSSAI, PAN and bank details');
+    expect(stepNeed(pending[1], { ...d, gstNumber: '33AABCU9603R1ZX' })).toBe('Fill in: FSSAI, PAN');
+    expect(stepNeed(pending[1], { ...d, features: { payment: true } })).toBe('Fill in: FSSAI, PAN, Bank details');
     expect(missingLegal({ gstNumber: 'x', fssaiNumber: 'y', panNumber: 'z' })).toEqual([]);
     // Owner, 22 Dec 2026: "gst is not mandatory".
     expect(missingLegal({ fssaiNumber: 'y', panNumber: 'z' })).toEqual([]);
     expect(missingLegal({ gstNumber: 'x' })).toEqual(['FSSAI', 'PAN']);
+    // Owner, 22 Dec 2026: bank details only when the hotel takes online payments (Payment Processing / Kiosk).
+    const bank = { bankName: 'HDFC', bankAccountHolder: 'P', bankAccountNumber: '123456789', bankIfscCode: 'HDFC0001234' };
+    expect(bankNeeded({})).toBe(false);
+    expect(bankNeeded({ features: { payment: false, kiosk: false } })).toBe(false);
+    expect(missingLegal({ fssaiNumber: 'y', panNumber: 'z', features: { payment: true } })).toEqual(['Bank details']);
+    expect(missingLegal({ fssaiNumber: 'y', panNumber: 'z', features: { kiosk: true }, ...bank, bankIfscCode: ' ' })).toEqual(['Bank details']);
+    expect(missingLegal({ fssaiNumber: 'y', panNumber: 'z', features: { kiosk: true }, ...bank })).toEqual([]);
     expect(lockSteps(setupSteps({ ...d, fssaiNumber: 'y', panNumber: 'z' }, c, { legal: true })).find(s => s.key === 'legal')?.done).toBe(true);
     const filled = lockSteps(setupSteps({ ...d, gstNumber: 'x', fssaiNumber: 'y', panNumber: 'z' }, c, { legal: true }));
     expect(nextStep(filled)).toBeNull();
