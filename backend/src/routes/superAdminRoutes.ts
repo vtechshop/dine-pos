@@ -168,13 +168,14 @@ router.put('/hotels/:id/approve', superAdminAuth, async (req: Request, res: Resp
       ? { adminId: requested.requestedAdminId, hash: requested.requestedPasswordHash }
       : null;
 
-    // Owner, 21 Dec 2026: GST, FSSAI and PAN are a must before approval. An owner who chose a
+    // Owner, 21 Dec 2026: FSSAI and PAN are a must before approval; GST is optional (owner,
+    // 22 Dec 2026: "gst is not mandatory" — not every restaurant is GST-registered). An owner who chose a
     // login can sign in before approval and add them (Settings → Legal), so wait for them.
     // (Older registrations without a chosen login cannot sign in before approval: not held up.)
     if (requested?.requestedAdminId && requested.requestedPasswordHash) {
       const legal = await Settings.findOne({ hotelId: req.params.id })
-        .select('gstNumber fssaiNumber panNumber').lean() as { gstNumber?: string; fssaiNumber?: string; panNumber?: string } | null;
-      const missing = ([['GST', legal?.gstNumber], ['FSSAI', legal?.fssaiNumber], ['PAN', legal?.panNumber]] as const)
+        .select('fssaiNumber panNumber').lean() as { fssaiNumber?: string; panNumber?: string } | null;
+      const missing = ([['FSSAI', legal?.fssaiNumber], ['PAN', legal?.panNumber]] as const)
         .filter(([, v]) => !String(v ?? '').trim()).map(([k]) => k);
       if (missing.length) {
         return res.status(409).json({
