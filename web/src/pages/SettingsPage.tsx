@@ -386,10 +386,12 @@ function toLegalDraft(s: Settings): LegalDraft {
   };
 }
 
-// All legal fields are mandatory and write-once: the server rejects changes to a
-// saved value (support can unlock). Patterns mirror backend/src/utils/validation.ts.
-const LEGAL_RULES: Record<keyof LegalDraft, { label: string; re?: RegExp; mono?: boolean; upper?: boolean; placeholder?: string }> = {
-  gstNumber:         { label: 'GST Number',          re: /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/, mono: true, upper: true, placeholder: '27AABCU9603R1ZX' },
+// Legal fields are write-once: the server rejects changes to a saved value (support can unlock).
+// All are mandatory except GST (owner, 22 Dec 2026: "gst is not mandatory" — not every restaurant
+// is GST-registered); a GST number that is typed must still be valid, and can be added later.
+// Patterns mirror backend/src/utils/validation.ts.
+const LEGAL_RULES: Record<keyof LegalDraft, { label: string; re?: RegExp; mono?: boolean; upper?: boolean; placeholder?: string; optional?: boolean }> = {
+  gstNumber:         { label: 'GST Number',          re: /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/, mono: true, upper: true, placeholder: '27AABCU9603R1ZX', optional: true },
   fssaiNumber:       { label: 'FSSAI License No.',   re: /^\d{14}$/,                          mono: true, placeholder: '10022021000123' },
   panNumber:         { label: 'PAN Number',          re: /^[A-Z]{5}\d{4}[A-Z]$/,              mono: true, upper: true, placeholder: 'AABCU9603R' },
   bankName:          { label: 'Bank Name',           placeholder: 'HDFC Bank' },
@@ -424,7 +426,7 @@ function LegalSection({ settings, refresh }: { settings: Settings; refresh: () =
     for (const k of Object.keys(LEGAL_RULES) as (keyof LegalDraft)[]) {
       const rule = LEGAL_RULES[k];
       const v = k === 'bankAccountNumber' ? d[k].replace(/\s+/g, '') : d[k].trim();
-      if (!v) return `${rule.label} is required`;
+      if (!v) { if (rule.optional) continue; return `${rule.label} is required`; }
       if (rule.re && !rule.re.test(v)) return `Enter a valid ${rule.label}`;
     }
     return null;
@@ -440,7 +442,7 @@ function LegalSection({ settings, refresh }: { settings: Settings; refresh: () =
     const rule   = LEGAL_RULES[k];
     const locked = isLocked(k);
     return (
-      <F label={`${rule.label} *`}>
+      <F label={rule.optional ? `${rule.label} (if registered)` : `${rule.label} *`}>
         <div className="relative">
           <input
             value={d[k]}
@@ -480,7 +482,7 @@ function LegalSection({ settings, refresh }: { settings: Settings; refresh: () =
 
       <p className="flex items-center gap-1.5 text-xs text-ink/50">
         <Lock size={12} />
-        All fields are required. Once saved they can't be changed. Contact support to correct a mistake.
+        All fields except GST are required. Once saved they can't be changed. Contact support to correct a mistake.
       </p>
 
       {!allLocked && <SaveRow onSave={onSave} saving={saving} msg={msg} />}
@@ -490,13 +492,13 @@ function LegalSection({ settings, refresh }: { settings: Settings; refresh: () =
           <div className="w-full max-w-sm rounded-2xl bg-canvas p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="mb-1 text-base font-bold text-ink">Save legal details?</h3>
             <p className="mb-4 text-xs text-ink/60">
-              Check them carefully. After saving, GST, FSSAI, PAN and bank details can't be changed here.
+              Check them carefully. After saving, they can't be changed here.{!d.gstNumber.trim() && ' You can add a GST number later, once you are registered.'}
             </p>
             <div className="mb-5 space-y-1 rounded-xl border border-border bg-mist px-4 py-3 text-xs">
               {(Object.keys(LEGAL_RULES) as (keyof LegalDraft)[]).map(k => (
                 <div key={k} className="flex justify-between gap-3">
                   <span className="text-ink/50">{LEGAL_RULES[k].label}</span>
-                  <span className="truncate font-mono text-ink">{d[k]}</span>
+                  <span className="truncate font-mono text-ink">{d[k].trim() || (LEGAL_RULES[k].optional ? 'Not registered' : '')}</span>
                 </div>
               ))}
             </div>

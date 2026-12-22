@@ -59,7 +59,7 @@ describe('setting up before approval (owner, 21 Dec 2026)', () => {
 });
 
 describe('legal details before approval (owner, 21 Dec 2026: "this is mandatory")', () => {
-  it('only a hotel waiting for approval gets the legal step; it needs GST, FSSAI and PAN', async () => {
+  it('only a hotel waiting for approval gets the legal step; it needs FSSAI and PAN, GST is optional', async () => {
     const { missingLegal } = await import('../getStarted');
     const d = { hotelName: 'A', phone: '1', address: 'x' };
     const c = { ...none, tables: 5, categories: 1, items: 1 };
@@ -69,6 +69,10 @@ describe('legal details before approval (owner, 21 Dec 2026: "this is mandatory"
     expect(nextStep(pending)?.key).toBe('legal');
     expect(stepNeed(pending[1], { ...d, gstNumber: '33AABCU9603R1ZX' })).toBe('Fill in: FSSAI, PAN and bank details');
     expect(missingLegal({ gstNumber: 'x', fssaiNumber: 'y', panNumber: 'z' })).toEqual([]);
+    // Owner, 22 Dec 2026: "gst is not mandatory".
+    expect(missingLegal({ fssaiNumber: 'y', panNumber: 'z' })).toEqual([]);
+    expect(missingLegal({ gstNumber: 'x' })).toEqual(['FSSAI', 'PAN']);
+    expect(lockSteps(setupSteps({ ...d, fssaiNumber: 'y', panNumber: 'z' }, c, { legal: true })).find(s => s.key === 'legal')?.done).toBe(true);
     const filled = lockSteps(setupSteps({ ...d, gstNumber: 'x', fssaiNumber: 'y', panNumber: 'z' }, c, { legal: true }));
     expect(nextStep(filled)).toBeNull();
   });
@@ -82,7 +86,7 @@ describe('sticky notes on each step (owner, 21 Dec 2026: "teach them how to do e
     expect(coachNotes(by('details'), { hotelName: 'A' }).map(n => n.sel))
       .toEqual(['[data-coach="details-phone"]', '[data-coach="details-address"]']);
     expect(coachNotes(by('legal'), {}).map(n => n.sel)).toEqual([
-      '[data-coach="legal-gstNumber"]', '[data-coach="legal-fssaiNumber"]', '[data-coach="legal-panNumber"]', '[data-coach="tab-legal"]',
+      '[data-coach="legal-fssaiNumber"]', '[data-coach="legal-panNumber"]', '[data-coach="tab-legal"]',
     ]);
     expect(coachNotes(by('tables'), {}).map(n => n.sel)).toEqual(['[data-coach="tables"]']);
     expect(coachNotes(by('categories'), {}).map(n => n.sel)).toEqual(['[data-coach="categories"]', '[data-coach="tab-categories"]']);

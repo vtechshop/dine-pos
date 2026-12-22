@@ -201,7 +201,7 @@ describe('OL-3 — approval', () => {
     Settings.findOne.mockImplementation(() => q(legalFilled));
   });
 
-  it('owner with a chosen login has not added GST / FSSAI / PAN → 409, nothing approved', async () => {
+  it('owner with a chosen login has not added FSSAI / PAN → 409, nothing approved', async () => {
     // Owner, 21 Dec 2026: "this is mandatory … then only superadmin will approve".
     Hotel.findById.mockImplementation(() => q({ requestedAdminId: 'bavahotel', requestedPasswordHash: 'h' }));
     Hotel.exists.mockResolvedValue(null);
@@ -213,6 +213,17 @@ describe('OL-3 — approval', () => {
     expect(res.body.code).toBe('LEGAL_DETAILS_MISSING');
     expect(res.body.missing).toEqual(['FSSAI', 'PAN']);
     expect(Hotel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('GST is optional: FSSAI and PAN saved without GST → approval goes ahead', async () => {
+    // Owner, 22 Dec 2026: "gst is not mandatory".
+    const hash = await bcrypt.hash('bava2026', 4);
+    Hotel.findById.mockImplementation(() => q({ requestedAdminId: 'bavahotel', requestedPasswordHash: hash }));
+    Settings.findOne.mockImplementation(() => q({ gstNumber: '', fssaiNumber: '10022021000123', panNumber: 'AABCU9603R' }));
+    const res = mockRes();
+    await approve({ params: { id: HOTEL_ID }, body: { trialDays: 14 } }, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.code).toBeUndefined();
   });
 
   it('uses the chosen ID and password hash; Super Admin and WhatsApp never get a password', async () => {

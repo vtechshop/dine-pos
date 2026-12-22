@@ -3,7 +3,7 @@
 // page, a short note points at the box or button to use next, with a soft ring around it.
 // "Got it" hides that note on this device. Notes hide when the target is covered (a drawer is
 // open) and move on by themselves when the step is done.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { useSetupLock } from '../../context/SetupLockContext';
@@ -27,7 +27,10 @@ function visibleTarget(sel: string): HTMLElement | null {
   if (el.getAttribute('aria-current')) return null;
   const r = el.getBoundingClientRect();
   if (r.width === 0 || r.height === 0 || r.bottom < 0 || r.top > window.innerHeight) return null;
-  const top = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 12));
+  // The note itself never counts as covering its own box (otherwise it hides, the box is free
+  // again, it shows again… — the note blinked when it sat close above a box).
+  const hits = document.elementsFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 12));
+  const top = hits.find(h => !h.closest('[data-coach-ui]'));
   return top && (el === top || el.contains(top)) ? el : null;
 }
 
@@ -40,6 +43,8 @@ export function SetupCoach() {
   const [note, setNote] = useState<{ sel: string; text: string } | null>(null);
   const [, setDismissed] = useState(0);
   const noteRef = useRef<HTMLDivElement>(null);
+  // The note's real height, measured after it is drawn, so it is placed clear of the box.
+  const [noteH, setNoteH] = useState(96);
 
   const step = locked ? stepOnPage(required, pathname, search) : null;
   const candidates = step && !step.done ? coachNotes(step, settings).filter(c => !seen(hotelId, c.sel)) : [];
@@ -69,11 +74,15 @@ export function SetupCoach() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
+  useLayoutEffect(() => {
+    const h = noteRef.current?.offsetHeight;
+    if (h && h !== noteH) setNoteH(h);
+  }, [note, box, noteH]);
+
   if (!note || !box) return null;
 
   const W = 264;
   const vw = window.innerWidth;
-  const noteH = noteRef.current?.offsetHeight ?? 96;
   const below = box.top + box.height + 12 + noteH < window.innerHeight;
   const left = Math.max(8, Math.min(box.left + box.width / 2 - W / 2, vw - W - 8));
   const top = below ? box.top + box.height + 12 : box.top - noteH - 12;
@@ -88,12 +97,14 @@ export function SetupCoach() {
     <>
       <div
         aria-hidden
+        data-coach-ui
         className="pointer-events-none fixed z-[60] animate-pulse rounded-lg ring-2 ring-amber-400 ring-offset-2"
         style={{ top: box.top, left: box.left, width: box.width, height: box.height }}
       />
       <div
         ref={noteRef}
         role="note"
+        data-coach-ui
         data-testid="setup-coach"
         data-target={note.sel}
         className="fixed z-[60] rounded-lg border border-amber-300 bg-amber-100 p-3 text-sm text-ink shadow-lg"
