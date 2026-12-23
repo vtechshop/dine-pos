@@ -1644,8 +1644,13 @@ export interface WaiterOrder {
 export const getWaiterTables = async (): Promise<Table[]> => {
   const [base, token] = await Promise.all([getBaseUrl(), getWaiterToken()]);
   const res = await staffFetch(`${base}/tables`, { headers: { Authorization: `Bearer ${token}` } });
+  if (res.status === 403) {
+    const body: any = await res.json().catch(() => ({}));
+    if (body?.code === 'FEATURE_DISABLED') throw new Error('TABLES_OFF');
+  }
   if (!res.ok) return [];
-  return res.json();
+  const data = await res.json();
+  return Array.isArray(data) ? data : [];
 };
 
 export interface WaiterTableSummary { tableNumber: string; orderCount: number; hasReady: boolean }

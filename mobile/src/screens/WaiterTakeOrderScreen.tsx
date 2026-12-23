@@ -7,7 +7,7 @@ import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { RootStackParamList, Product, Category, SelectedModifier, ModifierGroup } from '../types';
+import { RootStackParamList, Product, Category, SelectedModifier, ModifierGroup, ProductVariant } from '../types';
 import { getPublicMenu, createWaiterOrder, createCashierOrder } from '../services/api';
 import { applyCloudinaryTransform } from '../utils/cloudinary';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
@@ -24,6 +24,8 @@ interface CartItem {
   image?:            string | null;
   selectedModifiers: SelectedModifier[];
   modifierTotal:     number;
+  variantId?:        string;
+  variantName?:      string;
 }
 
 const { width: SW } = Dimensions.get('window');
@@ -67,6 +69,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
 
   // Modifier selection state (for detail modal)
   const [selectedMods,  setSelectedMods]  = useState<Record<string, SelectedModifier>>({});
+  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
 
   // Load once, then quietly every 60s and when the app returns to the front, so a dish the
   // admin switches off disappears while the waiter is still on this screen.
@@ -96,11 +99,13 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
   const productQty = (productId: string) =>
     cart.filter(i => i.productId === productId).reduce((s, i) => s + i.quantity, 0);
 
-  const addToCart = useCallback((product: Product, mods: SelectedModifier[] = []) => {
+  const addToCart = useCallback((product: Product, mods: SelectedModifier[] = [], variant: ProductVariant | null = null) => {
     const modTotal = mods.reduce((s, m) => s + (m.modifierPrice || 0), 0);
+    // Each size and each add-on combination is its own cart line
+    const base = variant ? `${product._id}@${variant._id}` : product._id;
     const lineId = mods.length
-      ? `${product._id}::${mods.map(m => m.modifierOptionId).sort().join('|')}`
-      : product._id;
+      ? `${base}::${mods.map(m => m.modifierOptionId).sort().join('|')}`
+      : base;
     setCart(prev => {
       if (prev.some(i => i.lineId === lineId)) {
         return prev.map(i => i.lineId === lineId ? { ...i, quantity: i.quantity + 1 } : i);
@@ -109,16 +114,18 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
         lineId,
         productId:         product._id,
         productName:       product.name,
-        basePrice:         product.price,
+        basePrice:         variant ? variant.price : product.price,
         taxPercent:        product.taxPercent ?? 0,
         quantity:          1,
         image:             product.image || null,
         selectedModifiers: mods,
         modifierTotal:     modTotal,
+        ...(variant ? { variantId: variant._id, variantName: variant.name } : {}),
       }];
     });
     setDetailProduct(null);
     setSelectedMods({});
+    setSelectedVariant(null);
   }, []);
 
   const increment = (lineId: string) =>
@@ -158,6 +165,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
           price:             i.basePrice,
           taxPercent:        i.taxPercent,
           selectedModifiers: i.selectedModifiers,
+          ...(i.variantId ? { variantId: i.variantId, variantName: i.variantName } : {}),
         })),
       };
       const result = isCashier
@@ -180,8 +188,10 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
   // ── Modifier modal helpers ────────────────────────────────────────────────
   const openDetail = (product: Product) => {
     const hasModifiers = (product.modifierGroups ?? []).some(g => g.isActive !== false && (g.options ?? []).some(o => o.isActive !== false));
-    if (hasModifiers) {
+    const hasVariants  = (product.variants?.length ?? 0) > 0;
+    if (hasModifiers || hasVariants) {
       setSelectedMods({});
+      setSelectedVariant(null);
       setDetailProduct(product);
     } else {
       addToCart(product);
@@ -232,6 +242,10 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
 
   const confirmDetail = () => {
     if (!detailProduct) return;
+    if ((detailProduct.variants?.length ?? 0) > 0 && !selectedVariant) {
+      Alert.alert('Choose a size', `Pick a size for "${detailProduct.name}".`);
+      return;
+    }
     const mods = Object.values(selectedMods);
     // Check required groups
     for (const g of detailProduct.modifierGroups ?? []) {
@@ -245,12 +259,12 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
         }
       }
     }
-    addToCart(detailProduct, mods);
+    addToCart(detailProduct, mods, selectedVariant);
   };
 
   // ── Filtered products ─────────────────────────────────────────────────────
   const visible = products.filter(p => {
-    if (!p.isAvailable) return false;
+    if (!p.isAvailable || p.stock === 0) return false;
     if (selectedCat) {
       const catId = typeof p.category === 'string' ? p.category : (p.category as Category)._id;
       if (catId !== selectedCat) return false;
@@ -268,7 +282,8 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
       : null;
     return (
       <View style={[styles.card, { width: CARD_W }]}>
-        <TouchableOpacity onPress={() => openDetail(item)} activeOpacity={0.88}>
+        {/* Picture and name are not tappable: only Add and +/- put items in the cart */}
+        <View>
           {/* Image */}
           <View style={[styles.imgWrap, { height: IMG_H }]}>
             {imageUri
@@ -283,9 +298,13 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
           </View>
           <View style={styles.cardBody}>
             <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
-            <Text style={styles.productPrice}>{fmt(item.price, currency)}</Text>
+            <Text style={styles.productPrice}>
+              {(item.variants?.length ?? 0) > 0
+                ? `from ${fmt(Math.min(...item.variants!.map(v => v.price)), currency)}`
+                : fmt(item.price, currency)}
+            </Text>
           </View>
-        </TouchableOpacity>
+        </View>
         {/* Add / qty controls */}
         <View style={styles.cardFooter}>
           {inCart ? (
@@ -440,7 +459,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
                 {cart.map(item => (
                   <View key={item.lineId} style={styles.cartRow}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.cartItemName} numberOfLines={1}>{item.productName}</Text>
+                      <Text style={styles.cartItemName} numberOfLines={1}>{item.variantName ? `${item.productName} (${item.variantName})` : item.productName}</Text>
                       {item.selectedModifiers.length > 0 && (
                         <Text style={styles.cartModNote} numberOfLines={1}>
                           {item.selectedModifiers.map(m => m.modifierOptionName).join(', ')}
@@ -508,10 +527,35 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
                   <MaterialIcons name="close" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>
               </View>
-              <Text style={styles.detailPrice}>{fmt(detailProduct.price, currency)}</Text>
+              <Text style={styles.detailPrice}>
+                {selectedVariant
+                  ? fmt(selectedVariant.price, currency)
+                  : (detailProduct.variants?.length ?? 0) > 0
+                    ? `from ${fmt(Math.min(...detailProduct.variants!.map(v => v.price)), currency)}`
+                    : fmt(detailProduct.price, currency)}
+              </Text>
               {detailProduct.description ? <Text style={styles.detailDesc}>{detailProduct.description}</Text> : null}
 
               <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
+                {(detailProduct.variants?.length ?? 0) > 0 && (
+                  <View style={styles.modGroup}>
+                    <Text style={styles.modGroupName}>
+                      Size *<Text style={styles.modGroupSub}> · Choose one</Text>
+                    </Text>
+                    {detailProduct.variants!.map(v => {
+                      const chosen = selectedVariant?._id === v._id;
+                      return (
+                        <TouchableOpacity key={v._id} style={styles.modOption} onPress={() => setSelectedVariant(v)} activeOpacity={0.8}>
+                          <View style={[styles.modCheck, chosen && styles.modCheckActive]}>
+                            {chosen && <MaterialIcons name="radio-button-checked" size={14} color={Colors.white} />}
+                          </View>
+                          <Text style={styles.modOptName}>{v.name}</Text>
+                          <Text style={styles.modOptPrice}>{fmt(v.price, currency)}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
                 {(detailProduct.modifierGroups ?? []).filter(g => !!g && g.isActive !== false && (g.options ?? []).some(o => o.isActive !== false)).map(g => (
                   <View key={g._id} style={styles.modGroup}>
                     <Text style={styles.modGroupName}>

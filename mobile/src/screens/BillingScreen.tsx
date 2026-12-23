@@ -769,12 +769,9 @@ Thank you for dining with us! `;
     const accentColor = item.isVeg ? Colors.veg : Colors.nonVeg;
     const hasVariants = (item.variants?.length ?? 0) > 0;
     const openOrAdd = () => hasVariants ? setVariantPickerProduct(item) : openModifiersOrAdd(item, getChannelPrice(item));
+    // Only the Add / Choose button and +/- add to the cart; tapping the picture or name does nothing.
     return (
-      <TouchableOpacity
-        style={[styles.prodTile, qty > 0 && styles.prodTileActive]}
-        onPress={openOrAdd}
-        activeOpacity={0.75}
-      >
+      <View style={[styles.prodTile, qty > 0 && styles.prodTileActive]}>
         {/* Image / placeholder */}
         <View style={styles.prodTileImgWrap}>
           {item.image
@@ -822,7 +819,7 @@ Thank you for dining with us! `;
             </TouchableOpacity>
           )}
         </View>
-      </TouchableOpacity>
+      </View>
     );
   };
 

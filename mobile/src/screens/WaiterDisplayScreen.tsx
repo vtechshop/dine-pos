@@ -20,6 +20,8 @@ import { useBadgeCount, BADGE_KEYS } from '../hooks/useBadgeCount';
 import UnreadBadge from '../components/UnreadBadge';
 import * as Notifications from 'expo-notifications';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
+import { formatElapsed } from '../utils/elapsed';
+import { tableLabel } from '../utils/tableLabel';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WaiterDisplay'>;
 
@@ -43,11 +45,7 @@ const WaiterDisplayScreen: React.FC<Props> = ({ navigation }) => {
     return () => clearInterval(t);
   }, []);
 
-  const elapsed = (createdAt: string) => {
-    const secs = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000)); // device clock may be behind the server
-    const m = Math.floor(secs / 60), s = secs % 60;
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  };
+  const elapsed = formatElapsed;
 
   const loadOrders = useCallback(async () => {
     try {
@@ -149,6 +147,12 @@ const WaiterDisplayScreen: React.FC<Props> = ({ navigation }) => {
         if (!mountedRef.current) return;
         setOrders(prev => prev.filter(o => o._id !== data.orderId));
       });
+
+      // A ready order can also be paid or cancelled at the counter before it is served
+      socket.on('order_status_update', (data: { orderId: string; status: string }) => {
+        if (!mountedRef.current || data.status === 'ready') return;
+        setOrders(prev => prev.filter(o => String(o._id) !== String(data.orderId)));
+      });
     })();
 
     return () => {
@@ -196,7 +200,7 @@ const WaiterDisplayScreen: React.FC<Props> = ({ navigation }) => {
           </View>
           <View style={{ flex: 1, marginLeft: Spacing.md }}>
             {item.tableNumber ? <Text style={styles.tableText}>Table {item.tableNumber}</Text> : null}
-            {item.customerName ? <Text style={styles.customerText} numberOfLines={1}>{item.customerName}</Text> : null}
+            {item.customerName && item.customerName !== tableLabel(item.tableNumber) ? <Text style={styles.customerText} numberOfLines={1}>{item.customerName}</Text> : null}
           </View>
           <View style={styles.timeBadge}>
             <MaterialIcons name="schedule" size={12} color={Colors.success} />

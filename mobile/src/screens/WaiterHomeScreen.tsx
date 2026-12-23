@@ -24,6 +24,7 @@ import { useBadgeCount, BADGE_KEYS } from '../hooks/useBadgeCount';
 import UnreadBadge from '../components/UnreadBadge';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
 import { tableLabel } from '../utils/tableLabel';
+import { formatElapsed } from '../utils/elapsed';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WaiterHome'>;
 type Tab = 'tables' | 'serving';
@@ -41,6 +42,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
   const [tables, setTables] = useState<Table[]>([]);
   const [summary, setSummary] = useState<WaiterTableSummary[]>([]);
   const [tablesLoading, setTablesLoading] = useState(true);
+  const [tablesOff, setTablesOff] = useState(false);
   const [manualTable, setManualTable] = useState('');
 
   // ── Serving tab state ─────────────────────────────────────────────────────
@@ -63,11 +65,13 @@ export default function WaiterHomeScreen({ navigation }: Props) {
 
   // ── Data loaders ───────────────────────────────────────────────────────────
   const loadTables = useCallback(async () => {
-    try {
-      const [tbls, sum] = await Promise.all([getWaiterTables(), getWaiterTableSummary()]);
-      if (mountedRef.current) { setTables(tbls); setSummary(sum); }
-    } catch { /* ignore — tables are optional */ }
-    finally { if (mountedRef.current) setTablesLoading(false); }
+    // Load each on its own: a failed summary must not hide the table list, and the other way round.
+    const [tbls, sum] = await Promise.allSettled([getWaiterTables(), getWaiterTableSummary()]);
+    if (!mountedRef.current) return;
+    if (tbls.status === 'fulfilled') { setTables(tbls.value); setTablesOff(false); }
+    else if ((tbls.reason as Error)?.message === 'TABLES_OFF') { setTables([]); setTablesOff(true); }
+    if (sum.status === 'fulfilled') setSummary(sum.value);
+    setTablesLoading(false);
   }, []);
 
   const loadOrders = useCallback(async () => {
@@ -78,6 +82,18 @@ export default function WaiterHomeScreen({ navigation }: Props) {
     } catch { return false; }
     finally { if (mountedRef.current) setServingLoading(false); }
   }, []);
+
+  // Several order events can arrive together (new order, status change, payment): reload once.
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleReload = useCallback(() => {
+    if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null;
+      if (!mountedRef.current) return;
+      loadTables();
+      loadOrders();
+    }, 600);
+  }, [loadTables, loadOrders]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -140,15 +156,22 @@ export default function WaiterHomeScreen({ navigation }: Props) {
       socket.on('order_served', (data: { orderId: string }) => {
         if (!mountedRef.current) return;
         setOrders(prev => prev.filter(o => o._id !== data.orderId));
+        scheduleReload();
       });
+
+      // Keep Busy / Free live: a new order makes a table busy, payment or cancel frees it.
+      socket.on('new_order', scheduleReload);
+      socket.on('order_status_update', scheduleReload);
+      socket.on('order_completed', scheduleReload);
     })();
 
     return () => {
       cancelled = true;
       mountedRef.current = false;
+      if (reloadTimer.current) { clearTimeout(reloadTimer.current); reloadTimer.current = null; }
       if (socketRef.current) { socketRef.current.off(); socketRef.current.disconnect(); socketRef.current = null; }
     };
-  }, [loadOrders, loadTables]);
+  }, [loadOrders, loadTables, scheduleReload]);
 
   const handleServe = async (order: WaiterOrder) => {
     setServingId(order._id);
@@ -171,7 +194,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
     if (!t) { Alert.alert('Enter Table Number', 'Please type a table number first.'); return; }
     // Only tables that exist: an order on an unknown table never shows in the grid.
     // Skip the check while the table list is empty (not loaded or offline).
-    const match = tables.find(tb => String(tb.number) === t || Number(t) === tb.number);
+    const match = tables.find(tb => tb.status !== 'inactive' && (String(tb.number) === t || Number(t) === tb.number));
     if (tables.length > 0 && !match) {
       Alert.alert('Table Not Found', `Table ${t} is not set up. Ask admin to add it in Tables.`);
       return;
@@ -181,24 +204,34 @@ export default function WaiterHomeScreen({ navigation }: Props) {
   };
 
   // ── Table helpers ──────────────────────────────────────────────────────────
-  const getStatus = (num: number): 'available' | 'occupied' | 'ready' => {
-    const e = summary.find(s => s.tableNumber === String(num));
-    if (!e) return 'available';
-    return e.hasReady ? 'ready' : 'occupied';
+  // Orders name their table in different ways: waiters send "6", admin billing sends the
+  // table's name or "T6", some screens send "Table 6". All of them mean the same table.
+  const isSameTable = (orderTable: string, table: Table): boolean => {
+    const o = String(orderTable ?? '').trim().toLowerCase();
+    if (!o) return false;
+    const num = String(table.number).toLowerCase();
+    if (o === num) return true;
+    if (table.name && o === table.name.trim().toLowerCase()) return true;
+    const m = o.match(/^(?:t|table)\s*#?\s*0*(\d+[a-z]?)$/);
+    return !!m && m[1] === num;
   };
 
-  const elapsed = (createdAt: string) => {
-    const secs = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000)); // device clock may be behind the server
-    return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+  const getStatus = (table: Table): 'available' | 'occupied' | 'ready' => {
+    const hits = summary.filter(s => isSameTable(s.tableNumber, table));
+    if (hits.length === 0) return 'available';
+    return hits.some(h => h.hasReady) ? 'ready' : 'occupied';
   };
+
+  const elapsed = formatElapsed;
 
   const dineInOrders = orders.filter(o => !o.isParcel);
-  const freeCount    = tables.filter(t => getStatus(t.number) === 'available').length;
-  const busyCount    = tables.length - freeCount;
+  const activeTables = tables.filter(t => t.status !== 'inactive');   // the grid shows only these
+  const freeCount    = activeTables.filter(t => getStatus(t) === 'available').length;
+  const busyCount    = activeTables.length - freeCount;
 
   // ── Table cell ─────────────────────────────────────────────────────────────
   const renderTableCell = (table: Table) => {
-    const status = getStatus(table.number);
+    const status = getStatus(table);
     const color  = status === 'ready' ? Colors.warning : status === 'occupied' ? Colors.danger : Colors.success;
     const label  = status === 'ready' ? 'Ready' : status === 'occupied' ? 'Busy' : 'Free';
     return (
@@ -230,7 +263,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
           <View style={styles.tokenBadge}><Text style={styles.tokenText}>#{token}</Text></View>
           <View style={{ flex: 1, marginLeft: Spacing.md }}>
             {item.tableNumber ? <Text style={styles.tableText} numberOfLines={1}>{tableLabel(item.tableNumber)}</Text> : null}
-            {item.customerName ? <Text style={styles.custText} numberOfLines={1}>{item.customerName}</Text> : null}
+            {item.customerName && item.customerName !== tableLabel(item.tableNumber) ? <Text style={styles.custText} numberOfLines={1}>{item.customerName}</Text> : null}
           </View>
           <View style={styles.timePill}>
             <MaterialIcons name="schedule" size={11} color={Colors.success} />
@@ -282,7 +315,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
           </View>
           <View>
             <Text style={styles.hTitle}>Waiter{waiterName ? ` · ${waiterName}` : ''}</Text>
-            {tables.length > 0 && <Text style={styles.hSub}>{freeCount} free · {busyCount} busy</Text>}
+            {activeTables.length > 0 && <Text style={styles.hSub}>{freeCount} free · {busyCount} busy</Text>}
           </View>
         </View>
         <View style={styles.hRight}>
@@ -343,7 +376,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
               </View>
             </View>
 
-            {tables.length > 0 ? (
+            {activeTables.length > 0 ? (
               <>
                 {/* Stats row */}
                 <View style={styles.statsRow}>
@@ -353,18 +386,22 @@ export default function WaiterHomeScreen({ navigation }: Props) {
                   </View>
                   <View style={styles.statChip}>
                     <View style={[styles.statDot, { backgroundColor: Colors.danger }]} />
-                    <Text style={styles.statLabel}>{busyCount} Occupied</Text>
+                    <Text style={styles.statLabel}>{busyCount} Busy</Text>
                   </View>
                 </View>
                 {/* Table grid */}
                 <View style={styles.grid}>
-                  {tables.filter(t => t.status !== 'inactive').map(renderTableCell)}
+                  {activeTables.map(renderTableCell)}
                 </View>
               </>
             ) : (
               <View style={styles.noTablesTip}>
                 <MaterialIcons name="info-outline" size={20} color={Colors.textMuted} />
-                <Text style={styles.noTablesTipText}>No tables configured. Use Quick Order above or ask admin to set up tables in Settings.</Text>
+                <Text style={styles.noTablesTipText}>
+                  {tablesOff
+                    ? 'Tables are turned off for this hotel. Use Quick Order above, or ask the owner to turn on Tables.'
+                    : 'No tables set up yet. Use Quick Order above, or ask the admin to add tables in Floor Map.'}
+                </Text>
               </View>
             )}
           </ScrollView>
