@@ -498,15 +498,22 @@ const FORGOT_REPLY = 'Request sent to DinePOS support. We will contact you on yo
 
 router.post('/forgot-password', forgotLimiter, async (req: Request, res: Response) => {
   const raw = typeof req.body?.identifier === 'string' ? req.body.identifier.trim().slice(0, 60) : '';
-  if (!raw) return res.status(400).json({ message: 'Enter your Hotel ID or registered mobile number' });
+  if (!raw) return res.status(400).json({ message: 'Enter your Admin ID, email or registered mobile number' });
   try {
     const digits = raw.replace(/\D/g, '');
     const mobile = digits.length >= 10 ? digits.slice(-10) : '';
-    const hotel = await Hotel.findOne(
-      mobile && digits.length === raw.replace(/[\s+()-]/g, '').length
-        ? { $or: [{ adminId: raw }, { phone: { $regex: `${mobile}$` } }] }
-        : { adminId: raw },
-    ).select('hotelName phone status').lean<{ _id: mongoose.Types.ObjectId; hotelName: string; phone: string; status: string } | null>();
+    type Found = { _id: mongoose.Types.ObjectId; hotelName: string; phone: string; status: string };
+    let hotel: Found | null = mobile && digits.length === raw.replace(/[\s+()-]/g, '').length
+      ? await Hotel.findOne({ $or: [{ adminId: raw }, { phone: { $regex: `${mobile}$` } }] })
+        .select('hotelName phone status').lean<Found | null>()
+      : null;
+    // Otherwise find it the way sign-in does: Admin ID, email, or the login an owner chose while
+    // still waiting for approval. (Before, only the Admin ID worked here, so an owner who typed
+    // their email or chosen login got "Request sent" but no request reached Super Admin.)
+    if (!hotel) {
+      const lookup = await findHotelForLogin(raw);
+      if (lookup.kind === 'found') hotel = lookup.hotel as Found;
+    }
 
     if (hotel && hotel.status !== 'rejected') {
       await filePasswordResetTicket(hotel, `The hotel used "Forgot password" on the login page (entered: ${raw}).`);
