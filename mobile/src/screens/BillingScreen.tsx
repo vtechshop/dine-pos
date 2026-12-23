@@ -363,9 +363,9 @@ const BillingScreen: React.FC = () => {
     const phone = digits.startsWith('91') && digits.length === 12 ? digits : `91${digits}`;
 
     // Use items from order snapshot (cart is already cleared at this point)
-    const itemLines = order.items.map(i => `  ${i.name} x${i.qty} — ${cur}${(i.price * i.qty).toFixed(0)}`).join('\n');
+    const itemLines = order.items.map(i => `  ${i.name} x${i.qty} · ${cur}${(i.price * i.qty).toFixed(0)}`).join('\n');
     const msg =
-`*${settings.hotelName || 'Restaurant'} — Digital Bill*
+`*${settings.hotelName || 'Restaurant'}* · Bill
 Order: ${order.orderNumber}
 Token: #${order.token}
 ---
@@ -467,7 +467,7 @@ Thank you for dining with us! `;
       setPlacing(true);
       showAlert(
         'You Are Offline',
-        'UPI and Razorpay require internet. Choose a payment method to save this order — it will sync automatically when you reconnect.',
+        'UPI and Razorpay require internet. Choose a payment method to save this order. It will sync automatically when you reconnect.',
         [
           {
             text: 'Cancel',
@@ -818,7 +818,7 @@ Thank you for dining with us! `;
           ) : (
             <TouchableOpacity style={styles.prodTileAddRow} onPress={openOrAdd} activeOpacity={0.7}>
               <MaterialIcons name={hasVariants ? 'expand-more' : 'add'} size={14} color={Colors.white} />
-              <Text style={styles.prodTileAddText}>{hasVariants ? 'CHOOSE' : 'ADD'}</Text>
+              <Text style={styles.prodTileAddText}>{hasVariants ? 'Choose' : 'Add'}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -882,7 +882,7 @@ Thank you for dining with us! `;
         >
           <MaterialIcons name="cloud-off" size={14} color="#FCD34D" />
           <Text style={{ flex: 1, fontSize: 11, color: '#FCD34D', fontWeight: '600' }}>
-            {'Offline — showing saved menu'}
+            {'Offline, showing saved menu'}
             {lastSynced ? ` (synced ${new Date(lastSynced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
           </Text>
           <Text style={{ fontSize: 11, color: '#FFFFFF', fontWeight: '800' }}>RETRY</Text>
@@ -1222,7 +1222,7 @@ Thank you for dining with us! `;
                 ) : null;
               })()}
               <View style={[styles.totalRow, styles.grandRow]}>
-                <Text style={styles.grandLabel}>TOTAL</Text>
+                <Text style={styles.grandLabel}>Total</Text>
                 <Text style={styles.grandVal}>{(() => {
                   const preTax = cart.subtotal + cart.taxTotal;
                   const couponDiscount = appliedCoupon?.discountAmount ?? 0;
@@ -1492,7 +1492,7 @@ Thank you for dining with us! `;
                     activeOpacity={0.85}
                   >
                     <MaterialIcons name="add-shopping-cart" size={18} color={Colors.white} />
-                    <Text style={styles.payConfirmText}>Add to Cart — {cur}{(modifierPicker.effectivePrice + modTotal).toFixed(0)}</Text>
+                    <Text style={styles.payConfirmText}>Add to Cart · {cur}{(modifierPicker.effectivePrice + modTotal).toFixed(0)}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[styles.payCancel, { marginTop: Spacing.sm }]} onPress={() => setModifierPicker(null)}>
                     <Text style={styles.payCancelText}>Cancel</Text>
@@ -1511,11 +1511,11 @@ Thank you for dining with us! `;
             <View style={styles.successIconWrap}>
               <MaterialIcons name="check-circle" size={56} color={Colors.success} />
             </View>
-            <Text style={styles.successTitle}>Order Placed!</Text>
+            <Text style={styles.successTitle}>Order placed</Text>
             <Text style={styles.successOrderNum}>{showSuccess?.orderNumber}</Text>
             {/* Big Token */}
             <View style={styles.tokenBox}>
-              <Text style={styles.tokenLabel}>TOKEN NUMBER</Text>
+              <Text style={styles.tokenLabel}>Token number</Text>
               <Text style={styles.tokenNumber}>#{showSuccess?.token}</Text>
             </View>
             <Text style={styles.successAmount}>{cur}{showSuccess?.grandTotal.toFixed(2)}</Text>
@@ -1672,7 +1672,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
     backgroundColor: Colors.primary, borderRadius: 8, paddingVertical: 7,
   },
-  prodTileAddText: { fontSize: 12, fontWeight: '800', color: Colors.white },
+  prodTileAddText: { fontSize: 14, fontWeight: '700', color: Colors.white },
 
   // Keep vegBox for cart items
   vegBox: { width: 14, height: 14, borderRadius: 2, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
@@ -1835,7 +1835,7 @@ const styles = StyleSheet.create({
     borderWidth: 2, borderColor: Colors.success + '40',
     width: '100%',
   },
-  tokenLabel: { fontSize: FontSize.xs, color: Colors.success, fontWeight: '700', letterSpacing: 2, textTransform: 'uppercase', marginBottom: 4 },
+  tokenLabel: { fontSize: FontSize.xs, color: Colors.success, fontWeight: '700', marginBottom: 4 },
   tokenNumber: { fontSize: FontSize.hero, fontWeight: '900', color: Colors.success },
   successAmount: { fontSize: FontSize.xxl, fontWeight: '800', color: Colors.text, marginBottom: Spacing.xl },
   successActions: { flexDirection: 'row', gap: Spacing.md, width: '100%' },

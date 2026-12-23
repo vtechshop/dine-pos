@@ -400,7 +400,7 @@ const styles = StyleSheet.create({
 
   sectionTitle: {
     fontSize: FontSize.sm, fontWeight: '800', color: Colors.textSecondary,
-    letterSpacing: 0.5, marginBottom: Spacing.sm, textTransform: 'uppercase',
+    marginBottom: Spacing.sm,
   },
 
   movementCard: {

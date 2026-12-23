@@ -17,7 +17,7 @@ export default function TrialBanner({ daysRemaining, onContactSupport }: Props) 
     daysRemaining <= 0
       ? 'Your trial has expired'
       : daysRemaining === 1
-      ? 'Trial expires today!'
+      ? 'Trial expires today'
       : `${daysRemaining} days left in your trial`;
 
   const icon: keyof typeof MaterialIcons.glyphMap =

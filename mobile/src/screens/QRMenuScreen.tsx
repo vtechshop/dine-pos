@@ -79,7 +79,7 @@ function QRMenuScreenInner() {
   const saveURL = async () => {
     const url = tempURL.trim().replace(/\/+$/, '');
     if (url && !/^https:\/\/[^\s/]+\.[^\s]+$/.test(url)) {
-      Alert.alert('Check the link', 'Menu URL must start with https:// — or leave it empty to use the default.');
+      Alert.alert('Check the link', 'Menu URL must start with https://, or leave it empty to use the default.');
       return;
     }
     setCustomBase(url);
@@ -132,7 +132,7 @@ function QRMenuScreenInner() {
         {[
           'Print QR code and place on each table',
           'Customer scans with camera (works over internet)',
-          'Menu opens in browser — add items & place order',
+          'Menu opens in browser, add items & place order',
           'Order appears instantly in Admin → Orders tab',
         ].map((step, i) => (
           <View key={i} style={styles.infoStepRow}>
@@ -183,7 +183,7 @@ function QRMenuScreenInner() {
         {!customBase && (
           <View style={styles.autoTag}>
             <MaterialIcons name="cloud-done" size={14} color={Colors.success} />
-            <Text style={styles.autoTagText}>Auto-detected from your server — no setup needed</Text>
+            <Text style={styles.autoTagText}>Auto-detected from your server, no setup needed</Text>
           </View>
         )}
       </View>
@@ -213,7 +213,7 @@ function QRMenuScreenInner() {
         ) : tables.length === 0 ? (
           <View style={styles.emptyBox}>
             <MaterialIcons name="table-restaurant" size={36} color={Colors.textMuted} />
-            <Text style={styles.emptyText}>No tables yet. Add your tables in Table Layout — a QR code is made for each one.</Text>
+            <Text style={styles.emptyText}>No tables yet. Add your tables in Table Layout. Each table gets its own QR code.</Text>
             <TouchableOpacity style={[styles.saveBtn, { marginLeft: 0 }]} onPress={() => navigation.navigate('TableLayout')}>
               <Text style={styles.saveBtnText}>Open Table Layout</Text>
             </TouchableOpacity>
@@ -251,7 +251,7 @@ function QRMenuScreenInner() {
                   />
                 </View>
                 <Text style={styles.qrLabel}>
-                  {settings.hotelName || 'Our Menu'} — {label}
+                  {settings.hotelName || 'Our Menu'}: {label}
                 </Text>
                 <Text style={styles.qrSub}>Scan to view menu & order</Text>
                 <TouchableOpacity style={styles.shareBtn} onPress={() => shareTable(t)}>
@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
   section: { marginBottom: 20 },
   sectionTitle: {
     fontSize: 13, fontWeight: '700', color: Colors.textMuted,
-    textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8,
+    marginBottom: 8,
   },
 
   editRow: { flexDirection: 'row', alignItems: 'center' },

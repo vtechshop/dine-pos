@@ -177,7 +177,7 @@ const SupportScreen: React.FC<Props> = ({ navigation }) => {
         category,
         priority,
       });
-      showAlert('Submitted!', 'Your ticket has been raised. We will respond shortly.');
+      showAlert('Submitted', 'Your ticket has been raised. We will respond shortly.');
       setShowNewModal(false);
       setSubject(''); setDescription(''); setCategory('technical'); setPriority('medium');
       loadTickets();
@@ -631,7 +631,7 @@ const styles = StyleSheet.create({
   detailDescBox: { backgroundColor: Colors.card, borderRadius: BorderRadius.md, padding: Spacing.lg, borderWidth: 1, borderColor: Colors.border, marginBottom: Spacing.lg },
   detailDesc: { color: Colors.textSecondary, fontSize: FontSize.md, lineHeight: 22 },
 
-  repliesTitle: { fontSize: FontSize.lg, fontWeight: 'bold', color: Colors.primary, marginBottom: Spacing.md, textTransform: 'uppercase', letterSpacing: 1 },
+  repliesTitle: { fontSize: FontSize.lg, fontWeight: 'bold', color: Colors.primary, marginBottom: Spacing.md },
   replyBubble: { borderRadius: BorderRadius.md, padding: Spacing.md, marginBottom: Spacing.sm, maxWidth: '90%', gap: 4 },
   hotelBubble: { backgroundColor: Colors.card, alignSelf: 'flex-end', borderBottomRightRadius: 4 },
   adminBubble: { backgroundColor: Colors.primaryBg, borderWidth: 1, borderColor: Colors.primary + '40', alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
@@ -645,7 +645,7 @@ const styles = StyleSheet.create({
   sendBtn: { backgroundColor: Colors.primary, borderRadius: BorderRadius.md, padding: Spacing.md, justifyContent: 'center', alignItems: 'center' },
 
   fieldGroup: { marginBottom: Spacing.lg },
-  fieldLabel: { color: Colors.textSecondary, fontSize: FontSize.sm, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.xs },
+  fieldLabel: { color: Colors.textSecondary, fontSize: FontSize.sm, fontWeight: '600', marginBottom: Spacing.xs },
   fieldInput: { backgroundColor: Colors.card, borderRadius: BorderRadius.md, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, color: Colors.text, fontSize: FontSize.md, borderWidth: 1, borderColor: Colors.border },
   optionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   optionBtn: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderRadius: BorderRadius.round, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card },

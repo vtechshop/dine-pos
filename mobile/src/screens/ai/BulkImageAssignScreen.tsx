@@ -234,7 +234,7 @@ const BulkImageAssignScreen: React.FC = () => {
         </View>
         <View style={[styles.centered, { paddingBottom: bottom + Spacing.xl }]}>
           <MaterialIcons name="check-circle" size={64} color={Colors.success} />
-          <Text style={styles.doneTitle}>Done!</Text>
+          <Text style={styles.doneTitle}>Done</Text>
           <Text style={styles.doneSub}>
             {assignedCount} product{assignedCount !== 1 ? 's' : ''} assigned
           </Text>
@@ -281,7 +281,7 @@ const BulkImageAssignScreen: React.FC = () => {
           {unassigned.length === 0 ? (
             <>
               <MaterialIcons name="check-circle" size={40} color={Colors.success} style={{ marginTop: Spacing.xl }} />
-              <Text style={styles.doneSub}>All products already have images!</Text>
+              <Text style={styles.doneSub}>All products already have images</Text>
               <TouchableOpacity style={styles.ghostBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
                 <Text style={styles.ghostBtnText}>Go Back</Text>
               </TouchableOpacity>
@@ -366,7 +366,7 @@ const BulkImageAssignScreen: React.FC = () => {
         ListEmptyComponent={
           <View style={[styles.centered, { flex: 0, paddingVertical: Spacing.xl }]}>
             <MaterialIcons name="check-circle" size={40} color={Colors.success} />
-            <Text style={styles.doneSub}>All products have images!</Text>
+            <Text style={styles.doneSub}>All products have images</Text>
           </View>
         }
       />

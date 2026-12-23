@@ -95,7 +95,7 @@ const StaffRoleScreen: React.FC<Props> = ({ navigation }) => {
       {/* ── White sheet ─────────────────────────────────────────────────── */}
       <Animated.View style={[styles.sheet, { paddingBottom: bottom + Spacing.lg, transform: [{ translateY: sheetAnim }] }]}>
         <View style={styles.sheetHandle} />
-        <Text style={styles.sheetLabel}>CHOOSE STATION</Text>
+        <Text style={styles.sheetLabel}>Choose station</Text>
 
         <View style={styles.roleList}>
           {ROLES.map(({ key, icon, label, desc, accent, accentBg }, i) => {
@@ -229,8 +229,6 @@ const styles = StyleSheet.create({
   brandTagline: {
     fontSize: FontSize.xs,
     color: 'rgba(255,255,255,0.45)',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
   },
 
   sheet: {

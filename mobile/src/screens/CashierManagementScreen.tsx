@@ -22,10 +22,10 @@ type ModalMode = 'add' | 'edit' | 'pin' | null;
 // Same rules as the server's PIN policy — checked here so the cashier sees the reason before saving.
 function pinProblem(pin: string): string | null {
   if (!/^\d{4,6}$/.test(pin)) return 'PIN must be 4–6 digits.';
-  if (/^(\d)\1+$/.test(pin)) return 'PIN is too simple — avoid repeated digits like 1111.';
+  if (/^(\d)\1+$/.test(pin)) return 'PIN is too simple. Avoid repeated digits like 1111.';
   const asc  = [...pin].every((c, i) => i === 0 || +c === +pin[i - 1] + 1);
   const desc = [...pin].every((c, i) => i === 0 || +c === +pin[i - 1] - 1);
-  if (asc || desc) return 'PIN is too simple — avoid sequences like 1234 or 4321.';
+  if (asc || desc) return 'PIN is too simple. Avoid sequences like 1234 or 4321.';
   return null;
 }
 
@@ -314,7 +314,7 @@ const CashierManagementScreen: React.FC<Props> = ({ navigation }) => {
           <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={saving ? undefined : closeModal} />
           <View style={[styles.sheet, { paddingBottom: 40 + bottom }]}>
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Reset PIN — {selected?.name}</Text>
+            <Text style={styles.sheetTitle}>Reset PIN: {selected?.name}</Text>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <View style={styles.inputWrap}>
                 <MaterialIcons name="lock-outline" size={18} color={Colors.textMuted} />

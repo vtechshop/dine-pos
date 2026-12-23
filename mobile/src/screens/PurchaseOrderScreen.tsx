@@ -1076,7 +1076,7 @@ const styles = StyleSheet.create({
   finValue:       { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
 
   section:        { marginTop: 16 },
-  sectionTitle:   { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },
+  sectionTitle:   { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textSecondary, marginBottom: 8 },
 
   infoRow:        { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   infoLabel:      { fontSize: FontSize.sm, color: Colors.textSecondary },
@@ -1119,7 +1119,7 @@ const styles = StyleSheet.create({
   actionBtnOutlineText: { fontSize: FontSize.sm, color: Colors.text, fontWeight: '500' },
 
   // Form
-  fieldLabel:     { fontSize: FontSize.xs, fontWeight: '600', color: Colors.textSecondary, marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 },
+  fieldLabel:     { fontSize: FontSize.xs, fontWeight: '600', color: Colors.textSecondary, marginBottom: 4 },
   fieldInput:     {
     backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border,
     borderRadius: BorderRadius.sm, paddingHorizontal: 12, paddingVertical: 10,

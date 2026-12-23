@@ -177,7 +177,7 @@ const ShiftScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.histDate}>
               {new Date(item.openedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
               {item.closedAt
-                ? ` — ${new Date(item.closedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+                ? `, closed ${new Date(item.closedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
                 : ' (Open)'}
             </Text>
           </View>

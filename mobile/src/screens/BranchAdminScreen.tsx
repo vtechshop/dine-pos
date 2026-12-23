@@ -181,7 +181,7 @@ const BranchAdminScreen: React.FC = () => {
         {(item.city || item.address) && (
           <Text style={styles.addressTxt} numberOfLines={2}>
             <MaterialIcons name="place" size={13} color={Colors.textMuted} />
-            {' '}{[item.city, item.address].filter(Boolean).join(' — ')}
+            {' '}{[item.city, item.address].filter(Boolean).join(', ')}
           </Text>
         )}
 

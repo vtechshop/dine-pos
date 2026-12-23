@@ -149,7 +149,7 @@ export async function executePrintJob(
     || '';
 
   if (!printerAddress) {
-    await reportStatus(jobId, 'failed', 'No printer address — set Bluetooth address in Settings');
+    await reportStatus(jobId, 'failed', 'No printer address. Set the Bluetooth address in Settings');
     return;
   }
 

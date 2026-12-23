@@ -169,10 +169,10 @@ const StaffKitchenScreen: React.FC<Props> = () => {
 
           {/* AI Summary */}
           {staff.summary && (
-            <View style={[styles.card, { borderLeftWidth: 3, borderLeftColor: Colors.primary }]}>
+            <View style={styles.card}>
               <View style={styles.aiRow}>
                 <MaterialIcons name="auto-awesome" size={14} color={Colors.primary} />
-                <Text style={styles.aiLabel}>AI Summary</Text>
+                <Text style={styles.aiLabel}>Summary</Text>
               </View>
               <Text style={styles.aiText}>{staff.summary}</Text>
             </View>
@@ -277,10 +277,10 @@ const StaffKitchenScreen: React.FC<Props> = () => {
 
           {/* AI Summary */}
           {kitchen.summary && (
-            <View style={[styles.card, { borderLeftWidth: 3, borderLeftColor: Colors.primary }]}>
+            <View style={styles.card}>
               <View style={styles.aiRow}>
                 <MaterialIcons name="auto-awesome" size={14} color={Colors.primary} />
-                <Text style={styles.aiLabel}>AI Summary</Text>
+                <Text style={styles.aiLabel}>Summary</Text>
               </View>
               <Text style={styles.aiText}>{kitchen.summary}</Text>
             </View>
@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
   throughputShare:   { fontSize: FontSize.xs, color: Colors.textMuted, width: 36, textAlign: 'right' },
   throughputCount:   { fontSize: FontSize.xs, fontWeight: '600', color: Colors.text, width: 32, textAlign: 'right' },
   aiRow:             { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginBottom: Spacing.sm },
-  aiLabel:           { fontSize: FontSize.xs, fontWeight: '700', color: Colors.primary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  aiLabel:           { fontSize: FontSize.xs, fontWeight: '700', color: Colors.primary },
   aiText:            { fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: 20 },
   footer:            { fontSize: FontSize.xs, color: Colors.textMuted, textAlign: 'center' },
 });

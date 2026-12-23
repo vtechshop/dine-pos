@@ -48,7 +48,7 @@ const AIReportsScreen: React.FC<Props> = () => {
       setReport(data);
     } catch (e: any) {
       if (e?.status === 404 || e?.message?.includes('404')) setNotFound(true);
-      else setError(e.message || 'Failed to load AI report');
+      else setError(e.message || 'Could not load the report');
     } finally {
       setLoading(false);
     }
@@ -79,7 +79,7 @@ const AIReportsScreen: React.FC<Props> = () => {
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>AI Daily Report</Text>
+          <Text style={styles.headerTitle}>Daily report</Text>
           <Text style={styles.headerSub}>Health score · Payment · Performance</Text>
         </View>
         <TouchableOpacity style={styles.dateBtn} onPress={() => setDatePicker(true)}>
@@ -132,7 +132,7 @@ const AIReportsScreen: React.FC<Props> = () => {
                 <Text style={styles.narrative} numberOfLines={4}>{report.narrative}</Text>
               )}
               {report.narrativeSource !== 'unavailable' && (
-                <Text style={styles.sourceTag}>AI: {report.narrativeSource}</Text>
+                <Text style={styles.sourceTag}>Summary</Text>
               )}
             </View>
           </View>

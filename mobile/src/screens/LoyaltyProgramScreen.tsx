@@ -163,7 +163,7 @@ const LoyaltyProgramScreen: React.FC = () => {
     if (pts < 0 && -pts > (detailCustomer.loyaltyBalance ?? 0)) {
       Alert.alert('Not enough points', `${detailCustomer.name} has only ${detailCustomer.loyaltyBalance ?? 0} points.`); return;
     }
-    if (!adjRemarks.trim())  { Alert.alert('Reason needed', 'Write a reason — it is saved in the history.'); return; }
+    if (!adjRemarks.trim())  { Alert.alert('Reason needed', 'Write a reason. It is saved in the history.'); return; }
     setAdjusting(true);
     try {
       const { customer: updated } = await api.adjustLoyaltyPoints(detailCustomer._id, pts, adjRemarks.trim());
@@ -713,7 +713,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12, marginBottom: Spacing.lg, ...Shadows.primary,
   },
   adjustBtnText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
-  txHeader: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.sm },
+  txHeader: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.textMuted, marginBottom: Spacing.sm },
   txEmpty:  { color: Colors.textMuted, textAlign: 'center', paddingVertical: Spacing.xl },
   txRow:    { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: Colors.border },
   txIcon:   { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },

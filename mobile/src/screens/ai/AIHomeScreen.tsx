@@ -28,8 +28,8 @@ function pctArrow(n: number | null) {
 
 const QUICK_NAV: Array<{ label: string; screen: keyof RootStackParamList; icon: keyof typeof MaterialIcons.glyphMap; color: string }> = [
   { label: 'Morning Brief',    screen: 'MorningBrief',      icon: 'wb-sunny',         color: '#F59E0B' },
-  { label: 'AI Reports',       screen: 'AIReports',         icon: 'bar-chart',        color: Colors.primary },
-  { label: 'AI Chat',          screen: 'AIChat',            icon: 'chat',             color: '#6366F1' },
+  { label: 'Daily report',      screen: 'AIReports',         icon: 'bar-chart',        color: Colors.primary },
+  { label: 'Ask DinePOS',      screen: 'AIChat',            icon: 'chat',             color: '#6366F1' },
   { label: 'Forecast',         screen: 'AIForecast',        icon: 'trending-up',      color: Colors.success },
   { label: 'Alerts',           screen: 'AIAlerts',          icon: 'notifications',    color: Colors.danger },
   { label: 'Recommendations',  screen: 'AIRecommendations', icon: 'lightbulb',        color: '#F97316' },
@@ -65,7 +65,7 @@ const AIHomeScreen: React.FC<Props> = ({ navigation }) => {
         setBriefSummary(brief.executiveSummary);
       } catch (e) { console.warn('[AIHomeScreen] brief load error:', e); }
     } catch (e: any) {
-      setError(e.message || 'Failed to load AI dashboard');
+      setError(e.message || 'Could not load this page');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -93,8 +93,8 @@ const AIHomeScreen: React.FC<Props> = ({ navigation }) => {
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>AI Intelligence</Text>
-          <Text style={styles.headerSub}>Powered by DineOS AI</Text>
+          <Text style={styles.headerTitle}>Insights</Text>
+          <Text style={styles.headerSub}>Sales, menu and stock at a glance</Text>
         </View>
         {criticalCount > 0 && (
           <TouchableOpacity
@@ -116,7 +116,7 @@ const AIHomeScreen: React.FC<Props> = ({ navigation }) => {
         {loading && !refreshing && (
           <View style={styles.centered}>
             <ActivityIndicator color={Colors.primary} size="large" />
-            <Text style={styles.loadingText}>Loading AI insights…</Text>
+            <Text style={styles.loadingText}>Loading…</Text>
           </View>
         )}
 
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   statLabel:     { fontSize: FontSize.xs, color: Colors.textMuted },
   statValue:     { fontSize: FontSize.xl, fontWeight: '700', color: Colors.text },
   statPct:       { fontSize: FontSize.xs, fontWeight: '500', marginTop: 1 },
-  briefCard:     { backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: Spacing.lg, borderLeftWidth: 3, borderLeftColor: '#F59E0B', ...Shadows.sm },
+  briefCard:     { backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: Spacing.lg, ...Shadows.sm },
   briefHeader:   { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
   briefTitle:    { flex: 1, fontSize: FontSize.md, fontWeight: '600', color: Colors.text },
   briefText:     { fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: 20 },

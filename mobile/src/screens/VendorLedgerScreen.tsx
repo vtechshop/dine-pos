@@ -272,7 +272,7 @@ function StatementModal({ vendor, onClose, onPayNow }: StatementModalProps) {
   async function shareStatement() {
     if (!data || !vendor) return;
     const lines = [
-      `Vendor Statement — ${vendor.businessName}`,
+      `Vendor Statement: ${vendor.businessName}`,
       `Outstanding: ${fmt(data.currentOutstanding, sym)}`,
       '',
       'Date         | Type            | Debit      | Credit     | Balance',
@@ -610,8 +610,6 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xs,
     color:    Colors.textMuted,
     fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   summaryCardVal: {
     fontSize:   20,
@@ -799,8 +797,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color:    Colors.textMuted,
     fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
   },
   summaryCellVal: {
     fontSize:   FontSize.sm,
@@ -936,8 +932,6 @@ const styles = StyleSheet.create({
     fontSize:      FontSize.xs,
     fontWeight:    '700',
     color:         Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
     marginBottom:  6,
     marginTop:     14,
   },

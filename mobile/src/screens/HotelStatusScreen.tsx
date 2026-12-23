@@ -77,7 +77,7 @@ const HotelStatusScreen: React.FC<Props> = ({ navigation, route }) => {
     try {
       const s = await getSaasStatusPublic(hotelId!);
       if (s.isActive) {
-        setPayMsg('Payment received — your account is active. Please log in again.');
+        setPayMsg('Payment received. Your account is active, please log in again.');
         setTimeout(() => { void logout(); }, 1500);
       } else {
         setPayMsg('Payment not received yet. If you have paid, wait a minute and tap again.');
@@ -110,7 +110,7 @@ const HotelStatusScreen: React.FC<Props> = ({ navigation, route }) => {
       icon: 'timer',
       iconStyle: styles.iconTrial,
       title: trialDaysRemaining === 1
-        ? 'Trial Expires Today!'
+        ? 'Trial expires today'
         : `${trialDaysRemaining ?? 0} Days Left in Trial`,
       cardStyle: styles.statusCardTrial,
       cardTextStyle: styles.statusTextTrial,
@@ -217,7 +217,7 @@ const HotelStatusScreen: React.FC<Props> = ({ navigation, route }) => {
               <Text style={styles.continueBtnText}>
                 {subscribing
                   ? 'Opening Razorpay…'
-                  : `Subscribe Now${annualPrice ? ` — ₹${annualPrice.toLocaleString('en-IN')}/year` : ''}`}
+                  : `Subscribe Now${annualPrice ? ` · ₹${annualPrice.toLocaleString('en-IN')}/year` : ''}`}
               </Text>
             </TouchableOpacity>
 
@@ -231,7 +231,7 @@ const HotelStatusScreen: React.FC<Props> = ({ navigation, route }) => {
                 {checking
                   ? <ActivityIndicator color={Colors.success} />
                   : <MaterialIcons name="check-circle" size={20} color={Colors.success} />}
-                <Text style={styles.paidBtnText}>I have paid — check status</Text>
+                <Text style={styles.paidBtnText}>I have paid, check status</Text>
               </TouchableOpacity>
             )}
 
@@ -334,8 +334,6 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     fontSize: FontSize.md,
     fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
     marginBottom: Spacing.xs,
   },
   stepRow: { flexDirection: 'row', gap: Spacing.md, alignItems: 'flex-start' },

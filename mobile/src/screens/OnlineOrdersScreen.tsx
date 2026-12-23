@@ -266,7 +266,7 @@ const OnlineOrdersScreen: React.FC = () => {
           {needsAcceptance && (
             <View style={styles.urgentBadge}>
               <MaterialIcons name="bolt" size={12} color={Colors.danger} />
-              <Text style={styles.urgentText}>ACCEPT NOW</Text>
+              <Text style={styles.urgentText}>Accept now</Text>
             </View>
           )}
           {isReady && (
@@ -786,7 +786,7 @@ const styles = StyleSheet.create({
   statChipBlue:  { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' },
   statChipGreen: { backgroundColor: Colors.successBg, borderColor: Colors.success + '40' },
   statValue: { fontSize: FontSize.md, fontWeight: '900', color: Colors.text },
-  statLabel: { fontSize: 9, fontWeight: '700', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.3 },
+  statLabel: { fontSize: 9, fontWeight: '700', color: Colors.textMuted },
 
   filterBar: { backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border, flexGrow: 0 },
   statusBar:  { backgroundColor: Colors.card, flexGrow: 0 },
@@ -861,7 +861,7 @@ const styles = StyleSheet.create({
   modalPhone: { fontSize: FontSize.sm, color: Colors.primary, marginBottom: Spacing.xs, fontWeight: '600' },
   addressRowLg: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginBottom: Spacing.md },
   addressTextLg: { flex: 1, fontSize: FontSize.sm, color: Colors.textSecondary },
-  modalSectionTitle: { fontSize: FontSize.xs, fontWeight: '800', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.sm },
+  modalSectionTitle: { fontSize: FontSize.xs, fontWeight: '800', color: Colors.textSecondary, marginBottom: Spacing.sm },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   itemQty: { fontSize: FontSize.md, fontWeight: '900', color: Colors.primary, width: 28, textAlign: 'right' },
   itemName: { flex: 1, fontSize: FontSize.md, color: Colors.text },

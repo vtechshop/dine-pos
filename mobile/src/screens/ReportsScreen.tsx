@@ -304,7 +304,7 @@ td{padding:10px;font-size:13px;border-bottom:1px solid #F0D9C8}
 .sc .l{font-size:10px;color:#7A4F3A;margin-top:2px;text-transform:uppercase}
 .footer{text-align:center;padding:24px 16px;color:#C4A090;font-size:11px}
 </style></head><body>
-<div class="hdr"><h1>GST Report — GSTR-1</h1><p>${hotelName} &nbsp;|&nbsp; ${gstFrom} &rarr; ${gstTo}</p></div>
+<div class="hdr"><h1>GST Report (GSTR-1)</h1><p>${hotelName} &nbsp;|&nbsp; ${gstFrom} &rarr; ${gstTo}</p></div>
 <div class="body">
 <table>
 <thead><tr><th>Tax Rate</th><th>Taxable Value</th><th>CGST</th><th>SGST</th><th>Total Tax</th><th>Grand Total</th></tr></thead>
@@ -567,18 +567,18 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
           {tab === 'daily' && (
             <>
               <View style={styles.statsRow}>
-                <View style={[styles.statCard, { borderLeftColor: Colors.primary }]}>
+                <View style={styles.statCard}>
                   <Text style={styles.statLabel}>Total Sales</Text>
                   <Text style={styles.statValueBig}>{cur}{report?.totalSales.toFixed(2) ?? '0.00'}</Text>
                 </View>
               </View>
 
               <View style={styles.statsRowDouble}>
-                <View style={[styles.statCardHalf, { borderLeftColor: Colors.cardPayment }]}>
+                <View style={styles.statCardHalf}>
                   <Text style={styles.statLabel}>Total Orders</Text>
                   <Text style={styles.statValueMed}>{report?.totalOrders ?? 0}</Text>
                 </View>
-                <View style={[styles.statCardHalf, { borderLeftColor: Colors.warning }]}>
+                <View style={styles.statCardHalf}>
                   <Text style={styles.statLabel}>Total Tax</Text>
                   <Text style={styles.statValueMed}>{cur}{report?.totalTax.toFixed(2) ?? '0.00'}</Text>
                 </View>
@@ -586,7 +586,7 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
 
               {(report?.totalOrders ?? 0) > 0 && (
                 <View style={styles.statsRow}>
-                  <View style={[styles.statCard, { borderLeftColor: Colors.success }]}>
+                  <View style={styles.statCard}>
                     <Text style={styles.statLabel}>Avg Order Value</Text>
                     <Text style={styles.statValueMed}>
                       {cur}{((report!.totalSales) / report!.totalOrders).toFixed(2)}
@@ -715,11 +715,11 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
               ) : (
                 <>
                   <View style={styles.statsRowDouble}>
-                    <View style={[styles.statCardHalf, { borderLeftColor: Colors.danger }]}>
+                    <View style={styles.statCardHalf}>
                       <Text style={styles.statLabel}>Total Loss</Text>
                       <Text style={[styles.statValueMed, { color: Colors.danger }]}>{cur}{wasteData.totalLoss.toFixed(2)}</Text>
                     </View>
-                    <View style={[styles.statCardHalf, { borderLeftColor: Colors.warning }]}>
+                    <View style={styles.statCardHalf}>
                       <Text style={styles.statLabel}>Entries</Text>
                       <Text style={styles.statValueMed}>{wasteData.totalEntries}</Text>
                     </View>
@@ -924,7 +924,7 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
               {lowStock.length === 0 ? (
                 <View style={styles.emptyBox}>
                   <MaterialIcons name="check-circle" size={40} color={Colors.success} />
-                  <Text style={[styles.emptyText, { color: Colors.success }]}>All items well stocked!</Text>
+                  <Text style={[styles.emptyText, { color: Colors.success }]}>All items well stocked</Text>
                 </View>
               ) : (
                 lowStock.map(p => (
@@ -988,7 +988,7 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
                 <>
                   {/* KPI Cards */}
                   <View style={styles.statsRow}>
-                    <View style={[styles.statCard, { borderLeftColor: Colors.primary }]}>
+                    <View style={styles.statCard}>
                       <Text style={styles.statLabel}>Revenue</Text>
                       <Text style={styles.statValueBig}>{cur}{fcDash.revenue.toFixed(2)}</Text>
                       <Text style={[styles.statLabel, { marginTop: 2 }]}>{fcDash.orderCount} orders</Text>
@@ -996,14 +996,14 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
                   </View>
 
                   <View style={styles.statsRowDouble}>
-                    <View style={[styles.statCardHalf, { borderLeftColor: Colors.warning }]}>
+                    <View style={styles.statCardHalf}>
                       <Text style={styles.statLabel}>COGS</Text>
                       <Text style={styles.statValueMed}>{cur}{fcDash.cogs.toFixed(2)}</Text>
                       <Text style={[styles.statLabel, { marginTop: 2, color: Colors.warning }]}>
                         Food Cost {fcDash.foodCostPct}%
                       </Text>
                     </View>
-                    <View style={[styles.statCardHalf, { borderLeftColor: Colors.success }]}>
+                    <View style={styles.statCardHalf}>
                       <Text style={styles.statLabel}>Gross Profit</Text>
                       <Text style={styles.statValueMed}>{cur}{fcDash.grossProfit.toFixed(2)}</Text>
                       <Text style={[styles.statLabel, { marginTop: 2, color: Colors.success }]}>
@@ -1013,14 +1013,14 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
                   </View>
 
                   <View style={styles.statsRowDouble}>
-                    <View style={[styles.statCardHalf, { borderLeftColor: '#6A1B9A' }]}>
+                    <View style={styles.statCardHalf}>
                       <Text style={styles.statLabel}>Net Profit</Text>
                       <Text style={styles.statValueMed}>{cur}{fcDash.netProfit.toFixed(2)}</Text>
                       <Text style={[styles.statLabel, { marginTop: 2 }]}>
                         Margin {fcDash.netMarginPct}%
                       </Text>
                     </View>
-                    <View style={[styles.statCardHalf, { borderLeftColor: '#C62828' }]}>
+                    <View style={styles.statCardHalf}>
                       <Text style={styles.statLabel}>Waste + Expenses</Text>
                       <Text style={styles.statValueMed}>{cur}{(fcDash.totalExpenses + fcDash.wasteTotal).toFixed(2)}</Text>
                       <Text style={[styles.statLabel, { marginTop: 2 }]}>
@@ -1440,7 +1440,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderRadius: BorderRadius.md,
     padding: Spacing.xl,
-    borderLeftWidth: 4,
     borderWidth: 1,
     borderColor: Colors.border,
   },
@@ -1449,7 +1448,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderRadius: BorderRadius.md,
     padding: Spacing.lg,
-    borderLeftWidth: 4,
     borderWidth: 1,
     borderColor: Colors.border,
   },
@@ -1457,8 +1455,6 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xs,
     color: Colors.textSecondary,
     fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
     marginBottom: Spacing.xs,
   },
   statValueBig: { fontSize: 34, fontWeight: '700', color: Colors.text },
@@ -1577,7 +1573,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.textSecondary,
     fontSize: FontSize.xs,
-    textTransform: 'uppercase',
   },
   gstTotalRow: {
     backgroundColor: Colors.card,
@@ -1658,7 +1653,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryBg,
     alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.md,
   },
-  premiumLabel: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
+  premiumLabel: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textMuted, marginBottom: 4 },
   premiumFeatureName: { fontSize: FontSize.xl, fontWeight: '900', color: Colors.text, marginBottom: Spacing.sm, textAlign: 'center' },
   premiumDesc: { fontSize: FontSize.sm, color: Colors.textSecondary, textAlign: 'center', lineHeight: 20, marginBottom: Spacing.lg },
   premiumPlanRow: { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.xl, flexWrap: 'wrap', justifyContent: 'center' },

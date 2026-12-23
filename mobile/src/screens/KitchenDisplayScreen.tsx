@@ -207,7 +207,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
         }
         incKitchenBadge();
         // Vibration + push notification (background) handled by service; also show in-app toast
-        const ev = NotificationSvc.handle('new_order', 'kitchen', id || Date.now().toString(), 'New Order in Kitchen!', `${orderLabel(data.tableNumber, data.orderNumber)} needs to be prepared`);
+        const ev = NotificationSvc.handle('new_order', 'kitchen', id || Date.now().toString(), 'New order in kitchen', `${orderLabel(data.tableNumber, data.orderNumber)} needs to be prepared`);
         if (ev) showToast(ev);
         setNewOrderCount(c => c + 1);
         loadOrders();
@@ -238,7 +238,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
       socket.on('print_job_queued', (data: { jobId: string; jobType: string; printerTarget: string }) => {
         if (!mountedRef.current) return;
         if (data.jobType === 'kot') {
-          showToast({ icon: 'print-disabled', severity: 'warning', title: 'Printer Offline', body: 'KOT queued — will print automatically when printer reconnects.' }, 6000);
+          showToast({ icon: 'print-disabled', severity: 'warning', title: 'Printer Offline', body: 'KOT queued. It prints when the printer reconnects.' }, 6000);
         }
       });
     })();
@@ -289,10 +289,11 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
     const totalSecs = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000)); // device clock may be behind the server
     const mins = Math.floor(totalSecs / 60);
     const secs = totalSecs % 60;
-    return {
-      label: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`,
-      mins,
-    };
+    // Over an hour, mm:ss stops being readable ("1829:26"): show hours and minutes.
+    const label = mins >= 60
+      ? (mins >= 1440 ? `${Math.floor(mins / 1440)}d ${Math.floor((mins % 1440) / 60)}h` : `${Math.floor(mins / 60)}h ${mins % 60}m`)
+      : `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    return { label, mins };
   };
 
   const timerColor = (mins: number) => {
@@ -318,15 +319,18 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
           <View style={[styles.tokenBadge, isPending ? styles.tokenBadgePending : styles.tokenBadgePreparing]}>
             <Text style={styles.tokenText}>#{token}</Text>
           </View>
-          <View style={{ flex: 1, marginLeft: Spacing.md }}>
-            {order.tableNumber ? <Text style={styles.tableLabel} numberOfLines={1}>{tableLabel(order.tableNumber)}</Text> : null}
-            {order.customerName ? <Text style={styles.customerLabel} numberOfLines={1}>{order.customerName}</Text> : null}
-          </View>
+          <View style={{ flex: 1 }} />
           <View style={[styles.timeBadge, urgent && styles.timeBadgeUrgent]}>
             <MaterialIcons name="schedule" size={12} color={color} />
             <Text style={[styles.timeText, { color }]}>{elapsedLabel}</Text>
           </View>
         </View>
+
+        {/* Table on its own line so it is never squeezed by the timer */}
+        {order.tableNumber ? <Text style={styles.tableLabel} numberOfLines={2}>{tableLabel(order.tableNumber)}</Text> : null}
+        {order.customerName && order.customerName !== tableLabel(order.tableNumber) ? (
+          <Text style={styles.customerLabel} numberOfLines={1}>{order.customerName}</Text>
+        ) : null}
 
         {/* Order type pill */}
         <View style={[styles.orderTypePill, order.isParcel ? styles.orderTypePillTakeaway : styles.orderTypePillDineIn]}>
@@ -359,7 +363,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
           {order.items.map((item, i) => (
             <View key={i} style={styles.itemRow}>
               <Text style={styles.itemQty}>{item.quantity}×</Text>
-              <Text style={styles.itemName} numberOfLines={1}>{item.productName}</Text>
+              <Text style={styles.itemName} numberOfLines={2}>{item.productName}</Text>
             </View>
           ))}
         </View>
@@ -448,7 +452,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
       {orders.length === 0 ? (
         <View style={styles.emptyState}>
           <MaterialIcons name="check-circle" size={64} color={Colors.success} style={{ marginBottom: Spacing.lg }} />
-          <Text style={styles.emptyTitle}>All caught up!</Text>
+          <Text style={styles.emptyTitle}>All caught up</Text>
           <Text style={styles.emptySubtitle}>No pending or in-progress orders</Text>
         </View>
       ) : (
@@ -460,7 +464,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.column}>
             <View style={styles.colHeader}>
               <View style={[styles.colDot, { backgroundColor: Colors.warning }]} />
-              <Text style={styles.colTitle}>PENDING</Text>
+              <Text style={styles.colTitle}>Pending</Text>
               <View style={styles.colBadge}>
                 <Text style={styles.colBadgeText}>{pending.length}</Text>
               </View>
@@ -475,7 +479,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.column}>
             <View style={styles.colHeader}>
               <View style={[styles.colDot, { backgroundColor: Colors.info }]} />
-              <Text style={styles.colTitle}>IN KITCHEN</Text>
+              <Text style={styles.colTitle}>In kitchen</Text>
               <View style={[styles.colBadge, { backgroundColor: Colors.infoBg }]}>
                 <Text style={[styles.colBadgeText, { color: Colors.info }]}>{preparing.length}</Text>
               </View>
@@ -507,7 +511,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
             <MaterialIcons name="restaurant" size={24} color={Colors.white} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: Colors.white, fontWeight: '700', fontSize: 16 }}>
-                {newOrderCount > 1 ? `${newOrderCount} New Orders!` : 'New Order in Kitchen!'}
+                {newOrderCount > 1 ? `${newOrderCount} new orders` : 'New order in kitchen'}
               </Text>
               <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14, marginTop: 2 }}>Tap to dismiss</Text>
             </View>
@@ -577,7 +581,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md, paddingHorizontal: Spacing.sm,
   },
   colDot: { width: 8, height: 8, borderRadius: 4 },
-  colTitle: { flex: 1, fontSize: FontSize.xs, fontWeight: '800', color: Colors.textSecondary, letterSpacing: 1 },
+  colTitle: { flex: 1, fontSize: FontSize.sm, fontWeight: '700', color: Colors.textSecondary },
   colBadge: {
     backgroundColor: Colors.warningBg, borderRadius: 10,
     paddingHorizontal: 8, paddingVertical: 2,
@@ -602,13 +606,13 @@ const styles = StyleSheet.create({
   },
   cardUrgent: { borderTopWidth: 2, borderTopColor: Colors.danger },
 
-  cardHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: Spacing.md },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm },
   tokenBadge: { borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, minWidth: 48, alignItems: 'center' },
   tokenBadgePending:  { backgroundColor: Colors.warningBg },
   tokenBadgePreparing: { backgroundColor: Colors.infoBg },
   tokenText: { fontSize: FontSize.lg, fontWeight: '900', color: Colors.text },
-  tableLabel: { fontSize: FontSize.md, fontWeight: '800', color: Colors.text },
-  customerLabel: { fontSize: FontSize.sm, color: Colors.textSecondary },
+  tableLabel: { fontSize: FontSize.lg, fontWeight: '800', color: Colors.text, marginBottom: 2 },
+  customerLabel: { fontSize: FontSize.sm, color: Colors.textSecondary, marginBottom: 2 },
   timeBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, backgroundColor: Colors.background },
   timeBadgeUrgent: { backgroundColor: Colors.dangerBg },
   timeText: { fontSize: 11, color: Colors.textMuted, fontWeight: '600' },

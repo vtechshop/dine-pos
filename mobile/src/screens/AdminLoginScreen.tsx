@@ -185,7 +185,7 @@ const AdminLoginScreen: React.FC<Props> = ({ navigation, route }) => {
     if (forgotStep === 'sent') return (
       <>
         <View style={styles.modalIconWrap}><MaterialIcons name="mark-email-read" size={52} color={Colors.success} /></View>
-        <Text style={styles.modalTitle}>Request Sent!</Text>
+        <Text style={styles.modalTitle}>Request sent</Text>
         <Text style={styles.modalDesc}>The admin will update your credentials. Tap Check Status when ready.</Text>
         <TouchableOpacity style={[styles.btnFilled, { marginTop: Spacing.lg }]} onPress={handleCheckReset} disabled={forgotLoading}>
           {forgotLoading ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.btnFilledTxt}>Check Status</Text>}
@@ -198,7 +198,7 @@ const AdminLoginScreen: React.FC<Props> = ({ navigation, route }) => {
     return (
       <>
         <View style={styles.modalIconWrap}><MaterialIcons name="check-circle" size={52} color={Colors.success} /></View>
-        <Text style={styles.modalTitle}>Credentials Ready!</Text>
+        <Text style={styles.modalTitle}>Credentials ready</Text>
         <View style={styles.credBox}>
           <Text style={styles.credLabel}>Your Admin ID</Text>
           <Text style={styles.credValue}>{resetAdminId}</Text>
@@ -237,7 +237,7 @@ const AdminLoginScreen: React.FC<Props> = ({ navigation, route }) => {
           <View style={styles.iconCircle}>
             <MaterialIcons name="business-center" size={52} color={Colors.accent} />
           </View>
-          <Text style={styles.title}>Welcome Back!</Text>
+          <Text style={styles.title}>Welcome back</Text>
           <Text style={styles.subtitle}>Enter your POS credentials to continue</Text>
         </View>
 

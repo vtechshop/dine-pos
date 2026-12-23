@@ -68,7 +68,7 @@ const ForecastScreen: React.FC<Props> = () => {
       <OfflineIndicator />
 
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>AI Forecast</Text>
+        <Text style={styles.headerTitle}>Sales forecast</Text>
         <Text style={styles.headerSub}>Revenue · Orders · Inventory</Text>
       </View>
 
@@ -208,10 +208,10 @@ const ForecastScreen: React.FC<Props> = () => {
 
           {/* Narrative */}
           {sales.narrative && (
-            <View style={[styles.card, { borderLeftWidth: 3, borderLeftColor: Colors.primary }]}>
+            <View style={styles.card}>
               <View style={styles.aiRow}>
                 <MaterialIcons name="auto-awesome" size={14} color={Colors.primary} />
-                <Text style={styles.aiLabel}>AI Insight · {sales.narrativeSource}</Text>
+                <Text style={styles.aiLabel}>Summary</Text>
               </View>
               <Text style={styles.aiText}>{sales.narrative}</Text>
             </View>
@@ -253,7 +253,7 @@ const ForecastScreen: React.FC<Props> = () => {
           {/* Critical Items */}
           {inventory.criticalItems.length > 0 && (
             <View style={styles.card}>
-              <Text style={[styles.cardTitle, { color: Colors.danger }]}>Critical — Reorder Now</Text>
+              <Text style={[styles.cardTitle, { color: Colors.danger }]}>Reorder now</Text>
               {inventory.criticalItems.map((item, i) => (
                 <View key={i} style={[styles.invRow, { borderLeftColor: Colors.danger }]}>
                   <View style={styles.invLeft}>
@@ -272,7 +272,7 @@ const ForecastScreen: React.FC<Props> = () => {
           {/* Warning Items */}
           {inventory.warningItems.length > 0 && (
             <View style={styles.card}>
-              <Text style={[styles.cardTitle, { color: Colors.warning }]}>Warning — Low Stock</Text>
+              <Text style={[styles.cardTitle, { color: Colors.warning }]}>Running low</Text>
               {inventory.warningItems.map((item, i) => (
                 <View key={i} style={[styles.invRow, { borderLeftColor: Colors.warning }]}>
                   <View style={styles.invLeft}>
@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
   demandName:   { flex: 1, fontSize: FontSize.sm, color: Colors.text },
   demandQty:    { fontSize: FontSize.xs, color: Colors.textMuted, marginRight: 4 },
   aiRow:        { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginBottom: Spacing.sm },
-  aiLabel:      { fontSize: FontSize.xs, fontWeight: '600', color: Colors.primary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  aiLabel:      { fontSize: FontSize.xs, fontWeight: '600', color: Colors.primary },
   aiText:       { fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: 20 },
   divider:      { height: 1, backgroundColor: Colors.borderLight, marginVertical: Spacing.sm },
   reorderCost:  { fontSize: FontSize.sm, color: Colors.textSecondary },

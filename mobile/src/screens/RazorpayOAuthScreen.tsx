@@ -180,7 +180,7 @@ export default function RazorpayOAuthScreen({ navigation, route }: Props) {
               <Text style={s.infoText}>
                 Razorpay OAuth lets your hotel accept payments via Razorpay's Technology Partner program.
                 Connecting opens the Razorpay authorization page in your system browser.
-                Token storage and automatic refresh happen entirely on the server — no secrets are stored on this device.
+                Token storage and automatic refresh happen on the server. No secrets are stored on this device.
               </Text>
             </View>
 

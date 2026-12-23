@@ -517,7 +517,7 @@ const AddProductScreen: React.FC = () => {
                 return (
                   <View key={r.ingredient} style={styles.recipeRow}>
                     <Text style={styles.recipeRowText}>
-                      {info?.name || 'Unknown'} — {r.quantity} {info?.unit || ''}
+                      {info?.name || 'Unknown'}: {r.quantity} {info?.unit || ''}
                     </Text>
                     <TouchableOpacity onPress={() => removeRecipeRow(r.ingredient)} style={{ padding: 4 }}>
                       <MaterialIcons name="close" size={18} color={Colors.danger} />

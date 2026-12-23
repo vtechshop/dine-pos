@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
   kpiRow:        { flexDirection: 'row', gap: 10, marginHorizontal: Spacing.md, marginTop: Spacing.md },
   kpiCard:       { flex: 1, backgroundColor: Colors.surface, borderRadius: BorderRadius.md, padding: Spacing.sm, borderWidth: 1, borderColor: Colors.border },
   kpiCardAccent: { borderColor: Colors.primary + '50', backgroundColor: Colors.primary + '08' },
-  kpiLabel:      { fontSize: 10, color: Colors.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4 },
+  kpiLabel:      { fontSize: 10, color: Colors.textMuted, fontWeight: '600' },
   kpiValue:      { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginTop: 2 },
   kpiSub:        { fontSize: 10, color: Colors.textMuted, marginTop: 1 },
   card:          { backgroundColor: Colors.surface, borderRadius: BorderRadius.md, marginHorizontal: Spacing.md, marginTop: 6, borderWidth: 1, borderColor: Colors.border, overflow: 'hidden' },

@@ -91,7 +91,7 @@ const AlertsScreen: React.FC<Props> = () => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View>
-            <Text style={styles.headerTitle}>Smart Alerts</Text>
+            <Text style={styles.headerTitle}>Alerts</Text>
             {!loading && result && (
               <Text style={styles.headerSub}>{critical} critical · {warning} warnings</Text>
             )}

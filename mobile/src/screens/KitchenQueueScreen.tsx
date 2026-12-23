@@ -252,15 +252,15 @@ const KitchenQueueScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.statsRow}>
         <View style={[styles.statChip, { borderColor: Colors.success + '60', backgroundColor: Colors.statusReadyBg }]}>
           <Text style={[styles.statValue, { color: Colors.success }]}>{readyOrders.length}</Text>
-          <Text style={styles.statLabel}>READY</Text>
+          <Text style={styles.statLabel}>Ready</Text>
         </View>
         <View style={[styles.statChip, { borderColor: Colors.warning + '60', backgroundColor: Colors.warningBg }]}>
           <Text style={[styles.statValue, { color: Colors.warning }]}>{preparingOrders.length}</Text>
-          <Text style={styles.statLabel}>PREPARING</Text>
+          <Text style={styles.statLabel}>Preparing</Text>
         </View>
         <View style={[styles.statChip, { borderColor: Colors.border }]}>
           <Text style={[styles.statValue, { color: Colors.text }]}>{orders.length}</Text>
-          <Text style={styles.statLabel}>TOTAL</Text>
+          <Text style={styles.statLabel}>Total</Text>
         </View>
       </View>
 
@@ -306,7 +306,7 @@ const KitchenQueueScreen: React.FC<Props> = ({ navigation }) => {
               <>
                 <View style={styles.sectionHeader}>
                   <View style={[styles.sectionDot, { backgroundColor: Colors.success }]} />
-                  <Text style={[styles.sectionTitle, { color: Colors.success }]}>READY</Text>
+                  <Text style={[styles.sectionTitle, { color: Colors.success }]}>Ready</Text>
                   <View style={[styles.sectionBadge, { backgroundColor: Colors.success }]}>
                     <Text style={styles.sectionBadgeText}>{readyOrders.length}</Text>
                   </View>
@@ -320,7 +320,7 @@ const KitchenQueueScreen: React.FC<Props> = ({ navigation }) => {
               <>
                 <View style={[styles.sectionHeader, readyOrders.length > 0 && { marginTop: Spacing.lg }]}>
                   <View style={[styles.sectionDot, { backgroundColor: Colors.warning }]} />
-                  <Text style={[styles.sectionTitle, { color: Colors.warning }]}>PREPARING</Text>
+                  <Text style={[styles.sectionTitle, { color: Colors.warning }]}>Preparing</Text>
                   <View style={[styles.sectionBadge, { backgroundColor: Colors.warning }]}>
                     <Text style={styles.sectionBadgeText}>{preparingOrders.length}</Text>
                   </View>

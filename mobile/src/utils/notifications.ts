@@ -129,7 +129,7 @@ export const notifyNewOrder = async (
     const table = tableNumber ? tableLabel(tableNumber) : 'Walk-in';
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: 'New Order!',
+        title: 'New order',
         body: `${table} · ${itemCount} item${itemCount !== 1 ? 's' : ''} · ${currency}${grandTotal.toFixed(0)}`,
         sound: 'order_alert.wav',
       },
@@ -144,7 +144,7 @@ export const notifyNewKitchenOrder = async (): Promise<void> => {
   try {
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: 'New Order!',
+        title: 'New order',
         body: 'New order received in kitchen',
         sound: 'order_alert.wav',
         data: { type: 'kitchen_new_order' },
@@ -173,7 +173,7 @@ export const notifyOrderReady = async (tableNumber: string, orderNumber: string)
     const label = tableNumber ? tableLabel(tableNumber) : `Order ${orderNumber}`;
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: 'Order Ready!',
+        title: 'Order ready',
         body: `${label} is ready to serve`,
         sound: 'order_alert.wav',
         data: { type: 'order_ready' },
@@ -198,7 +198,7 @@ export const notifyNewLead = async (
     await Notifications.scheduleNotificationAsync({
       content: {
         title: isDemo ? 'New Demo Request' : 'New Lead',
-        body: `${companyName} — ${phone}`,
+        body: `${companyName}: ${phone}`,
         sound: 'order_alert.wav',
         data: { type: 'new_lead' },
       },

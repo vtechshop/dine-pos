@@ -226,16 +226,16 @@ const AIMenuImportScreen: React.FC = () => {
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
             <MaterialIcons name="arrow-back" size={24} color={Colors.text} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>AI Menu Import</Text>
+          <Text style={styles.headerTitle}>Import menu</Text>
         </View>
 
         <ScrollView contentContainerStyle={styles.pickContent}>
           <View style={styles.heroIcon}>
             <MaterialIcons name="auto-awesome" size={48} color={Colors.primary} />
           </View>
-          <Text style={styles.heroTitle}>Import Menu with AI</Text>
+          <Text style={styles.heroTitle}>Import your menu from a photo</Text>
           <Text style={styles.heroSubtitle}>
-            Upload a photo or PDF of your menu. Gemini AI will extract all categories and items automatically.
+            Upload a photo or PDF of your menu. We pick up the categories and items for you to check before saving.
           </Text>
 
           {error ? (
@@ -284,7 +284,7 @@ const AIMenuImportScreen: React.FC = () => {
         <ActivityIndicator size="large" color={Colors.primary} />
         <Text style={styles.processingTitle}>Analyzing your menu...</Text>
         <Text style={styles.processingSubtitle}>
-          Gemini AI is reading and extracting all items.{'\n'}This may take up to 2 minutes.
+          Reading the items from your menu.{'\n'}This may take up to 2 minutes.
         </Text>
       </View>
     );
@@ -304,7 +304,7 @@ const AIMenuImportScreen: React.FC = () => {
 
         <View style={styles.resultContent}>
           <MaterialIcons name="check-circle" size={64} color={Colors.success} style={{ marginBottom: Spacing.lg }} />
-          <Text style={styles.resultTitle}>Menu Imported!</Text>
+          <Text style={styles.resultTitle}>Menu imported</Text>
 
           <View style={styles.resultGrid}>
             <View style={styles.resultCard}>
@@ -389,7 +389,7 @@ const AIMenuImportScreen: React.FC = () => {
         <View style={styles.dupBanner}>
           <MaterialIcons name="warning" size={16} color={Colors.warning} />
           <Text style={styles.dupBannerText}>
-            {duplicates.length} duplicate{duplicates.length !== 1 ? 's' : ''} found — choose action per item below
+            {duplicates.length} duplicate{duplicates.length !== 1 ? 's' : ''} found. Choose what to do with each one below
           </Text>
         </View>
       )}

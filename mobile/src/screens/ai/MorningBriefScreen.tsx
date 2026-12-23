@@ -373,7 +373,7 @@ const styles = StyleSheet.create({
   metricItem:    { width: '47%', flexGrow: 1 },
   metricLbl:     { fontSize: FontSize.xs, color: Colors.textMuted },
   metricVal:     { fontSize: FontSize.md, fontWeight: '600', color: Colors.text, marginTop: 2 },
-  subLabel:      { fontSize: FontSize.xs, fontWeight: '600', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.xs },
+  subLabel:      { fontSize: FontSize.xs, fontWeight: '600', color: Colors.textMuted, marginBottom: Spacing.xs },
   menuRow:       { flexDirection: 'row', alignItems: 'center', paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   menuRank:      { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textMuted, width: 24 },
   menuName:      { flex: 1, fontSize: FontSize.sm, color: Colors.text },

@@ -222,7 +222,7 @@ const BusinessSetupScreen: React.FC<Props> = ({ navigation, route }) => {
         <View style={styles.successIcon}>
           <MaterialIcons name="check-circle" size={80} color={Colors.white} />
         </View>
-        <Text style={styles.successTitle}>Registration Submitted!</Text>
+        <Text style={styles.successTitle}>Registration submitted</Text>
         <Text style={styles.successBody}>
           Your application for{'\n'}<Text style={styles.successHotelName}>{hotelName}</Text>{'\n'}
           has been received. Our team will review and approve your account within 24–48 hours.
@@ -476,7 +476,7 @@ const BusinessSetupScreen: React.FC<Props> = ({ navigation, route }) => {
           <Text style={styles.headerTitle}>
             {isResubmit ? 'Update Registration' : 'Register Your Business'}
           </Text>
-          <Text style={styles.headerSubtitle}>Step {step + 1} of 3 — {STEP_TITLES[step]}</Text>
+          <Text style={styles.headerSubtitle}>Step {step + 1} of 3: {STEP_TITLES[step]}</Text>
         </View>
       </View>
 

@@ -455,7 +455,6 @@ const styles = StyleSheet.create({
   content:       { padding: Spacing.lg },
   sectionHeader: {
     fontSize: FontSize.sm, fontWeight: '700', color: Colors.textMuted,
-    textTransform: 'uppercase', letterSpacing: 0.5,
     marginTop: Spacing.lg, marginBottom: Spacing.sm,
   },
   section: {

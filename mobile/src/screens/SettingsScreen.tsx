@@ -37,10 +37,10 @@ const BT_PRINTER_ADDRESS_KEY = '@hotel_pos_bt_printer_address';
 /** Same rules as the backend PIN policy (utils/pinPolicy.ts). */
 function pinProblem(pin: string): string | null {
   if (!/^\d{4,6}$/.test(pin)) return 'PIN must be 4–6 digits.';
-  if (/^(\d)\1+$/.test(pin)) return 'PIN is too simple — avoid repeated digits like 1111.';
+  if (/^(\d)\1+$/.test(pin)) return 'PIN is too simple. Avoid repeated digits like 1111.';
   const asc  = [...pin].every((c, i) => i === 0 || +c === +pin[i - 1] + 1);
   const desc = [...pin].every((c, i) => i === 0 || +c === +pin[i - 1] - 1);
-  if (asc || desc) return 'PIN is too simple — avoid sequences like 1234 or 4321.';
+  if (asc || desc) return 'PIN is too simple. Avoid sequences like 1234 or 4321.';
   return null;
 }
 
@@ -449,7 +449,7 @@ const SettingsScreen: React.FC = () => {
             editable={ed(sec)}
             value={value}
             onChangeText={onChange}
-            placeholder={ed(sec) ? opts.placeholder : 'Not added — tap Edit'}
+            placeholder={ed(sec) ? opts.placeholder : 'Not added, tap Edit'}
             placeholderTextColor={Colors.textMuted}
             keyboardType={opts.keyboardType}
             maxLength={opts.maxLength}
@@ -463,7 +463,7 @@ const SettingsScreen: React.FC = () => {
   const supportNote = (
     <TouchableOpacity style={styles.lockNote} onPress={() => navigation.navigate('Support')} activeOpacity={0.8}>
       <MaterialIcons name="support-agent" size={16} color={Colors.info} />
-      <Text style={styles.lockNoteText}>Saved details are locked. To change them, raise a request to DinePOS Support — we will unlock it, and it locks again after you save.</Text>
+      <Text style={styles.lockNoteText}>Saved details are locked. To change them, ask DinePOS Support. We unlock them, and they lock again after you save.</Text>
     </TouchableOpacity>
   );
 
@@ -519,7 +519,7 @@ const SettingsScreen: React.FC = () => {
         <Text style={styles.sectionHeader}>Hotel Branding</Text>
         <View style={styles.section}>
           <Text style={[styles.label, { marginBottom: Spacing.md }]}>
-            Hotel Logo — shown in the header of the role select screen.
+            Shown on the login screen.
           </Text>
           <View style={styles.roleImgRow}>
             <TouchableOpacity style={styles.roleImgThumb} onPress={uploadingLogo ? undefined : pickHotelLogo} activeOpacity={0.8}>
@@ -550,7 +550,7 @@ const SettingsScreen: React.FC = () => {
         <Text style={styles.sectionHeader}>Role Card Appearance</Text>
         <View style={styles.section}>
           <Text style={[styles.label, { marginBottom: Spacing.md }]}>
-            Tap a card to change its image. Shown on the login role selector screen.
+            Tap a card to change its picture.
           </Text>
           {([
             { role: 'customer' as const, label: 'Customer',       icon: 'restaurant' as const },
@@ -728,7 +728,7 @@ const SettingsScreen: React.FC = () => {
               editable={ed('bank')}
               value={upiId}
               onChangeText={v => setUpiId(v.replace(/\s/g, ''))}
-              placeholder={ed('bank') ? 'e.g. 9876543210@upi' : 'Not added — tap Edit'}
+              placeholder={ed('bank') ? 'e.g. 9876543210@upi' : 'Not added, tap Edit'}
               placeholderTextColor={Colors.textMuted}
               autoCapitalize="none"
               keyboardType="email-address"
@@ -1018,13 +1018,13 @@ const SettingsScreen: React.FC = () => {
                 </View>
                 {hasKitchenPin ? (
                   <TouchableOpacity onPress={cancelPinEdit} style={{ alignSelf: 'flex-start', marginTop: Spacing.xs }}>
-                    <Text style={styles.pinCancel}>Cancel — keep current PIN</Text>
+                    <Text style={styles.pinCancel}>Cancel, keep current PIN</Text>
                   </TouchableOpacity>
                 ) : null}
               </>
             )}
             <Text style={styles.hint}>
-              Kitchen staff enter this PIN to access the Kitchen Display (KDS). For security the saved PIN is stored encrypted and cannot be shown — use Change to set a new one.
+              Kitchen staff enter this PIN to access the Kitchen Display (KDS). For security the saved PIN is stored encrypted and cannot be shown. Use Change to set a new one.
             </Text>
           </View>
         </View>
@@ -1253,7 +1253,7 @@ const SettingsScreen: React.FC = () => {
           const items = [
             { label: 'Vendors',            sub: 'Your suppliers & how much you owe',  icon: 'store'                  as const, nav: 'Vendors',               show: supply },
             { label: 'Purchase Orders',    sub: 'Order stock from a vendor',          icon: 'shopping-bag'           as const, nav: 'PurchaseOrders',        show: supply },
-            { label: 'Receive Goods',      sub: 'Record delivery — adds to stock',    icon: 'inventory'              as const, nav: 'GoodsReceive',          show: supply },
+            { label: 'Receive Goods',      sub: 'Record delivery, adds to stock',    icon: 'inventory'              as const, nav: 'GoodsReceive',          show: supply },
             { label: 'Purchase Invoices',  sub: "Vendor bills you have to pay",       icon: 'receipt-long'           as const, nav: 'PurchaseInvoices',      show: supply },
             { label: 'Vendor Ledger',      sub: 'Pay vendors & see balances',         icon: 'account-balance-wallet' as const, nav: 'VendorLedger',          show: supply },
             { label: 'Waste Log',          sub: 'Record spoiled / wasted stock',      icon: 'delete-outline'         as const, nav: 'WasteLog',              show: !!flags.waste },
@@ -1309,7 +1309,7 @@ const SettingsScreen: React.FC = () => {
             <Text style={[styles.label, { marginBottom: Spacing.sm, color: Colors.textMuted }]}>
               {kioskLockedId
                 ? `This device is locked to serve customers for this hotel. Staff login/logout will not change the customer menu.`
-                : `Lock this device so the customer menu always shows this hotel — even if staff from another hotel log in.`}
+                : `Lock this device so the customer menu always shows this hotel, even if staff from another hotel log in.`}
             </Text>
             {kioskLockedId ? (
               <TouchableOpacity
@@ -1435,8 +1435,6 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     marginTop: Spacing.lg,
     marginBottom: Spacing.sm,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
   },
   section: {
     backgroundColor: Colors.card,
@@ -1453,8 +1451,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontWeight: '600',
     marginBottom: Spacing.xs,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   input: {
     backgroundColor: Colors.surface,

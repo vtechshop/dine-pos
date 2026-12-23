@@ -720,7 +720,6 @@ const styles = StyleSheet.create({
 
   sectionTitle: {
     fontSize: FontSize.xs, fontWeight: '800', color: Colors.textMuted,
-    letterSpacing: 0.8, textTransform: 'uppercase',
     marginTop: Spacing.md, marginBottom: Spacing.sm,
   },
 

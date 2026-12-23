@@ -70,7 +70,7 @@ const WidgetSection: React.FC<{
 // Widget-section-only styles (avoids circular StyleSheet reference)
 const wStyles = StyleSheet.create({
   card: { backgroundColor: Colors.card, borderRadius: BorderRadius.md, padding: Spacing.lg, borderWidth: 1, borderColor: Colors.border, marginBottom: Spacing.md },
-  title: { fontSize: FontSize.sm, color: Colors.primary, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
+  title: { fontSize: FontSize.sm, color: Colors.primary, fontWeight: '700' },
   errorBox: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.md, backgroundColor: Colors.dangerBg, borderRadius: BorderRadius.sm },
   errorText: { flex: 1, color: Colors.danger, fontSize: FontSize.sm },
   retryText: { color: Colors.primary, fontSize: FontSize.sm, fontWeight: '700', paddingHorizontal: Spacing.xs },
@@ -128,7 +128,7 @@ const EDIT_FEATURE_GROUPS: { section: string; flags: [BoolFeatureKey, string][] 
   { section: 'Operations', flags: [
     ['shift', 'Shift Management'],
     ['kiosk', 'Kiosk Mode'],
-    ['ai',    'AI Suite'],
+    ['ai',    'Insights'],
     ['tally', 'Tally Sync'],
   ] },
 ];
@@ -517,7 +517,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     try {
       await approveHotelWithCredentials(selectedHotel._id, newAdminId.trim(), newPassword);
       showAlert(
-        'Credentials Updated!',
+        'Credentials updated',
         `${selectedHotel.hotelName} credentials updated.\n\nAdmin ID: ${newAdminId.trim()}\nPassword: ${newPassword}\n\nShare these with the hotel owner.`
       );
       setShowCredentialsModal(false);
@@ -575,7 +575,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     setActionLoading(true);
     try {
       await activateHotel(hotel._id);
-      showAlert('Success', `${hotel.hotelName} activated!`);
+      showAlert('Success', `${hotel.hotelName} activated`);
       setShowDetail(false);
       loadData();
     } catch (error: any) {
@@ -606,7 +606,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       await extendTrialDays(selectedHotel._id, extendDays);
       setShowExtendModal(false);
       loadData();
-      showAlert('Done', `Trial extended by ${extendDays} days!`);
+      showAlert('Done', `Trial extended by ${extendDays} days`);
     } catch (e: any) {
       showAlert('Error', e.message);
     } finally {
@@ -629,7 +629,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       setShowConvertModal(false);
       setShowDetail(false);
       loadData();
-      showAlert('Done', `${selectedHotel.hotelName} converted to ${convertPlan} plan!`);
+      showAlert('Done', `${selectedHotel.hotelName} converted to ${convertPlan} plan`);
     } catch (e: any) {
       showAlert('Error', e.message);
     } finally {
@@ -662,7 +662,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       await updateHotelFeatures(selectedHotel._id, changed);
       setShowEditFeaturesModal(false);
       loadData();
-      showAlert('Done', 'Feature flags updated!');
+      showAlert('Done', 'Feature flags updated');
     } catch (e: any) {
       showAlert('Error', e.message);
     } finally {
@@ -696,7 +696,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       setActionLoading(true);
       try {
         await unlockHotelLegal(hotel._id, fields);
-        showAlert('Unlocked', `${label} cleared for ${hotel.hotelName}. Ask the owner to re-enter and save them in Settings — they lock again after saving.`);
+        showAlert('Unlocked', `${label} cleared for ${hotel.hotelName}. Ask the owner to re-enter and save them in Settings. They lock again after saving.`);
       } catch (e: any) {
         showAlert('Error', e?.message || 'Could not unlock');
       } finally { setActionLoading(false); }
@@ -729,7 +729,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
               expiry.setFullYear(expiry.getFullYear() + 1);
               await setHotelPremium(hotel._id, true, 'pro', expiry.toISOString());
             }
-            showAlert('Done', `${hotel.hotelName} plan updated!`);
+            showAlert('Done', `${hotel.hotelName} plan updated`);
             setShowDetail(false);
             loadData();
           } catch (e: any) {
@@ -965,7 +965,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
               >
                 <MaterialIcons name="workspace-premium" size={22} color={hotel.isPremium ? Colors.white : '#F9A825'} />
                 <Text style={[styles.premiumToggleText, hotel.isPremium && styles.premiumToggleTextActive]}>
-                  {hotel.isPremium ? 'Premium Active — Tap to Remove' : 'Activate Premium Plan'}
+                  {hotel.isPremium ? 'Premium active (tap to remove)' : 'Activate Premium Plan'}
                 </Text>
                 <MaterialIcons
                   name={hotel.isPremium ? 'toggle-on' : 'toggle-off'}
@@ -1209,7 +1209,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.rejectModal}>
             <Text style={styles.rejectModalTitle}>Extend Trial</Text>
             <Text style={{ color: Colors.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md }}>
-              {selectedHotel?.hotelName} — choose how many days to add.
+              {selectedHotel?.hotelName}, choose how many days to add.
             </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.md }}>
               {[7, 15, 30, 60, 90].map((d) => (
@@ -1310,7 +1310,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <View style={[styles.rejectModal, { maxHeight: undefined }]}>
               <Text style={styles.rejectModalTitle}>Edit Features</Text>
               <Text style={{ color: Colors.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md }}>
-                {selectedHotel?.hotelName} — toggle features on or off.
+                {selectedHotel?.hotelName}, toggle features on or off.
               </Text>
               {EDIT_FEATURE_GROUPS.map(({ section, flags }) => (
                 <View key={section}>
@@ -1335,7 +1335,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
               ))}
               {/* Customer identification for QR / table-session orders */}
-              <Text style={{ color: Colors.textSecondary, fontSize: FontSize.xs, fontWeight: '800', letterSpacing: 0.6, marginTop: Spacing.sm, marginBottom: 6 }}>CUSTOMER IDENTIFICATION (QR)</Text>
+              <Text style={{ color: Colors.textSecondary, fontSize: FontSize.xs, fontWeight: '800', letterSpacing: 0.6, marginTop: Spacing.sm, marginBottom: 6 }}>Customer identification (QR)</Text>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 {([
                   ['disabled',    'Off'],
@@ -1380,7 +1380,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
           <View style={[styles.rejectModal, { borderTopWidth: 4, borderTopColor: Colors.success }]}>
             <View style={{ alignItems: 'center', marginBottom: Spacing.md }}>
               <MaterialIcons name="check-circle" size={48} color={Colors.success} />
-              <Text style={[styles.rejectModalTitle, { marginTop: Spacing.sm }]}>Hotel Approved!</Text>
+              <Text style={[styles.rejectModalTitle, { marginTop: Spacing.sm }]}>Hotel approved</Text>
             </View>
             <Text style={{ color: Colors.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md, textAlign: 'center' }}>
               Share these credentials with the hotel owner. This is the only time the password is shown.
@@ -1524,7 +1524,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
               {/* Replies */}
               {selectedTicket.replies.length > 0 && (
                 <>
-                  <Text style={{ color: Colors.primary, fontSize: FontSize.sm, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 1, marginBottom: Spacing.md }}>Conversation</Text>
+                  <Text style={{ color: Colors.primary, fontSize: FontSize.sm, fontWeight: 'bold', marginBottom: Spacing.md }}>Conversation</Text>
                   {selectedTicket.replies.map((r, i) => (
                     <View key={i} style={{
                       backgroundColor: r.by === 'superadmin' ? Colors.primaryBg : Colors.card,
@@ -2170,7 +2170,7 @@ const SuperAdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
                       const result = await updateRemoteConfig(editConfig);
                       setRemoteConfig(result.config);
                       setEditConfig(result.config);
-                      showAlert('Saved', 'Remote config updated!');
+                      showAlert('Saved', 'Remote config updated');
                     } catch (e: any) { showAlert('Error', e.message); }
                     finally { setConfigLoading(false); }
                   }}
@@ -2402,7 +2402,7 @@ const styles = StyleSheet.create({
   detailTitle: { flex: 1, fontSize: FontSize.xl, fontWeight: 'bold', color: Colors.text },
   detailScroll: { flex: 1 },
   detailSection: { backgroundColor: Colors.card, borderRadius: BorderRadius.md, padding: Spacing.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.border },
-  detailSectionTitle: { fontSize: FontSize.sm, color: Colors.primary, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 1, marginBottom: Spacing.md },
+  detailSectionTitle: { fontSize: FontSize.sm, color: Colors.primary, fontWeight: 'bold', marginBottom: Spacing.md },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: Spacing.xs, borderBottomWidth: 1, borderBottomColor: Colors.border },
   detailLabel: { color: Colors.textSecondary, fontSize: FontSize.sm, flex: 1 },
   detailValueRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, justifyContent: 'flex-end' },
@@ -2482,7 +2482,7 @@ const styles = StyleSheet.create({
   statusChipTextActive: { color: '#CE93D8' },
 
   // ── Overview Dashboard styles ─────────────────────────────────────────────
-  sectionHeading: { fontSize: FontSize.xs, color: Colors.primary, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1.2, marginBottom: Spacing.sm },
+  sectionHeading: { fontSize: FontSize.xs, color: Colors.primary, fontWeight: '700', marginBottom: Spacing.sm },
   kpiCard: { flex: 1, backgroundColor: Colors.card, borderRadius: BorderRadius.md, padding: Spacing.md, alignItems: 'center', borderWidth: 1, borderColor: Colors.border, gap: Spacing.xs },
   kpiIconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   kpiValue: { fontSize: FontSize.xl, fontWeight: '900', color: Colors.text },

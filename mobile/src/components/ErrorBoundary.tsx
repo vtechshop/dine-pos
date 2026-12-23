@@ -45,7 +45,7 @@ class ErrorBoundary extends React.Component<Props, State> {
         <MaterialIcons name="error-outline" size={56} color={Colors.danger} />
         <Text style={styles.title}>Something went wrong</Text>
         <Text style={styles.body}>
-          An unexpected error occurred. Your data is safe — tap below to return to the home screen.
+          An unexpected error occurred. Your data is safe. Tap below to return to the home screen.
         </Text>
         <TouchableOpacity style={styles.btn} onPress={this.handleReset} activeOpacity={0.8}>
           <MaterialIcons name="home" size={20} color={Colors.white} />

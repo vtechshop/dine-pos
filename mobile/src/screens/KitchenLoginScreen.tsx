@@ -83,7 +83,7 @@ const KitchenLoginScreen: React.FC<Props> = ({ navigation }) => {
         <Animated.View style={[styles.sheet, { paddingBottom: bottom + Spacing.xl, transform: [{ translateY: sheetAnim }] }]}>
           <View style={styles.sheetHandle} />
 
-          <Text style={styles.fieldLabel}>KITCHEN PIN</Text>
+          <Text style={styles.fieldLabel}>Kitchen PIN</Text>
           <View style={[styles.inputRow, error ? styles.inputRowError : { borderColor: Colors.border }]}>
             <MaterialIcons name="lock-outline" size={20} color={error ? Colors.danger : Colors.textMuted} />
             <TextInput
@@ -187,8 +187,6 @@ const styles = StyleSheet.create({
   headerSub: {
     fontSize: FontSize.xs,
     color: 'rgba(255,255,255,0.45)',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
   },
 
   sheet: {

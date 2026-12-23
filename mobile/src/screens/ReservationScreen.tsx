@@ -300,7 +300,7 @@ const ReservationScreen: React.FC = () => {
           {statusFor ? (
             <View style={styles.pickSheet}>
               <Text style={styles.pickTitle}>{statusFor.customerName} · {normalizeTime(statusFor.time) ?? statusFor.time}</Text>
-              <Text style={styles.pickSub}>Now: {STATUS_LABEL[statusFor.status]} — change to</Text>
+              <Text style={styles.pickSub}>Now {STATUS_LABEL[statusFor.status]}. Change to:</Text>
               {NEXT_STATUS[statusFor.status].map(s => (
                 <TouchableOpacity key={s} style={styles.pickRow} onPress={() => void setStatus(statusFor, s)}>
                   <View style={[styles.pickDot, { backgroundColor: STATUS_COLORS[s].text }]} />
@@ -565,7 +565,7 @@ const styles = StyleSheet.create({
   timeField:     { flexDirection: 'row', alignItems: 'center', gap: 10 },
   timeFieldTxt:  { flex: 1, fontSize: FontSize.md, color: Colors.text, fontWeight: '600' },
   timePreview:   { fontSize: 32, fontWeight: '800', color: Colors.primary, textAlign: 'center', marginVertical: Spacing.sm },
-  timeGroupLbl:  { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: Spacing.sm, marginBottom: 6 },
+  timeGroupLbl:  { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textSecondary, marginTop: Spacing.sm, marginBottom: 6 },
   timeGrid:      { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   timeCell:      { width: '14%', minWidth: 42, paddingVertical: 10, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card, alignItems: 'center' },
   timeCellWide:  { width: '22%' },

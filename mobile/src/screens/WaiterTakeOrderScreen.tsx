@@ -164,7 +164,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
         ? await createCashierOrder(payload, { takeaway })
         : await createWaiterOrder(payload);
       Alert.alert(
-        'KOT Sent!',
+        'KOT sent',
         takeaway
           ? `Takeaway order ${result.orderNumber} sent to kitchen.`
           : `Order ${result.orderNumber} sent to kitchen for Table ${tableNumber}.`,
@@ -329,7 +329,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
           <MaterialIcons name="arrow-back" size={22} color={Colors.text} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>{takeaway ? 'Takeaway' : `Table ${tableNumber}${showTableName ? ` — ${tableName}` : ''}`}</Text>
+          <Text style={styles.headerTitle}>{takeaway ? 'Takeaway' : `Table ${tableNumber}${showTableName ? `: ${tableName}` : ''}`}</Text>
           <Text style={styles.headerSub}>{isCashier ? 'New order · Collect payment from Active orders' : 'Take order · Pay at counter'}</Text>
         </View>
         {totalQty > 0 && (
@@ -429,7 +429,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
             <View style={[styles.cartSheet, { paddingBottom: bottom + 16 }]}>
               {/* Sheet header */}
               <View style={styles.sheetHeader}>
-                <Text style={styles.sheetTitle}>{takeaway ? 'Takeaway' : `Table ${tableNumber}`} — Order</Text>
+                <Text style={styles.sheetTitle}>{takeaway ? 'Takeaway' : `Table ${tableNumber}`} order</Text>
                 <TouchableOpacity onPress={() => setCartOpen(false)}>
                   <MaterialIcons name="close" size={22} color={Colors.textSecondary} />
                 </TouchableOpacity>

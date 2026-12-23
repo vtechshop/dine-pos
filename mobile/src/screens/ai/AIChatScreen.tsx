@@ -125,7 +125,7 @@ const AIChatScreen: React.FC<Props> = () => {
             <MaterialIcons name="auto-awesome" size={18} color={Colors.primary} />
           </View>
           <View>
-            <Text style={styles.headerTitle}>DineOS AI</Text>
+            <Text style={styles.headerTitle}>Ask DinePOS</Text>
             <Text style={styles.headerSub}>Restaurant intelligence assistant</Text>
           </View>
         </View>
@@ -156,7 +156,7 @@ const AIChatScreen: React.FC<Props> = () => {
                   <MaterialIcons name="auto-awesome" size={32} color={Colors.primary} />
                 </View>
                 <Text style={styles.emptyTitle}>Ask anything about your restaurant</Text>
-                <Text style={styles.emptySub}>Get AI-powered insights on revenue, menu, and operations.</Text>
+                <Text style={styles.emptySub}>Ask about your sales, menu or stock.</Text>
               </View>
             }
             ListFooterComponent={
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   emptyTitle:    { fontSize: FontSize.lg, fontWeight: '700', color: Colors.text, textAlign: 'center' },
   emptySub:      { fontSize: FontSize.sm, color: Colors.textMuted, textAlign: 'center', lineHeight: 20 },
   suggestions:   { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.sm },
-  suggestLabel:  { fontSize: FontSize.xs, fontWeight: '600', color: Colors.textMuted, marginBottom: Spacing.sm, textTransform: 'uppercase', letterSpacing: 0.5 },
+  suggestLabel:  { fontSize: FontSize.xs, fontWeight: '600', color: Colors.textMuted, marginBottom: Spacing.sm },
   suggestChips:  { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   chip:          { backgroundColor: Colors.surface, borderRadius: 20, paddingHorizontal: Spacing.md, paddingVertical: 6, borderWidth: 1, borderColor: Colors.border, ...Shadows.sm },
   chipText:      { fontSize: FontSize.xs, color: Colors.textSecondary },

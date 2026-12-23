@@ -22,10 +22,10 @@ function fmt(n: number, cur: string) {
 
 interface Quadrant { key: 'stars' | 'plowHorses' | 'puzzles' | 'dogs'; label: string; icon: keyof typeof MaterialIcons.glyphMap; iconColor: string; sub: string; border: string; bg: string }
 const QUADRANTS: Quadrant[] = [
-  { key: 'stars',     label: 'Stars',       icon: 'star',          iconColor: '#16A34A', sub: 'High vol · High profit — PROMOTE',        border: '#86EFAC', bg: '#F0FDF4' },
-  { key: 'puzzles',   label: 'Puzzles',     icon: 'help-outline',  iconColor: '#D97706', sub: 'Low vol · High profit — MARKET MORE',     border: '#FCD34D', bg: '#FFFBEB' },
-  { key: 'plowHorses',label: 'Plow Horses', icon: 'agriculture',   iconColor: '#2563EB', sub: 'High vol · Low profit — OPTIMIZE COST',   border: '#93C5FD', bg: '#EFF6FF' },
-  { key: 'dogs',      label: 'Dogs',        icon: 'trending-down', iconColor: '#DC2626', sub: 'Low vol · Low profit — REVIEW',           border: '#FCA5A5', bg: '#FEF2F2' },
+  { key: 'stars',     label: 'Stars',       icon: 'star',          iconColor: '#16A34A', sub: 'Sells a lot, high profit. Promote these',        border: '#86EFAC', bg: '#F0FDF4' },
+  { key: 'puzzles',   label: 'Puzzles',     icon: 'help-outline',  iconColor: '#D97706', sub: 'Sells little, high profit. Push these more',     border: '#FCD34D', bg: '#FFFBEB' },
+  { key: 'plowHorses',label: 'Plow Horses', icon: 'agriculture',   iconColor: '#2563EB', sub: 'Sells a lot, low profit. Cut their cost',   border: '#93C5FD', bg: '#EFF6FF' },
+  { key: 'dogs',      label: 'Dogs',        icon: 'trending-down', iconColor: '#DC2626', sub: 'Sells little, low profit. Review these',           border: '#FCA5A5', bg: '#FEF2F2' },
 ];
 
 function QuadrantCard({ q, items, cur }: { q: Quadrant; items: AIMenuItemScore[]; cur: string }) {
@@ -96,7 +96,7 @@ const RecommendationsScreen: React.FC<Props> = () => {
 
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>AI Recommendations</Text>
+          <Text style={styles.headerTitle}>Menu suggestions</Text>
           <Text style={styles.headerSub}>Menu engineering · Upsell intelligence</Text>
         </View>
         <View style={styles.headerRight}>
@@ -151,7 +151,7 @@ const RecommendationsScreen: React.FC<Props> = () => {
             <View style={styles.insightCard}>
               <View style={styles.insightHeader}>
                 <MaterialIcons name="auto-awesome" size={16} color={Colors.primary} />
-                <Text style={styles.insightLabel}>AI Insight · {data.insightSource === 'cache' ? 'Cached' : 'Gemini'}</Text>
+                <Text style={styles.insightLabel}>Summary</Text>
               </View>
               <Text style={styles.insightText}>{data.insight}</Text>
             </View>
@@ -289,9 +289,9 @@ const styles = StyleSheet.create({
   errorText:     { fontSize: FontSize.sm, color: Colors.danger, textAlign: 'center' },
   retryBtn:      { backgroundColor: Colors.danger, borderRadius: BorderRadius.sm, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm },
   retryText:     { fontSize: FontSize.sm, fontWeight: '600', color: Colors.surface },
-  insightCard:   { backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: Spacing.lg, borderLeftWidth: 3, borderLeftColor: Colors.primary, ...Shadows.sm },
+  insightCard:   { backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: Spacing.lg, ...Shadows.sm },
   insightHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginBottom: Spacing.sm },
-  insightLabel:  { fontSize: FontSize.xs, fontWeight: '700', color: Colors.primary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  insightLabel:  { fontSize: FontSize.xs, fontWeight: '700', color: Colors.primary },
   insightText:   { fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: 20 },
   sectionTitle:  { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
   quadGrid:      { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },

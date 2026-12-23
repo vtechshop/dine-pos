@@ -134,7 +134,7 @@ const WaiterDisplayScreen: React.FC<Props> = ({ navigation }) => {
         Vibration.vibrate([0, 300, 150, 300, 150, 500]);
         Notifications.scheduleNotificationAsync({
           content: {
-            title: 'Order Ready!',
+            title: 'Order ready',
             body: `Table ${data.tableNumber || '—'} · ${data.orderNumber}`,
             data: { type: 'waiter_ready' },
           },
@@ -315,7 +315,7 @@ const WaiterDisplayScreen: React.FC<Props> = ({ navigation }) => {
             <MaterialIcons name="room-service" size={24} color={Colors.white} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: Colors.white, fontWeight: '700', fontSize: 16 }}>
-                Order Ready — {readyPopup?.orderNumber}
+                Order Ready: {readyPopup?.orderNumber}
               </Text>
               <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14, marginTop: 2 }}>
                 {readyPopup?.tableNumber ? `Table ${readyPopup.tableNumber} · Ready to serve` : 'Ready to serve'}

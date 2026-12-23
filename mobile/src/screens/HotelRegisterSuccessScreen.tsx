@@ -12,7 +12,7 @@ const HotelRegisterSuccessScreen: React.FC<Props> = ({ navigation }) => {
     <View style={styles.root}>
       <View style={styles.card}>
         <MaterialIcons name="check-circle" size={72} color={Colors.success} style={styles.icon} />
-        <Text style={styles.title}>Registration Submitted!</Text>
+        <Text style={styles.title}>Registration submitted</Text>
         <Text style={styles.body}>
           Your hotel has been registered successfully. Our team will review your application and approve it within 24 hours.
         </Text>

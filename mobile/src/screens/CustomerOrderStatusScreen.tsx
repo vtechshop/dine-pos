@@ -39,7 +39,7 @@ const STATUS_STEPS: Array<{
 }> = [
   { key: 'received',  label: 'Received',  icon: 'receipt',              activeColor: Colors.info },
   { key: 'preparing', label: 'Preparing', icon: 'local-fire-department', activeColor: Colors.warning },
-  { key: 'ready',     label: 'Ready!',    icon: 'check-circle',          activeColor: Colors.success },
+  { key: 'ready',     label: 'Ready',    icon: 'check-circle',          activeColor: Colors.success },
   { key: 'served',    label: 'Served',    icon: 'room-service',          activeColor: Colors.success },
 ];
 
@@ -199,10 +199,10 @@ const CustomerOrderStatusScreen: React.FC = () => {
 
   // ── Status headline ───────────────────────────────────────────────────────
   const statusMeta: Record<StoredCustomerOrder['status'], { icon: keyof typeof MaterialIcons.glyphMap; headline: string; sub: string; color: string }> = {
-    received:  { icon: 'receipt',              headline: 'Order received!',    sub: 'The kitchen is about to start.',   color: Colors.info },
+    received:  { icon: 'receipt',              headline: 'Order received',    sub: 'The kitchen is about to start.',   color: Colors.info },
     preparing: { icon: 'local-fire-department', headline: 'Being prepared…',   sub: 'Your food is cooking.',            color: Colors.warning },
-    ready:     { icon: 'check-circle',          headline: 'Ready to serve!',   sub: 'Your order is on its way.',        color: Colors.success },
-    served:    { icon: 'room-service',          headline: 'Order served!',      sub: 'Enjoy your meal.',                 color: Colors.success },
+    ready:     { icon: 'check-circle',          headline: 'Ready to serve',   sub: 'Your order is on its way.',        color: Colors.success },
+    served:    { icon: 'room-service',          headline: 'Order served',      sub: 'Enjoy your meal.',                 color: Colors.success },
   };
   const { icon: sIcon, headline, sub, color: sColor } = statusMeta[order.status] ?? statusMeta.received;
 
@@ -267,12 +267,12 @@ const CustomerOrderStatusScreen: React.FC = () => {
         {/* Token + table */}
         <View style={styles.tokenRow}>
           <View style={[styles.tokenBox, { backgroundColor: Colors.primary }]}>
-            <Text style={styles.tokenLabel}>TOKEN</Text>
+            <Text style={styles.tokenLabel}>Token</Text>
             <Text style={styles.tokenNum}>#{order.token}</Text>
           </View>
           {order.tableNumber ? (
             <View style={[styles.tokenBox, { backgroundColor: Colors.info }]}>
-              <Text style={styles.tokenLabel}>TABLE</Text>
+              <Text style={styles.tokenLabel}>Table</Text>
               <Text style={styles.tokenNum}>{order.tableNumber}</Text>
             </View>
           ) : null}
@@ -400,7 +400,7 @@ const styles = StyleSheet.create({
     padding: Spacing.lg, alignItems: 'center',
     ...Shadows.primary,
   },
-  tokenLabel: { fontSize: FontSize.xs, fontWeight: '700', color: 'rgba(255,255,255,0.75)', letterSpacing: 1.5, textTransform: 'uppercase' },
+  tokenLabel: { fontSize: FontSize.xs, fontWeight: '700', color: 'rgba(255,255,255,0.75)' },
   tokenNum: { fontSize: FontSize.xxxl, fontWeight: '900', color: Colors.white, marginTop: 4, letterSpacing: -1 },
 
   itemsCard: {

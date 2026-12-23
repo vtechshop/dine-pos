@@ -403,7 +403,7 @@ const CustomerCartScreen: React.FC = () => {
   const handleWhatsApp = () => {
     if (!placedOrder) return;
     const itemLines = placedOrder.items
-      .map(i => `• ${i.product.name} x${i.quantity} — ${cur}${i.total.toFixed(2)}`)
+      .map(i => `• ${i.product.name} x${i.quantity} · ${cur}${i.total.toFixed(2)}`)
       .join('\n');
     const msg = `*Order Confirmed!*\n\n` +
       `Order: ${placedOrder.orderNumber}\n` +
@@ -463,7 +463,7 @@ const CustomerCartScreen: React.FC = () => {
           {/* Success header */}
           <View style={styles.billHeader}>
             <MaterialIcons name="check-circle" size={60} color={Colors.success} />
-            <Text style={styles.billSuccess}>Order Placed!</Text>
+            <Text style={styles.billSuccess}>Order placed</Text>
             <Text style={styles.billOrderNum}>{placedOrder.orderNumber}</Text>
           </View>
 
@@ -472,7 +472,7 @@ const CustomerCartScreen: React.FC = () => {
             <View style={styles.offlineNotice}>
               <MaterialIcons name="wifi-off" size={16} color={Colors.warning} />
               <Text style={styles.offlineNoticeText}>
-                You're offline — your order is saved and will reach the kitchen once connection is restored.
+                You're offline. Your order is saved and will reach the kitchen once connection is restored.
               </Text>
             </View>
           )}
@@ -483,7 +483,7 @@ const CustomerCartScreen: React.FC = () => {
               {[
                 { key: 'received',  label: 'Received',  icon: 'receipt' as const },
                 { key: 'preparing', label: 'Preparing', icon: 'local-fire-department' as const },
-                { key: 'ready',     label: 'Ready!',    icon: 'check-circle' as const },
+                { key: 'ready',     label: 'Ready',    icon: 'check-circle' as const },
                 { key: 'served',    label: 'Served',    icon: 'room-service' as const },
               ].map((step, i) => {
                 const steps = ['received', 'preparing', 'ready', 'served'];
@@ -510,7 +510,7 @@ const CustomerCartScreen: React.FC = () => {
 
           {/* Token */}
           <View style={[styles.tokenBox, placedOrder.isOffline && { backgroundColor: Colors.textSecondary }]}>
-            <Text style={styles.tokenLabel}>YOUR TOKEN</Text>
+            <Text style={styles.tokenLabel}>Your token</Text>
             <Text style={styles.tokenNum}>#{placedOrder.token}</Text>
             {placedOrder.tableNumber ? <Text style={styles.tokenTable}>Table {placedOrder.tableNumber}</Text> : null}
           </View>

@@ -134,8 +134,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: Colors.textMuted,
     fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
   },
   infoValue: {
     fontSize: FontSize.md,

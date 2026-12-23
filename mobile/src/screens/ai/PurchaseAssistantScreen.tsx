@@ -196,7 +196,7 @@ const PurchaseAssistantScreen: React.FC<Props> = () => {
           </View>
           <View>
             <Text style={styles.headerTitle}>OCR Purchase Assistant</Text>
-            <Text style={styles.headerSub}>AI invoice extraction & review</Text>
+            <Text style={styles.headerSub}>Read and check supplier invoices</Text>
           </View>
         </View>
         <TouchableOpacity style={styles.refreshBtn} onPress={() => { setRefreshing(true); loadJobs(); }}>
@@ -225,7 +225,7 @@ const PurchaseAssistantScreen: React.FC<Props> = () => {
         <View style={styles.emptyBox}>
           <MaterialIcons name="document-scanner" size={48} color={Colors.textMuted} />
           <Text style={styles.emptyTitle}>No OCR Jobs</Text>
-          <Text style={styles.emptySub}>Upload invoices via the web dashboard to process them with AI.</Text>
+          <Text style={styles.emptySub}>Upload invoices via the web dashboard to read them here.</Text>
         </View>
       )}
 

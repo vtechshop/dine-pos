@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
   tabText: { fontSize: FontSize.md, fontWeight: '600', color: Colors.textMuted },
 
   content:       { padding: Spacing.lg },
-  sectionHeader: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: Spacing.lg, marginBottom: Spacing.sm },
+  sectionHeader: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.textMuted, marginTop: Spacing.lg, marginBottom: Spacing.sm },
 
   section: {
     backgroundColor: Colors.surface, borderRadius: BorderRadius.xl,

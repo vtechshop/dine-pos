@@ -201,7 +201,7 @@ const ProductsScreen: React.FC = () => {
 
     const missing = products.filter(p => !p.image);
     if (missing.length === 0) {
-      setAutoFillProgress('All products already have images!');
+      setAutoFillProgress('All products already have images');
       setAutoFillDone(true);
       return;
     }
@@ -483,7 +483,7 @@ const ProductsScreen: React.FC = () => {
             activeOpacity={0.8}
           >
             <MaterialIcons name="auto-awesome" size={16} color='#7C3AED' />
-            <Text style={styles.aiImportBtnText}>AI Import</Text>
+            <Text style={styles.aiImportBtnText}>Import menu</Text>
           </TouchableOpacity>
           {/* Auto Image (stock-photo auto-fill) removed: it matched by name and put wrong,
               unrelated pictures on dishes. Photos are added per product or via bulk assign. */}
@@ -507,7 +507,7 @@ const ProductsScreen: React.FC = () => {
         >
           <MaterialIcons name="add-photo-alternate" size={16} color={Colors.warning} />
           <Text style={styles.bulkImageBannerText}>
-            {noImageCount} product{noImageCount !== 1 ? 's' : ''} missing images — Add photos in bulk
+            {noImageCount} product{noImageCount !== 1 ? 's' : ''} missing images. Add photos in bulk
           </Text>
           <MaterialIcons name="chevron-right" size={18} color={Colors.warning} />
         </TouchableOpacity>
@@ -942,7 +942,6 @@ const styles = StyleSheet.create({
     color: Colors.danger,
     fontSize: FontSize.md,
     fontWeight: '700',
-    textTransform: 'uppercase',
   },
   fab: {
     position: 'absolute',

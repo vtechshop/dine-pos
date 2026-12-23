@@ -353,7 +353,7 @@ const AppNavigator = () => {
             <Stack.Screen name="InventoryIntelligence"    component={InventoryIntelligenceScreen}    options={{ contentStyle: noTopPad, headerShown: true, headerTitle: 'Inventory Intelligence',   headerStyle: { backgroundColor: Colors.surface }, headerTintColor: Colors.text }} />
             <Stack.Screen name="PaymentSettings"          component={PaymentSettingsScreen}          options={{ contentStyle: noTopPad, headerShown: true, headerTitle: 'Payment Settings',          headerStyle: { backgroundColor: Colors.surface }, headerTintColor: Colors.text }} />
             <Stack.Screen name="PaymentScreen"            component={PaymentScreen}                  options={{ contentStyle: safeTop, gestureEnabled: false }} />
-            <Stack.Screen name="AIHome"            component={AIHomeScreen}            options={{ contentStyle: noTopPad, headerShown: true, headerTitle: 'AI Intelligence',        headerStyle: { backgroundColor: Colors.surface }, headerTintColor: Colors.text }} />
+            <Stack.Screen name="AIHome"            component={AIHomeScreen}            options={{ contentStyle: noTopPad, headerShown: true, headerTitle: 'Insights',        headerStyle: { backgroundColor: Colors.surface }, headerTintColor: Colors.text }} />
             <Stack.Screen name="MorningBrief"      component={MorningBriefScreen}      options={{ contentStyle: safeTop, headerShown: false }} />
             <Stack.Screen name="AIReports"         component={AIReportsScreen}         options={{ contentStyle: safeTop, headerShown: false }} />
             <Stack.Screen name="AIChat"            component={AIChatScreen}            options={{ contentStyle: safeTop, headerShown: false }} />

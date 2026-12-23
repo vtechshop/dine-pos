@@ -302,7 +302,7 @@ const CustomerMenuScreen: React.FC = () => {
                 activeOpacity={0.8}
               >
                 <MaterialIcons name={(item.variants?.length ?? 0) > 0 ? 'expand-more' : 'add'} size={18} color={Colors.white} />
-                <Text style={styles.addBtnText}>{(item.variants?.length ?? 0) > 0 ? 'CHOOSE' : 'ADD'}</Text>
+                <Text style={styles.addBtnText}>{(item.variants?.length ?? 0) > 0 ? 'Choose' : 'Add'}</Text>
               </TouchableOpacity>
             )
             : (
@@ -483,7 +483,7 @@ const CustomerMenuScreen: React.FC = () => {
       {isOffline && (
         <View style={styles.offlineBanner}>
           <MaterialIcons name="wifi-off" size={14} color={Colors.white} />
-          <Text style={styles.offlineBannerText}>Offline — showing cached menu. Orders will sync when online.</Text>
+          <Text style={styles.offlineBannerText}>Offline, showing cached menu. Orders will sync when online.</Text>
         </View>
       )}
 
@@ -719,7 +719,7 @@ const CustomerMenuScreen: React.FC = () => {
                     activeOpacity={0.85}
                   >
                     <MaterialIcons name="add-shopping-cart" size={18} color={Colors.white} />
-                    <Text style={{ color: Colors.white, fontSize: FontSize.md, fontWeight: '900' }}>Add to Cart — {cur}{(modifierPicker.effectivePrice + modTotal).toFixed(0)}</Text>
+                    <Text style={{ color: Colors.white, fontSize: FontSize.md, fontWeight: '900' }}>Add to Cart · {cur}{(modifierPicker.effectivePrice + modTotal).toFixed(0)}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={{ marginTop: Spacing.sm, paddingVertical: 14, borderRadius: BorderRadius.xl, borderWidth: 1.5, borderColor: Colors.border, alignItems: 'center' }}
@@ -851,7 +851,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 10,
     shadowColor: Colors.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 6, elevation: 4,
   },
-  addBtnText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '900', letterSpacing: 0.5 },
+  addBtnText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
 
   // Qty controls
   qtyControls: {

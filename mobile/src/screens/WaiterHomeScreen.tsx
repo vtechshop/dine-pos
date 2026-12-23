@@ -129,7 +129,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
         incBadge();
         Vibration.vibrate([0, 300, 150, 300, 150, 500]);
         Notifications.scheduleNotificationAsync({
-          content: { title: 'Order Ready!', body: `${tableLabel(data.tableNumber) || '—'} · ${data.orderNumber}`, data: { type: 'waiter_ready' } },
+          content: { title: 'Order ready', body: `${tableLabel(data.tableNumber) || '—'} · ${data.orderNumber}`, data: { type: 'waiter_ready' } },
           trigger: { channelId: 'order_alerts_v2' },
         }).catch(() => {});
         setReadyPopup({ orderNumber: data.orderNumber, tableNumber: data.tableNumber || '' });
@@ -405,7 +405,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
           <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.success, borderRadius: 14, padding: 16, gap: 12 }}>
             <MaterialIcons name="room-service" size={24} color={Colors.white} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: Colors.white, fontWeight: '700', fontSize: 16 }}>Order Ready — {readyPopup?.orderNumber}</Text>
+              <Text style={{ color: Colors.white, fontWeight: '700', fontSize: 16 }}>Order Ready: {readyPopup?.orderNumber}</Text>
               <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14, marginTop: 2 }}>
                 {readyPopup?.tableNumber ? `${tableLabel(readyPopup.tableNumber)} · ` : ''}Ready to serve
               </Text>
@@ -453,7 +453,7 @@ const styles = StyleSheet.create({
   // Tables tab
   tabContent:  { padding: 16, gap: 16 },
   manualBox:   { backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: Spacing.lg, borderWidth: 1, borderColor: Colors.border },
-  manualLabel: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.textSecondary, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
+  manualLabel: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.textSecondary, marginBottom: 8 },
   manualRow:   { flexDirection: 'row', gap: 10 },
   manualInput: { flex: 1, height: 44, backgroundColor: Colors.background, borderRadius: BorderRadius.md, paddingHorizontal: 14, fontSize: FontSize.md, color: Colors.text, borderWidth: 1, borderColor: Colors.border },
   manualBtn:   { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: BorderRadius.md, paddingHorizontal: 16, height: 44 },

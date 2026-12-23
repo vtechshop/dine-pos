@@ -548,7 +548,7 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.xl, padding: Spacing.xl, alignItems: 'center',
     marginBottom: Spacing.xl, borderWidth: 2,
   },
-  profitLabel:  { fontSize: FontSize.sm, fontWeight: '600', color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 1 },
+  profitLabel:  { fontSize: FontSize.sm, fontWeight: '600', color: Colors.textSecondary },
   profitValue:  { fontSize: FontSize.xxxl, fontWeight: '900', marginTop: Spacing.sm },
   profitMargin: { fontSize: FontSize.md, fontWeight: '600', marginTop: 4 },
 

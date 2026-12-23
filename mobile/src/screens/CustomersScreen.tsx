@@ -44,9 +44,9 @@ const toWhatsAppNumber = (phone: string): string => {
 };
 
 const TEMPLATES: { icon: keyof typeof MaterialIcons.glyphMap; label: string; text: (h: string) => string }[] = [
-  { icon: 'sentiment-satisfied', label: 'Miss you', text: (h: string) => `Hi! We miss you at ${h}. Come back soon — we have some amazing dishes waiting for you! ` },
+  { icon: 'sentiment-satisfied', label: 'Miss you', text: (h: string) => `Hi! We miss you at ${h}. Come back soon, we have some amazing dishes waiting for you! ` },
   { icon: 'celebration', label: 'Thank you', text: (h: string) => `Hi! Thank you for being a valued customer at ${h}. Your support means the world to us! Hope to see you again soon.` },
-  { icon: 'restaurant-menu', label: 'New menu', text: (h: string) => `Hi! Exciting news — we have new dishes on the menu at ${h}! Come try them out and treat yourself today.` },
+  { icon: 'restaurant-menu', label: 'New menu', text: (h: string) => `Hi! Exciting news, we have new dishes on the menu at ${h}! Come try them out and treat yourself today.` },
   { icon: 'card-giftcard', label: 'Special offer', text: (h: string) => `Hi! We have a special offer just for you at ${h}. Visit us today and enjoy a great meal. We'd love to serve you again!` },
 ];
 
@@ -151,7 +151,7 @@ const CustomersScreen: React.FC = () => {
     const url = `https://wa.me/${toWhatsAppNumber(c.phone)}?text=${encodeURIComponent(blastMsg)}`;
     Linking.openURL(url).catch(() => {});
     if (blastIdx + 1 >= blastQueue.length) {
-      setTimeout(() => { exitBroadcast(); Alert.alert('Done!', `Blast sent to ${blastQueue.length} customers.`); }, 400);
+      setTimeout(() => { exitBroadcast(); Alert.alert('Done', `Blast sent to ${blastQueue.length} customers.`); }, 400);
     } else {
       setBlastIdx(i => i + 1);
     }
@@ -759,7 +759,7 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: FontSize.xl, fontWeight: '800', color: Colors.text, marginBottom: 4 },
   modalSub:   { fontSize: FontSize.sm, color: Colors.textSecondary, marginBottom: 20 },
 
-  sectionLabel: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },
+  sectionLabel: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textMuted, marginBottom: 8 },
 
   templateChip: {
     alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10,

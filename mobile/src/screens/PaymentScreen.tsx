@@ -592,11 +592,11 @@ const PaymentScreen: React.FC<Props> = ({ navigation, route }) => {
             <>
               <MaterialIcons name="check-circle" size={20} color="#FFF" />
               <Text style={styles.confirmBtnText}>
-                {method === 'cash'        ? 'Mark as Paid — Cash' :
-                 method === 'upi_intent'  ? (upiStatus === 'success' ? 'Confirm — UPI Paid' : 'Launch UPI to Continue') :
+                {method === 'cash'        ? 'Mark as paid (Cash)' :
+                 method === 'upi_intent'  ? (upiStatus === 'success' ? 'Confirm UPI payment' : 'Launch UPI to Continue') :
                  method === 'upi_qr'      ? 'Customer Paid via QR' :
                  method === 'upi_collect' ? 'Mark as Received' :
-                 method === 'card'        ? 'Mark as Paid — Card' :
+                 method === 'card'        ? 'Mark as paid (Card)' :
                                            'Confirm Split Payment'}
               </Text>
             </>

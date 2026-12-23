@@ -91,7 +91,7 @@ const CashierLoginScreen: React.FC<Props> = ({ navigation }) => {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.fieldLabel}>EMPLOYEE CODE</Text>
+            <Text style={styles.fieldLabel}>Employee code</Text>
             <View style={[styles.inputRow, { marginBottom: Spacing.md }]}>
               <MaterialIcons name="badge" size={20} color={Colors.textMuted} />
               <TextInput
@@ -213,8 +213,6 @@ const styles = StyleSheet.create({
   headerSub: {
     fontSize: FontSize.xs,
     color: 'rgba(255,255,255,0.45)',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
   },
 
   sheet: {

@@ -89,7 +89,7 @@ const CustomerOrderConfirmScreen: React.FC<Props> = ({ navigation, route }) => {
 
         {!isUPI && (
           <>
-            <Text style={styles.title}>Order Placed!</Text>
+            <Text style={styles.title}>Order placed</Text>
             <Text style={styles.subtitle}>Your order is being prepared</Text>
           </>
         )}
@@ -237,8 +237,6 @@ const styles = StyleSheet.create({
   orderLabel: {
     fontSize: FontSize.sm,
     color: Colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
   },
 
   orderNumber: {

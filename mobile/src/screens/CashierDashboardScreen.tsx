@@ -300,7 +300,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
         if (!mountedRef.current) return;
         const label = orderLabel(data.tableNumber, data.orderNumber);
         // Vibration + push notification (background) handled by service; also show in-app toast
-        const ev = NotificationSvc.handle('new_order', 'cashier', data._id || Date.now().toString(), 'New Order!', `${label} placed an order`);
+        const ev = NotificationSvc.handle('new_order', 'cashier', data._id || Date.now().toString(), 'New order', `${label} placed an order`);
         if (ev) showToast(ev);
         setNewOrderCount(c => c + 1);
         loadOrders();
@@ -319,7 +319,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
         if (!mountedRef.current) return;
         const label = orderLabel(data.tableNumber, data.orderNumber);
         if (data.status === 'ready') {
-          const ev = NotificationSvc.handle('order_ready', 'cashier', data.orderId, 'Order Ready!', `${label} is ready to serve`);
+          const ev = NotificationSvc.handle('order_ready', 'cashier', data.orderId, 'Order ready', `${label} is ready to serve`);
           if (ev) showToast(ev);
           incCashierBadge();
         } else if (data.status === 'preparing') {
@@ -335,7 +335,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
       socket.on('print_job_queued', (data: { jobId: string; jobType: string; printerTarget: string }) => {
         if (!mountedRef.current) return;
         if (data.jobType === 'receipt') {
-          showToast({ icon: 'print-disabled', severity: 'warning', title: 'Printer Offline', body: 'Receipt queued — will print automatically when printer reconnects.' }, 6000);
+          showToast({ icon: 'print-disabled', severity: 'warning', title: 'Printer Offline', body: 'Receipt queued. It prints when the printer reconnects.' }, 6000);
         }
       });
     })();
@@ -412,7 +412,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
         <View style={[styles.orderTypeBanner, item.isParcel ? styles.orderTypeBannerTakeaway : styles.orderTypeBannerDineIn]}>
           <MaterialIcons name={item.isParcel ? 'shopping-bag' : 'restaurant'} size={14} color={item.isParcel ? Colors.warning : Colors.primary} />
           <Text style={[styles.orderTypeBannerText, { color: item.isParcel ? Colors.warning : Colors.primary }]}>
-            {item.isParcel ? 'TAKEAWAY' : 'DINE IN'}
+            {item.isParcel ? 'Takeaway' : 'Dine in'}
           </Text>
         </View>
         <View style={styles.cardHeader}>
@@ -426,7 +426,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
           </View>
           <View style={{ flex: 1, marginLeft: Spacing.md }}>
             {item.tableNumber ? <Text style={styles.tableText} numberOfLines={1}>{tableLabel(item.tableNumber)}</Text> : null}
-            {item.customerName ? <Text style={styles.customerText} numberOfLines={1}>{item.customerName}</Text> : null}
+            {item.customerName && item.customerName !== tableLabel(item.tableNumber) ? <Text style={styles.customerText} numberOfLines={1}>{item.customerName}</Text> : null}
             <View style={[styles.statusPill, { backgroundColor: statusColor(item.status) + '22' }]}>
               <View style={[styles.statusDot, { backgroundColor: statusColor(item.status) }]} />
               <Text style={[styles.statusLabel, { color: statusColor(item.status) }]}>{statusLabel(item.status)}</Text>
@@ -480,7 +480,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
           </View>
           <View style={{ flex: 1, marginLeft: Spacing.md }}>
             {item.tableNumber ? <Text style={styles.tableText} numberOfLines={1}>{tableLabel(item.tableNumber)}</Text> : null}
-            {item.customerName ? <Text style={styles.customerText} numberOfLines={1}>{item.customerName}</Text> : null}
+            {item.customerName && item.customerName !== tableLabel(item.tableNumber) ? <Text style={styles.customerText} numberOfLines={1}>{item.customerName}</Text> : null}
             {item.completedBy ? <Text style={[styles.customerText, { fontSize: FontSize.xs }]}>By {item.completedBy}</Text> : null}
           </View>
           <View style={{ alignItems: 'flex-end', gap: 6 }}>
@@ -548,7 +548,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.offlineBanner}>
           <MaterialIcons name="cloud-off" size={16} color="#795548" />
           <Text style={styles.offlineBannerText}>
-            {offlineQueueCount} order{offlineQueueCount === 1 ? '' : 's'} pending sync — connect to internet to sync
+            {offlineQueueCount} order{offlineQueueCount === 1 ? '' : 's'} waiting to sync. Connect to the internet
           </Text>
         </View>
       )}
@@ -657,7 +657,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
               </View>
               <MaterialIcons name="chevron-right" size={22} color={Colors.textMuted} />
             </TouchableOpacity>
-            <Text style={styles.pickerLabel}>DINE-IN · SELECT TABLE</Text>
+            <Text style={styles.pickerLabel}>Dine-in: pick a table</Text>
             {tablesLoading ? (
               <ActivityIndicator color={Colors.primary} style={{ marginVertical: Spacing.lg }} />
             ) : tables.length === 0 ? (
@@ -713,7 +713,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.readyCountBadge}>
                   <Text style={styles.readyCountBadgeText}>{readyOrders.length}</Text>
                 </View>
-                <Text style={styles.readySectionTitle}>READY FOR COLLECTION</Text>
+                <Text style={styles.readySectionTitle}>Ready for collection</Text>
               </View>
               {readyOrders.map(order => {
                 const rtoken = order.orderNumber.split('-').pop() || '?';
@@ -733,7 +733,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
                       <Text style={styles.readyToken}>#{rtoken}</Text>
                       <View style={{ flex: 1, marginLeft: Spacing.md }}>
                         {order.tableNumber ? <Text style={styles.readyTable} numberOfLines={1}>{tableLabel(order.tableNumber)}</Text> : null}
-                        {order.customerName ? <Text style={styles.readyCustomer} numberOfLines={1}>{order.customerName}</Text> : null}
+                        {order.customerName && order.customerName !== tableLabel(order.tableNumber) ? <Text style={styles.readyCustomer} numberOfLines={1}>{order.customerName}</Text> : null}
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
                         <Text style={styles.readyTime}>{elapsed(order.createdAt)}</Text>
@@ -848,7 +848,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
             <MaterialIcons name="notifications-active" size={24} color={Colors.white} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: Colors.white, fontWeight: '700', fontSize: 16 }}>
-                {newOrderCount > 1 ? `${newOrderCount} New Orders!` : 'New Order!'}
+                {newOrderCount > 1 ? `${newOrderCount} new orders` : 'New order'}
               </Text>
               <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14, marginTop: 2 }}>New order has been placed</Text>
             </View>
@@ -934,7 +934,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg, gap: Spacing.sm,
   },
   pickerTitle: { fontSize: FontSize.lg, fontWeight: '800', color: Colors.text },
-  pickerLabel: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textSecondary, letterSpacing: 0.8, marginTop: Spacing.sm },
+  pickerLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.textSecondary, marginTop: Spacing.sm },
   pickerSub: { fontSize: FontSize.sm, color: Colors.textSecondary },
   takeawayBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 12, padding: Spacing.md,
@@ -970,7 +970,7 @@ const styles = StyleSheet.create({
   },
   orderTypeBannerDineIn:   { backgroundColor: Colors.primaryBg },
   orderTypeBannerTakeaway: { backgroundColor: Colors.warningBg },
-  orderTypeBannerText: { fontSize: FontSize.sm, fontWeight: '800', letterSpacing: 0.3 },
+  orderTypeBannerText: { fontSize: FontSize.sm, fontWeight: '700' },
   cardHeader:  { flexDirection: 'row', alignItems: 'flex-start', marginBottom: Spacing.md },
   tokenBadge: {
     width: 44, height: 44, borderRadius: 12,

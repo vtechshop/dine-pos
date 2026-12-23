@@ -167,7 +167,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         if (!mounted) return;
         const label = orderLabel(data.tableNumber, data.orderNumber);
         if (data.status === 'ready') {
-          const ev = NotificationSvc.handle('order_ready', 'admin', data.orderId, 'Order Ready!', `${label} is ready to serve`);
+          const ev = NotificationSvc.handle('order_ready', 'admin', data.orderId, 'Order ready', `${label} is ready to serve`);
           if (ev) showToast(ev);
         } else if (data.status === 'preparing') {
           const ev = NotificationSvc.handle('order_preparing', 'admin', data.orderId, 'Now Preparing', `${label} is being prepared`);
@@ -201,7 +201,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         if (!mounted) return;
         incAdminBadge();
         const label = orderLabel(data.tableNumber, data.orderNumber);
-        NotificationSvc.handle('new_delivery_order', 'admin', data._id || Date.now().toString(), 'Delivery Order!', `${label} — ${data.itemCount} item${data.itemCount !== 1 ? 's' : ''}`);
+        NotificationSvc.handle('new_delivery_order', 'admin', data._id || Date.now().toString(), 'Delivery order', `${label}: ${data.itemCount} item${data.itemCount !== 1 ? 's' : ''}`);
         setNewOrderAlert(data);
         setOrderBadge(p => p + 1);
         fetchStats();
@@ -215,7 +215,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         fetchStats();
         const cur = settingsRef.current.currencySymbol || '₹';
         const label = orderLabel(data.tableNumber, data.orderNumber);
-        const ev = NotificationSvc.handle('new_order', 'admin', data._id || Date.now().toString(), 'New Order!', `${label} — ${data.itemCount} item${data.itemCount !== 1 ? 's' : ''} · ${cur}${(data.grandTotal || 0).toFixed(0)}`);
+        const ev = NotificationSvc.handle('new_order', 'admin', data._id || Date.now().toString(), 'New order', `${label}: ${data.itemCount} item${data.itemCount !== 1 ? 's' : ''} · ${cur}${(data.grandTotal || 0).toFixed(0)}`);
         if (ev) showToast(ev);
       });
     };
@@ -393,23 +393,23 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         </View>
 
         {/* ── Stat Grid ── */}
-        <Text style={styles.sectionTitle}>Quick Stats</Text>
+        <Text style={styles.sectionTitle}>Quick stats</Text>
         <View style={styles.statsGrid}>
           {statCards.map((s, i) => (
             <TouchableOpacity
               key={i}
-              style={[styles.statCard, { borderLeftColor: s.color }]}
+              style={styles.statCard}
               onPress={() => (navigation as any).navigate(s.nav)}
               activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel={`${s.title}: ${s.value}. Open`}
             >
-              <MaterialIcons name="chevron-right" size={20} color={Colors.textMuted} style={styles.statChevron} />
-              <View style={[styles.statIconWrap, { backgroundColor: s.bg }]}>
-                <MaterialIcons name={s.icon} size={22} color={s.color} />
+              <View style={styles.statHead}>
+                <MaterialIcons name={s.icon} size={16} color={s.color} />
+                <Text style={styles.statTitle} numberOfLines={1}>{s.title}</Text>
+                <MaterialIcons name="chevron-right" size={18} color={Colors.textMuted} />
               </View>
               <Text style={styles.statValue}>{s.value}</Text>
-              <Text style={styles.statTitle}>{s.title}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -457,7 +457,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         )}
 
         {/* ── Quick Actions ── */}
-        <Text style={styles.sectionTitle}>Quick Actions</Text>
+        <Text style={styles.sectionTitle}>Quick actions</Text>
         <View style={styles.actionsGrid}>
           {[
             { label: 'New Bill',       icon: 'receipt' as const,            color: Colors.primary,       bg: Colors.primaryBg,             nav: 'Billing' },
@@ -478,10 +478,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               onPress={() => navigation.navigate(a.nav as any)}
               activeOpacity={0.8}
             >
-              <View style={[styles.actionIconWrap, { backgroundColor: a.bg }]}>
-                <MaterialIcons name={a.icon} size={28} color={a.color} />
-              </View>
-              <Text style={styles.actionLabel}>{a.label}</Text>
+              <MaterialIcons name={a.icon} size={22} color={a.color} />
+              <Text style={styles.actionLabel} numberOfLines={1}>{a.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -505,7 +503,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             >
               <MaterialIcons name="notifications-active" size={24} color={Colors.white} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.alertTitle}>New Order — {newOrderAlert?.orderNumber}</Text>
+                <Text style={styles.alertTitle}>New Order: {newOrderAlert?.orderNumber}</Text>
                 <Text style={styles.alertSub}>
                   {newOrderAlert?.tableNumber ? `Table ${newOrderAlert.tableNumber}  ·  ` : ''}
                   {newOrderAlert?.itemCount} item{newOrderAlert?.itemCount !== 1 ? 's' : ''}  ·  {fmt(newOrderAlert?.grandTotal ?? 0)}
@@ -612,7 +610,7 @@ const styles = StyleSheet.create({
     ...Shadows.primary,
   },
   heroCardInner: { flex: 1 },
-  heroLabel: { fontSize: FontSize.sm, color: 'rgba(255,255,255,0.75)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 1 },
+  heroLabel: { fontSize: FontSize.sm, color: 'rgba(255,255,255,0.75)', marginBottom: 4 },
   heroValue: { fontSize: FontSize.hero, fontWeight: '900', color: Colors.white, marginBottom: Spacing.md },
   heroSubRow: { flexDirection: 'row', gap: Spacing.md },
   heroChip: {
@@ -628,20 +626,18 @@ const styles = StyleSheet.create({
 
   // Stats
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginBottom: Spacing.xl },
-  statChevron: { position: 'absolute', top: 10, right: 8 },
   statCard: {
     width: '47%',
     backgroundColor: Colors.card,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
+    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.lg,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderLeftWidth: 3,
-    ...Shadows.sm,
   },
-  statIconWrap: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.md },
-  statValue: { fontSize: FontSize.xxl, fontWeight: '800', color: Colors.text, marginBottom: 2 },
-  statTitle: { fontSize: FontSize.xs, color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  statHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: Spacing.sm },
+  statValue: { fontSize: FontSize.xxl, fontWeight: '800', color: Colors.text },
+  statTitle: { flex: 1, fontSize: FontSize.sm, color: Colors.textSecondary },
 
   // Order type breakdown
   orderTypeRow: { flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.xl, marginTop: -Spacing.sm },
@@ -651,7 +647,7 @@ const styles = StyleSheet.create({
     padding: Spacing.md, borderWidth: 1.5, ...Shadows.sm,
   },
   orderTypeCount: { fontSize: FontSize.xl, fontWeight: '800' },
-  orderTypeLabel: { fontSize: FontSize.xs, color: Colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  orderTypeLabel: { fontSize: FontSize.xs, color: Colors.textSecondary },
 
   // Delivery stats row
   deliveryRow: { flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.xl, marginTop: -Spacing.sm },
@@ -661,23 +657,24 @@ const styles = StyleSheet.create({
     padding: Spacing.md, borderWidth: 1.5, ...Shadows.sm,
   },
   deliveryCount: { fontSize: FontSize.xl, fontWeight: '900' },
-  deliveryLabel: { fontSize: FontSize.xs, color: Colors.textSecondary, textTransform: 'uppercase' as const, letterSpacing: 0.5 },
+  deliveryLabel: { fontSize: FontSize.xs, color: Colors.textSecondary },
   deliveryRev: { fontSize: FontSize.xs, fontWeight: '700' },
 
   // Actions
   actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginBottom: Spacing.xl },
   actionCard: {
     width: '47%',
-    backgroundColor: Colors.card,
-    borderRadius: BorderRadius.xl,
-    padding: Spacing.xl,
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.card,
+    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
     borderWidth: 1,
     borderColor: Colors.border,
-    ...Shadows.sm,
   },
-  actionIconWrap: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.md },
-  actionLabel: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
+  actionLabel: { flex: 1, fontSize: FontSize.md, fontWeight: '600', color: Colors.text },
 });
 
 export default HomeScreen;

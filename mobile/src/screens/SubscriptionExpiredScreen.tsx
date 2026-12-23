@@ -115,7 +115,7 @@ const SubscriptionExpiredScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
             <View style={styles.infoText}>
               <Text style={styles.infoLabel}>Access</Text>
-              <Text style={styles.infoValue}>Billing, Orders, Reports — blocked</Text>
+              <Text style={styles.infoValue}>Billing, orders and reports are blocked</Text>
             </View>
           </View>
         </View>

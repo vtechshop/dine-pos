@@ -1001,8 +1001,6 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xs,
     fontWeight: '600',
     color: '#E65100',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   outstandingValue: {
     fontSize: 22,
@@ -1113,8 +1111,6 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xs,
     fontWeight: '700',
     color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
     marginTop: Spacing.md,
     marginBottom: 2,
     marginHorizontal: Spacing.md,

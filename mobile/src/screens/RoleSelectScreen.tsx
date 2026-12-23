@@ -198,7 +198,7 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
 
         {showWelcome ? (
           <Animated.View style={[styles.welcome, { opacity: rowAnims[0] }]}>
-            <Text style={styles.sheetLabel}>WELCOME</Text>
+            <Text style={styles.sheetLabel}>Welcome</Text>
             <Text style={styles.welcomeTitle}>Run your hotel on DinePOS</Text>
             <Text style={styles.welcomeDesc}>Register your hotel to get started, or talk to us first.</Text>
 
@@ -235,7 +235,7 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
           </Animated.View>
         ) : deviceLinked ? (
           <>
-          <Text style={styles.sheetLabel}>SELECT YOUR ROLE</Text>
+          <Text style={styles.sheetLabel}>Select your role</Text>
 
           <View style={styles.roleList}>
             {ROLES.map(({ key, icon, label, desc, accent, accentBg }, i) => {
@@ -394,9 +394,7 @@ const styles = StyleSheet.create({
   brandTagline: {
     fontSize: FontSize.xs,
     color: 'rgba(255,255,255,0.45)',
-    letterSpacing: 1.0,
     textAlign: 'center',
-    textTransform: 'uppercase',
   },
 
   // ── Sheet ──────────────────────────────────────────────────────────────────
@@ -420,7 +418,6 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xs,
     fontWeight: '700',
     color: Colors.textMuted,
-    letterSpacing: 1.4,
     marginBottom: Spacing.sm,
   },
 
