@@ -265,7 +265,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const statCards = [
     { title: "Today's Sales",  value: fmt(stats.todaySales), icon: 'trending-up' as const,       color: Colors.success,  bg: Colors.successBg, nav: 'Reports' },
     { title: "Today's Orders", value: String(stats.todayOrders), icon: 'receipt-long' as const,  color: Colors.primary,  bg: Colors.primaryBg, nav: 'BillHistory' },
-    { title: 'Products',       value: String(stats.totalProducts), icon: 'restaurant-menu' as const, color: Colors.warning, bg: Colors.warningBg, nav: 'Products' },
+    { title: 'Menu',           value: String(stats.totalProducts), icon: 'restaurant-menu' as const, color: Colors.warning, bg: Colors.warningBg, nav: 'Products' },
     { title: 'Categories',     value: String(stats.totalCategories), icon: 'category' as const,   color: Colors.info,     bg: Colors.infoBg, nav: 'Categories' },
   ];
 
@@ -463,7 +463,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             { label: 'New Bill',       icon: 'receipt' as const,            color: Colors.primary,       bg: Colors.primaryBg,             nav: 'Billing' },
             { label: 'Orders',         icon: 'receipt-long' as const,       color: Colors.success,       bg: Colors.successBg,             nav: 'Orders' },
             { label: 'Online Orders',  icon: 'delivery-dining' as const,    color: Colors.swiggy,        bg: Colors.swiggyBg,               nav: 'OnlineOrders',  show: flags.aggregator },
-            { label: 'Products',       icon: 'inventory' as const,          color: Colors.warning,       bg: Colors.warningBg,             nav: 'Products' },
+            { label: 'Menu',           icon: 'restaurant-menu' as const,    color: Colors.warning,       bg: Colors.warningBg,             nav: 'Products' },
             { label: 'Reports',        icon: 'bar-chart' as const,          color: Colors.info,          bg: Colors.infoBg,                nav: 'Reports',       show: flags.reports !== false },
             { label: 'Floor Map',      icon: 'table-restaurant' as const,   color: Colors.accent,        bg: Colors.accentBg,              nav: 'TableLayout',   show: flags.tables !== false },
             { label: 'Bookings',       icon: 'event-available' as const,    color: Colors.bookings,      bg: Colors.bookingsBg,             nav: 'Reservations',  show: flags.reservations !== false },

@@ -473,7 +473,7 @@ const SupportScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.faqBox}>
         <Text style={styles.faqTitle}>Quick Help</Text>
         {[
-          'Add products → Products tab → + button',
+          'Add menu items → Menu → + button',
           'Print bills → Billing → Print Bill',
           'View reports → Reports tab',
           'Setup QR menu → QR Menu tab → enter IP',

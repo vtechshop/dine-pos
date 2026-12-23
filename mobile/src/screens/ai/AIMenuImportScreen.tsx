@@ -193,7 +193,7 @@ const AIMenuImportScreen: React.FC = () => {
       .filter(cat => cat.products.length > 0);
 
     if (toImport.length === 0) {
-      Alert.alert('Nothing to import', 'No products selected for import.');
+      Alert.alert('Nothing to import', 'No items selected for import.');
       return;
     }
 
@@ -313,15 +313,15 @@ const AIMenuImportScreen: React.FC = () => {
             </View>
             <View style={styles.resultCard}>
               <Text style={styles.resultNum}>{importResults.productsCreated}</Text>
-              <Text style={styles.resultLabel}>Products{'\n'}Created</Text>
+              <Text style={styles.resultLabel}>Items{'\n'}added</Text>
             </View>
             <View style={styles.resultCard}>
               <Text style={styles.resultNum}>{importResults.productsOverwritten}</Text>
-              <Text style={styles.resultLabel}>Products{'\n'}Updated</Text>
+              <Text style={styles.resultLabel}>Items{'\n'}updated</Text>
             </View>
             <View style={styles.resultCard}>
               <Text style={styles.resultNum}>{importResults.productsSkipped}</Text>
-              <Text style={styles.resultLabel}>Products{'\n'}Skipped</Text>
+              <Text style={styles.resultLabel}>Items{'\n'}skipped</Text>
             </View>
           </View>
 
@@ -340,7 +340,7 @@ const AIMenuImportScreen: React.FC = () => {
             activeOpacity={0.8}
           >
             <MaterialIcons name="add-photo-alternate" size={18} color={Colors.white} />
-            <Text style={styles.importBtnText}>Add Product Images</Text>
+            <Text style={styles.importBtnText}>Add item pictures</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -487,7 +487,7 @@ const AIMenuImportScreen: React.FC = () => {
             : <MaterialIcons name="upload" size={20} color={Colors.white} />
           }
           <Text style={styles.importBtnText}>
-            {processing ? 'Importing...' : `Import ${selectedProducts} product${selectedProducts !== 1 ? 's' : ''}`}
+            {processing ? 'Importing...' : `Import ${selectedProducts} item${selectedProducts !== 1 ? 's' : ''}`}
           </Text>
         </TouchableOpacity>
       </View>

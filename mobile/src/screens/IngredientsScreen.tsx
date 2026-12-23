@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
 });
 
 const IngredientsScreenGated: React.FC = () => (
-  <PremiumGate feature="Raw Material Inventory" description="Track ingredient stock, set low-stock alerts, and link recipes to products for automatic deduction on every sale.">
+  <PremiumGate feature="Raw Material Inventory" description="Track ingredient stock, set low-stock alerts, and link recipes to menu items for automatic deduction on every sale.">
     <IngredientsScreen />
   </PremiumGate>
 );

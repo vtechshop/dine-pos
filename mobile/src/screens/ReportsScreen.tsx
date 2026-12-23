@@ -503,7 +503,7 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
       <View style={styles.tabs}>
         {([
           { key: 'daily',    label: 'Daily',    icon: 'bar-chart' },
-          { key: 'products', label: 'Products', icon: 'restaurant-menu' },
+          { key: 'products', label: 'Items', icon: 'restaurant-menu' },
           { key: 'stock',    label: 'Stock',    icon: 'warning' },
           { key: 'waste',    label: 'Waste',    icon: 'delete-sweep' },
           { key: 'gst',      label: 'GST',      icon: 'receipt' },
@@ -1069,7 +1069,7 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
 
                       {/* Table header */}
                       <View style={[styles.gstRow, styles.gstHeaderRow]}>
-                        <Text style={[styles.gstCell, styles.gstCellHdr, { flex: 3 }]}>Product</Text>
+                        <Text style={[styles.gstCell, styles.gstCellHdr, { flex: 3 }]}>Item</Text>
                         <Text style={[styles.gstCell, styles.gstCellHdr, { flex: 2, textAlign: 'right' }]}>Revenue</Text>
                         <Text style={[styles.gstCell, styles.gstCellHdr, { flex: 2, textAlign: 'right' }]}>COGS</Text>
                         <Text style={[styles.gstCell, styles.gstCellHdr, { flex: 1.5, textAlign: 'right' }]}>Margin</Text>

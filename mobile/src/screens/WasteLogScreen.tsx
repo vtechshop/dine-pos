@@ -89,7 +89,7 @@ const WasteLogScreen: React.FC = () => {
   // ── log waste ────────────────────────────────────────────────────────────────
   const submit = async () => {
     if (!form.productName.trim() || !form.quantity || !form.unit.trim() || !form.estimatedLoss) {
-      Alert.alert('Required', 'Product name, quantity, unit, and estimated loss are required');
+      Alert.alert('Required', 'Item name, quantity, unit and estimated loss are required');
       return;
     }
     setSaving(true);
@@ -199,7 +199,7 @@ const WasteLogScreen: React.FC = () => {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.label}>Product Name *</Text>
+          <Text style={styles.label}>Item name *</Text>
           <TextInput
             style={styles.input}
             value={form.productName}

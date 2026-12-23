@@ -380,7 +380,7 @@ const AppNavigator = () => {
               component={AddProductScreen}
               options={{
                 headerShown: true,
-                headerTitle: 'Product',
+                headerTitle: 'Menu item',
                 headerStyle: { backgroundColor: Colors.surface },
                 headerTintColor: Colors.text,
                 animation: 'slide_from_bottom',

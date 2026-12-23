@@ -281,7 +281,7 @@ const BulkImageAssignScreen: React.FC = () => {
           {unassigned.length === 0 ? (
             <>
               <MaterialIcons name="check-circle" size={40} color={Colors.success} style={{ marginTop: Spacing.xl }} />
-              <Text style={styles.doneSub}>All products already have images</Text>
+              <Text style={styles.doneSub}>All items already have pictures</Text>
               <TouchableOpacity style={styles.ghostBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
                 <Text style={styles.ghostBtnText}>Go Back</Text>
               </TouchableOpacity>
@@ -366,7 +366,7 @@ const BulkImageAssignScreen: React.FC = () => {
         ListEmptyComponent={
           <View style={[styles.centered, { flex: 0, paddingVertical: Spacing.xl }]}>
             <MaterialIcons name="check-circle" size={40} color={Colors.success} />
-            <Text style={styles.doneSub}>All products have images</Text>
+            <Text style={styles.doneSub}>All items have pictures</Text>
           </View>
         }
       />
@@ -384,10 +384,10 @@ const BulkImageAssignScreen: React.FC = () => {
         <View style={[styles.modalSheet, { paddingBottom: bottom + Spacing.md }]}>
           <View style={styles.modalHandle} />
           <Text style={styles.modalTitle}>Use Existing Image</Text>
-          <Text style={styles.modalSub}>Pick a product image to copy</Text>
+          <Text style={styles.modalSub}>Pick an item picture to copy</Text>
           {withImages.length === 0 ? (
             <View style={[styles.centered, { flex: 0, paddingVertical: Spacing.xl }]}>
-              <Text style={styles.doneSub}>No products have images yet.</Text>
+              <Text style={styles.doneSub}>No items have pictures yet.</Text>
             </View>
           ) : (
             <FlatList
@@ -436,7 +436,7 @@ const BulkImageAssignScreen: React.FC = () => {
         <View style={styles.variantOverlay}>
           <View style={styles.variantSheet}>
             <MaterialIcons name="auto-fix-high" size={32} color={Colors.primary} style={{ marginBottom: Spacing.sm }} />
-            <Text style={styles.variantTitle}>Apply to similar products?</Text>
+            <Text style={styles.variantTitle}>Apply to similar items?</Text>
             {variantTarget?.variants.map(v => (
               <Text key={v._id} style={styles.variantItem} numberOfLines={1}>• {v.name}</Text>
             ))}

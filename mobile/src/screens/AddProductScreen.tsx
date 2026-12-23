@@ -153,7 +153,7 @@ const AddProductScreen: React.FC = () => {
 
   const validate = (): boolean => {
     if (!name.trim()) {
-      showAlert('Validation', 'Product name is required');
+      showAlert('Validation', 'Item name is required');
       return false;
     }
     if (!price.trim() || isNaN(Number(price)) || Number(price) <= 0) {
@@ -217,17 +217,17 @@ const AddProductScreen: React.FC = () => {
           ...toRemove.map(id => removeModifierGroupFromProduct(productId, id)),
         ]);
         const failed = results.filter(r => r.status === 'rejected').length;
-        if (failed) modError = `\n\n${failed} add-on group change(s) could not be saved. Open the product again and retry.`;
+        if (failed) modError = `\n\n${failed} add-on group change(s) could not be saved. Open the item again and retry.`;
         else initialModGroupIds.current = [...modGroupIds];
       }
 
       showAlert(
         modError ? 'Saved with a problem' : 'Success',
-        (isEditMode ? 'Product updated successfully' : 'Product created successfully') + modError,
+        (isEditMode ? 'Item updated' : 'Item added') + modError,
         [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
     } catch (error: any) {
-      showAlert('Error', error.message || 'Failed to save product');
+      showAlert('Error', error.message || 'Failed to save item');
     } finally {
       setSaving(false);
     }
@@ -280,7 +280,7 @@ const AddProductScreen: React.FC = () => {
   };
 
   const handleImageSource = () => {
-    Alert.alert('Product Image', 'Choose image source', [
+    Alert.alert('Item picture', 'Choose picture source', [
       { text: 'Camera', onPress: handleCameraImage },
       { text: 'Gallery', onPress: handlePickImage },
       { text: 'Cancel', style: 'cancel' },
@@ -356,17 +356,17 @@ const AddProductScreen: React.FC = () => {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={styles.title}>
-          {isEditMode ? 'Edit Product' : 'Add Product'}
+          {isEditMode ? 'Edit menu item' : 'Add menu item'}
         </Text>
 
         {/* Name */}
         <View style={styles.fieldContainer}>
-          <Text style={styles.label}>Product Name *</Text>
+          <Text style={styles.label}>Item name *</Text>
           <TextInput
             style={styles.input}
             value={name}
             onChangeText={setName}
-            placeholder="Enter product name"
+            placeholder="Enter item name"
             placeholderTextColor={Colors.textMuted}
             autoCapitalize="words"
           />
@@ -460,7 +460,7 @@ const AddProductScreen: React.FC = () => {
 
         {/* Product Image */}
         <View style={styles.fieldContainer}>
-          <Text style={styles.label}>Product Image</Text>
+          <Text style={styles.label}>Item picture</Text>
           <TouchableOpacity style={styles.imagePicker} onPress={uploadingImage ? undefined : handleImageSource} activeOpacity={0.8}>
             {uploadingImage ? (
               <View style={styles.imagePlaceholder}>
@@ -619,7 +619,7 @@ const AddProductScreen: React.FC = () => {
             <ActivityIndicator size="small" color={Colors.white} />
           ) : (
             <Text style={styles.saveButtonText}>
-              {isEditMode ? 'Update Product' : 'Create Product'}
+              {isEditMode ? 'Update item' : 'Save item'}
             </Text>
           )}
         </TouchableOpacity>

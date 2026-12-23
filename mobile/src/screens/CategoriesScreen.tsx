@@ -100,7 +100,7 @@ const CategoriesScreen: React.FC = () => {
   const handleDelete = (cat: Category) => {
     showAlert(
       'Delete Category',
-      `Delete "${cat.name}"? Products in this category will become uncategorized.`,
+      `Delete "${cat.name}"? Items in this category will have no category.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {

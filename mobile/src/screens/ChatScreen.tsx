@@ -313,7 +313,7 @@ export function SupportScreen() {
       <View style={styles.faqBox}>
         <Text style={styles.faqTitle}>Quick Help</Text>
         {[
-          'How to add products?  →  Products tab → + button',
+          'How to add menu items?  →  Menu → + button',
           'How to print bills?  →  Billing → Print Bill',
           'How to see reports?  →  Reports tab',
           'How to setup QR menu?  →  QR Menu tab → enter IP',

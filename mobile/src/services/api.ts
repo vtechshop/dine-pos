@@ -1516,7 +1516,7 @@ export const setKitchenProductAvailability = async (productId: string, isAvailab
     const data = await res.json().catch(() => ({})) as { message?: string; code?: string };
     throw new Error(
       data.code === 'NO_STOCK'
-        ? '0 left. The admin must update its count in Products → this dish → Stock first.'
+        ? '0 left. The admin must update its count in Menu → this dish → Stock first.'
         : data.message || 'Could not update this dish',
     );
   }

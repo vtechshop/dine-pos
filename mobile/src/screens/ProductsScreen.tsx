@@ -116,7 +116,7 @@ const ProductsScreen: React.FC = () => {
 
   const handleDeleteProduct = (product: Product) => {
     showAlert(
-      'Delete Product',
+      'Delete item',
       `Are you sure you want to delete "${product.name}"?`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -128,7 +128,7 @@ const ProductsScreen: React.FC = () => {
               await deleteProduct(product._id);
               setProducts((prev) => prev.filter((p) => p._id !== product._id));
             } catch (error: any) {
-              showAlert('Error', error.message || 'Failed to delete product');
+              showAlert('Error', error.message || 'Failed to delete item');
             }
           },
         },
@@ -201,7 +201,7 @@ const ProductsScreen: React.FC = () => {
 
     const missing = products.filter(p => !p.image);
     if (missing.length === 0) {
-      setAutoFillProgress('All products already have images');
+      setAutoFillProgress('All items already have pictures');
       setAutoFillDone(true);
       return;
     }
@@ -240,7 +240,7 @@ const ProductsScreen: React.FC = () => {
       await new Promise(r => setTimeout(r, 400));
     }
 
-    setAutoFillProgress(`Finished! ${done} products updated.`);
+    setAutoFillProgress(`Finished. ${done} items updated.`);
     setAutoFilling(false);
     setAutoFillDone(true);
   };
@@ -385,11 +385,14 @@ const ProductsScreen: React.FC = () => {
         {item.name}
       </Text>
 
-      {item.shortCode ? (
-        <Text style={styles.shortCode}>{item.shortCode}</Text>
-      ) : null}
+      {/* Code and category share one line so every card keeps the same layout */}
+      <Text style={styles.categoryLabel} numberOfLines={1}>
+        {item.shortCode ? <Text style={styles.shortCode}>{item.shortCode} · </Text> : null}
+        {getCategoryName(item.category)}
+      </Text>
 
-      <Text style={styles.categoryLabel}>{getCategoryName(item.category)}</Text>
+      {/* Pushes price and stock controls to the bottom of the card */}
+      <View style={{ flexGrow: 1 }} />
 
       <View style={styles.productCardFooter}>
         <Text style={styles.productPrice}>{sym}{item.price.toFixed(2)}</Text>
@@ -451,14 +454,14 @@ const ProductsScreen: React.FC = () => {
     return (
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={Colors.primary} />
-        <Text style={styles.loadingText}>Loading products...</Text>
+        <Text style={styles.loadingText}>Loading menu...</Text>
       </View>
     );
   }
 
   const allChipData: Array<Category | { _id: null | string; name: string }> = [
     { _id: null, name: 'All' } as any,
-    { _id: NO_IMAGE_KEY, name: `No Image${noImageCount > 0 ? ` (${noImageCount})` : ''}` } as any,
+    { _id: NO_IMAGE_KEY, name: `No photo${noImageCount > 0 ? ` (${noImageCount})` : ''}` } as any,
     ...categories,
   ];
 
@@ -473,7 +476,7 @@ const ProductsScreen: React.FC = () => {
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={styles.headerTitle}>Menu Items</Text>
-            <Text style={styles.headerSub}>{products.length} product{products.length !== 1 ? 's' : ''}</Text>
+            <Text style={styles.headerSub}>{products.length} item{products.length !== 1 ? 's' : ''}</Text>
           </View>
         </View>
         <View style={styles.headerActionsRow}>
@@ -507,7 +510,7 @@ const ProductsScreen: React.FC = () => {
         >
           <MaterialIcons name="add-photo-alternate" size={16} color={Colors.warning} />
           <Text style={styles.bulkImageBannerText}>
-            {noImageCount} product{noImageCount !== 1 ? 's' : ''} missing images. Add photos in bulk
+            {noImageCount} item{noImageCount !== 1 ? 's' : ''} without a photo. Add photos in bulk
           </Text>
           <MaterialIcons name="chevron-right" size={18} color={Colors.warning} />
         </TouchableOpacity>
@@ -518,7 +521,7 @@ const ProductsScreen: React.FC = () => {
         <MaterialIcons name="search" size={20} color={Colors.textMuted} style={{ marginRight: Spacing.sm }} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search products..."
+          placeholder="Search menu..."
           placeholderTextColor={Colors.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -546,11 +549,11 @@ const ProductsScreen: React.FC = () => {
       {/* Products Grid */}
       {filteredProducts.length === 0 ? (
         <View style={styles.centered}>
-          <Text style={styles.emptyText}>No products found</Text>
+          <Text style={styles.emptyText}>No items found</Text>
           <Text style={styles.emptySubText}>
             {searchQuery
               ? 'Try a different search term'
-              : 'Tap + to add your first product'}
+              : 'Tap + to add your first item'}
           </Text>
         </View>
       ) : (
@@ -581,7 +584,7 @@ const ProductsScreen: React.FC = () => {
         activeOpacity={0.8}
       >
         <MaterialIcons name="add" size={22} color={Colors.white} />
-        <Text style={styles.fabText}>Add Product</Text>
+        <Text style={styles.fabText}>Add item</Text>
       </TouchableOpacity>
 
       {/* Auto-fill Images (Pexels) Modal */}
@@ -593,7 +596,7 @@ const ProductsScreen: React.FC = () => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>Auto-fill Product Images</Text>
+            <Text style={styles.modalTitle}>Auto-fill item pictures</Text>
             <Text style={[styles.modalHint, { marginBottom: Spacing.md }]}>
               Uses Pexels (free) to find food photos for all products without an image.{'\n'}
               Get your free key at{' '}
@@ -803,6 +806,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   productCard: {
+    flexDirection: 'column',
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.xl,
     padding: Spacing.md,
@@ -811,9 +815,9 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
     elevation: 2,
-    shadowColor: '#8B3A1A',
+    shadowColor: '#4A3325',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.10,
+    shadowOpacity: 0.08,
     shadowRadius: 4,
   },
   productCardHeader: {
@@ -849,13 +853,13 @@ const styles = StyleSheet.create({
     color: Colors.text,
     fontSize: FontSize.lg,
     fontWeight: '600',
+    lineHeight: 21,
+    height: 42,               // always two lines, so short names don't shift the card
     marginBottom: Spacing.xs,
   },
   shortCode: {
     color: Colors.textSecondary,
-    fontSize: FontSize.xs,
-    marginBottom: Spacing.xs,
-    fontFamily: 'monospace',
+    fontWeight: '500',
   },
   categoryLabel: {
     color: Colors.primary,
