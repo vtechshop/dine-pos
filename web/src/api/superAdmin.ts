@@ -144,6 +144,21 @@ export function getHotel(id: string): Promise<Hotel> {
   return saFetch<Hotel>(`/hotels/${id}`);
 }
 
+/** What the owner has set up so far (their own Settings, tables, categories and items). */
+export interface HotelSetup {
+  details: { hotelName: string; phone: string; address: string };
+  legal: {
+    gstNumber: string; fssaiNumber: string; panNumber: string;
+    bankName: string; bankAccountHolder: string; bankAccountLast4: string; bankIfscCode: string;
+  };
+  features: { tables: boolean; payment: boolean; kiosk: boolean };
+  counts: { tables: number; categories: number; items: number };
+}
+
+export function getHotelSetup(id: string): Promise<HotelSetup> {
+  return saFetch<HotelSetup>(`/hotels/${id}/setup`);
+}
+
 export interface ApprovePayload {
   trialDays?: number;
   features?:  Partial<Hotel['features']>;

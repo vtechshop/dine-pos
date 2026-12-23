@@ -7,6 +7,9 @@ import os from 'os';
 import mongoose from 'mongoose';
 import Hotel from '../models/Hotel';
 import Settings from '../models/Settings';
+import Table from '../models/Table';
+import Category from '../models/Category';
+import Product from '../models/Product';
 import Order from '../models/Order';
 import TableSession from '../models/TableSession';
 import Device from '../models/Device';
@@ -149,6 +152,38 @@ router.get('/hotels/:id', superAdminAuth, async (req: Request, res: Response) =>
     const hotel = await Hotel.findById(req.params.id).select('-adminPasswordHash');
     if (!hotel) return res.status(404).json({ message: 'Hotel not found' });
     return res.json(hotel);
+  } catch (error) { return sendError(res, 500, 'Server error', error); }
+});
+
+// What the owner has set up so far (owner, 22 Dec 2026: "approve aagurathuku munadiyu aanathuku
+// apramu show panu" — show it before and after approval). Read-only. The details and legal numbers
+// are the ones the owner typed in their own Settings; the bank account shows only its last 4 digits.
+router.get('/hotels/:id/setup', superAdminAuth, async (req: Request, res: Response) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid hotel ID' });
+    const hotelId = new mongoose.Types.ObjectId(req.params.id);
+    const [hotel, s, tables, categories, items] = await Promise.all([
+      Hotel.findById(hotelId).select('features.tables features.payment features.kiosk').lean() as Promise<{ features?: { tables?: boolean; payment?: boolean; kiosk?: boolean } } | null>,
+      Settings.findOne({ hotelId })
+        .select('hotelName phone address gstNumber fssaiNumber panNumber bankName bankAccountHolder bankAccountNumber bankIfscCode')
+        .lean() as unknown as Promise<Record<string, string | undefined> | null>,
+      Table.countDocuments({ hotelId }),
+      Category.countDocuments({ hotelId, isActive: true, isDeleted: false }),
+      Product.countDocuments({ hotelId, isDeleted: false }),
+    ]);
+    if (!hotel) return res.status(404).json({ message: 'Hotel not found' });
+    const v = (k: string) => String(s?.[k] ?? '').trim();
+    const account = v('bankAccountNumber').replace(/\s+/g, '');
+    return res.json({
+      details: { hotelName: v('hotelName'), phone: v('phone'), address: v('address') },
+      legal: {
+        gstNumber: v('gstNumber'), fssaiNumber: v('fssaiNumber'), panNumber: v('panNumber'),
+        bankName: v('bankName'), bankAccountHolder: v('bankAccountHolder'),
+        bankAccountLast4: account ? account.slice(-4) : '', bankIfscCode: v('bankIfscCode'),
+      },
+      features: { tables: hotel.features?.tables !== false, payment: hotel.features?.payment === true, kiosk: hotel.features?.kiosk === true },
+      counts: { tables, categories, items },
+    });
   } catch (error) { return sendError(res, 500, 'Server error', error); }
 });
 
@@ -405,12 +440,17 @@ router.put('/hotels/:id/reject', superAdminAuth, async (req: Request, res: Respo
 router.post('/hotels/:id/reset-password', superAdminAuth, async (req: Request, res: Response) => {
   try {
     if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid hotel ID' });
-    const hotel = await Hotel.findById(req.params.id).select('hotelName adminId status');
+    const hotel = await Hotel.findById(req.params.id).select('hotelName adminId status requestedAdminId');
     if (!hotel) return res.status(404).json({ message: 'Hotel not found' });
-    if (!hotel.adminId) return res.status(409).json({ message: 'This hotel has no login yet — approve it first.' });
+    // Not approved yet, but the owner chose a login and can already sign in to set up: reset the
+    // password they chose (it becomes their password at approval).
+    const pendingLogin = !hotel.adminId && hotel.status === 'pending' && (hotel as any).requestedAdminId
+      ? String((hotel as any).requestedAdminId) : '';
+    if (!hotel.adminId && !pendingLogin) return res.status(409).json({ message: 'This hotel has no login yet — approve it first.' });
 
     const password = generatePassword();
-    hotel.adminPasswordHash = await bcrypt.hash(password, 12);
+    if (pendingLogin) (hotel as any).requestedPasswordHash = await bcrypt.hash(password, 12);
+    else hotel.adminPasswordHash = await bcrypt.hash(password, 12);
     (hotel as any).resetRequested   = false;      // older app reset flow reads these
     (hotel as any).resetFulfilledAt = new Date();
     await hotel.save();
@@ -426,7 +466,7 @@ router.post('/hotels/:id/reset-password', superAdminAuth, async (req: Request, r
     ).catch(() => {});
 
     logAuditRaw({ hotelId: req.params.id, actorRole: 'superadmin', action: 'hotel.password_reset', targetType: 'hotel', targetId: req.params.id, ip: req.ip });
-    return res.json({ hotelName: hotel.hotelName, adminId: hotel.adminId, password });
+    return res.json({ hotelName: hotel.hotelName, adminId: hotel.adminId || pendingLogin, password });
   } catch (error) { return sendError(res, 500, 'Server error', error); }
 });
 

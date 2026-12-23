@@ -26,7 +26,7 @@ function ForgotPassword({ defaultId }: { defaultId: string }) {
 
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (!value.trim()) { setErr('Enter your Hotel ID or registered mobile number.'); return; }
+    if (!value.trim()) { setErr('Enter your Admin ID, email or registered mobile number.'); return; }
     setBusy(true); setErr(null);
     try {
       setDone((await requestPasswordReset(value.trim())).message);
@@ -66,8 +66,8 @@ function ForgotPassword({ defaultId }: { defaultId: string }) {
             autoFocus
             value={value}
             onChange={e => setValue(e.target.value)}
-            aria-label="Hotel ID or registered mobile number"
-            placeholder="Hotel ID (e.g. DIN123456) or registered mobile"
+            aria-label="Admin ID, email or registered mobile number"
+            placeholder="Admin ID, email or registered mobile"
             className="block w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-brand/50 focus:ring-2 focus:ring-brand/20"
           />
           {err && <p className="text-xs text-red-600">{err}</p>}

@@ -9,6 +9,7 @@ import {
 } from '../../api/superAdmin';
 import { Spinner } from '../../components/ui/Spinner';
 import { SAConfirm } from '../../components/ui/SAShared';
+import { OwnerSetupCard } from './OwnerSetupCard';
 
 const STATUS_BADGE: Record<string, string> = {
   pending:   'bg-amber-50 text-amber-700 border-amber-200',
@@ -718,8 +719,19 @@ export function HotelDetailPage() {
           >
             <X size={15} /> Reject
           </button>
+          {/* The owner chose a login and can already sign in to set up, so a forgotten password
+              can be reset before approval too (it becomes their password at approval). */}
+          {hotel.requestedAdminId && (
+            <button
+              onClick={() => { setManageError(null); setNewCreds(null); setShowResetPwd(true); }}
+              className="flex items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-2 text-sm font-medium text-ink/70 transition hover:bg-mist"
+            >
+              <KeyRound size={15} /> Reset password
+            </button>
+          )}
         </div>
       )}
+      {isPending && manageError && <p className="-mt-4 mb-4 text-xs text-red-600">{manageError}</p>}
 
       {/* Manage — non-pending, non-rejected */}
       {showManage && (
@@ -808,6 +820,9 @@ export function HotelDetailPage() {
           </div>
         )}
       </div>
+
+      {/* What the owner has set up — shown before and after approval */}
+      <OwnerSetupCard hotelId={hotel._id} pending={hotel.status === 'pending'} ownerChoseLogin={!hotel.adminId && !!hotel.requestedAdminId} />
 
       {/* Activity Timeline */}
       {timeline.length > 0 && (
