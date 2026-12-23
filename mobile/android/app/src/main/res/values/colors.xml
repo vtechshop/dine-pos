@@ -1,6 +1,6 @@
 <resources>
   <color name="splashscreen_background">#1A1A2E</color>
   <color name="iconBackground">#FFFFFF</color>
-  <color name="colorPrimary">#E8380D</color>
-  <color name="statusBarColor">#E8380D</color>
+  <color name="colorPrimary">#C2410C</color>
+  <color name="statusBarColor">#C2410C</color>
 </resources>

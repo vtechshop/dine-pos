@@ -1764,7 +1764,7 @@ const styles = StyleSheet.create({
   cartActions: { flexDirection: 'row', padding: Spacing.md, gap: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.border },
   clearBtn: { width: 48, height: 48, borderRadius: BorderRadius.lg, borderWidth: 1.5, borderColor: Colors.dangerBg, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.dangerBg },
   razorpayBtn: { width: 48, height: 48, borderRadius: BorderRadius.lg, borderWidth: 1.5, borderColor: Colors.infoBg, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.infoBg },
-  placeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.success, borderRadius: BorderRadius.lg, paddingVertical: 13, gap: 8, ...Shadows.success },
+  placeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.pay, borderRadius: BorderRadius.lg, paddingVertical: 13, gap: 8, ...Shadows.md },
   placeBtnDisabled: { opacity: 0.45 },
   placeBtnText: { color: Colors.white, fontSize: FontSize.lg, fontWeight: '800' },
 

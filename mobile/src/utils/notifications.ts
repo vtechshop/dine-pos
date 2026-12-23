@@ -45,7 +45,7 @@ export const setupNotifications = async (): Promise<boolean> => {
       name: 'New Order Alerts',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 200, 100, 300],
-      lightColor: '#E8380D',
+      lightColor: '#C2410C',
       enableVibrate: true,
       sound: 'order_alert.wav',
     });
@@ -56,7 +56,7 @@ export const setupNotifications = async (): Promise<boolean> => {
       name: 'Customer Chat',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 150, 80, 150],
-      lightColor: '#E8380D',
+      lightColor: '#C2410C',
       enableVibrate: true,
     });
   } catch {}
@@ -66,7 +66,7 @@ export const setupNotifications = async (): Promise<boolean> => {
       name: 'Order Status Alerts',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 150, 80, 150],
-      lightColor: '#E8380D',
+      lightColor: '#C2410C',
       enableVibrate: true,
       sound: 'order_alert.wav',
     });

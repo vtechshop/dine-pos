@@ -275,11 +275,11 @@ const ReportsScreen: React.FC = () => {
       const hotelName = settings.hotelName || 'My Restaurant';
       const rowsHTML = gstReport.rows.map(r => `
         <tr>
-          <td style="color:#E8380D;font-weight:700">${r.taxPercent}%</td>
+          <td style="color:#C2410C;font-weight:700">${r.taxPercent}%</td>
           <td>${cur}${r.taxableValue.toFixed(2)}</td>
           <td>${cur}${r.cgst.toFixed(2)}</td>
           <td>${cur}${r.sgst.toFixed(2)}</td>
-          <td style="color:#E8380D;font-weight:700">${cur}${r.totalTax.toFixed(2)}</td>
+          <td style="color:#C2410C;font-weight:700">${cur}${r.totalTax.toFixed(2)}</td>
           <td>${cur}${r.totalValue.toFixed(2)}</td>
         </tr>`).join('');
       const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
@@ -287,22 +287,22 @@ const ReportsScreen: React.FC = () => {
 <title>GST Report</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:Arial,sans-serif;background:#FFF6EE;color:#1C0800}
-.hdr{background:#E8380D;color:#fff;padding:20px 24px}
+body{font-family:Arial,sans-serif;background:#FAF8F2;color:#1E1510}
+.hdr{background:#C2410C;color:#fff;padding:20px 24px}
 .hdr h1{font-size:22px;font-weight:800}
 .hdr p{font-size:13px;opacity:.85;margin-top:4px}
 .body{padding:20px 16px}
-table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(139,58,26,.1);margin-bottom:16px}
-thead{background:#E8380D;color:#fff}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(74,51,37,.1);margin-bottom:16px}
+thead{background:#C2410C;color:#fff}
 th{padding:10px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
-td{padding:10px;font-size:13px;border-bottom:1px solid #F0D9C8}
-.tot{background:#FFF0E6;font-weight:800}
+td{padding:10px;font-size:13px;border-bottom:1px solid #F3E6D0}
+.tot{background:#FBEBD3;font-weight:800}
 .tot td{border:none}
 .summary{display:flex;gap:10px;flex-wrap:wrap}
-.sc{flex:1;min-width:100px;background:#fff;border-radius:10px;padding:12px;border:1px solid #F0D9C8;text-align:center}
-.sc .v{font-size:17px;font-weight:800;color:#E8380D}
-.sc .l{font-size:10px;color:#7A4F3A;margin-top:2px;text-transform:uppercase}
-.footer{text-align:center;padding:24px 16px;color:#C4A090;font-size:11px}
+.sc{flex:1;min-width:100px;background:#fff;border-radius:10px;padding:12px;border:1px solid #F3E6D0;text-align:center}
+.sc .v{font-size:17px;font-weight:800;color:#C2410C}
+.sc .l{font-size:10px;color:#78716C;margin-top:2px;text-transform:uppercase}
+.footer{text-align:center;padding:24px 16px;color:#A8A29E;font-size:11px}
 </style></head><body>
 <div class="hdr"><h1>GST Report (GSTR-1)</h1><p>${hotelName} &nbsp;|&nbsp; ${gstFrom} &rarr; ${gstTo}</p></div>
 <div class="body">
@@ -310,7 +310,7 @@ td{padding:10px;font-size:13px;border-bottom:1px solid #F0D9C8}
 <thead><tr><th>Tax Rate</th><th>Taxable Value</th><th>CGST</th><th>SGST</th><th>Total Tax</th><th>Grand Total</th></tr></thead>
 <tbody>
 ${rowsHTML}
-<tr class="tot"><td>TOTAL</td><td>${cur}${gstReport.totalTaxableValue.toFixed(2)}</td><td>${cur}${gstReport.totalCGST.toFixed(2)}</td><td>${cur}${gstReport.totalSGST.toFixed(2)}</td><td style="color:#E8380D">${cur}${gstReport.totalTax.toFixed(2)}</td><td>${cur}${gstReport.totalValue.toFixed(2)}</td></tr>
+<tr class="tot"><td>TOTAL</td><td>${cur}${gstReport.totalTaxableValue.toFixed(2)}</td><td>${cur}${gstReport.totalCGST.toFixed(2)}</td><td>${cur}${gstReport.totalSGST.toFixed(2)}</td><td style="color:#C2410C">${cur}${gstReport.totalTax.toFixed(2)}</td><td>${cur}${gstReport.totalValue.toFixed(2)}</td></tr>
 </tbody></table>
 <div class="summary">
 <div class="sc"><div class="v">${cur}${gstReport.totalTaxableValue.toFixed(0)}</div><div class="l">Taxable Sales</div></div>
@@ -339,7 +339,7 @@ ${rowsHTML}
       }
       const hotelName = settings.hotelName || 'My Restaurant';
       const rowsHTML = data.rows.map((r, i) => `
-        <tr style="background:${i % 2 === 0 ? '#fff' : '#FFFAF5'}">
+        <tr style="background:${i % 2 === 0 ? '#fff' : '#FFFBF3'}">
           <td>${r.date}</td>
           <td style="color:#1565C0;font-weight:600">${r.voucherNo}</td>
           <td>${r.party}</td>
@@ -349,14 +349,14 @@ ${rowsHTML}
           <td>${cur}${r.sgst.toFixed(2)}</td>
           <td>${r.discount > 0 ? cur + r.discount.toFixed(2) : '-'}</td>
           <td style="font-weight:700;color:#1565C0">${cur}${r.grandTotal.toFixed(2)}</td>
-          <td style="color:#7A4F3A;font-size:11px">${r.narration}</td>
+          <td style="color:#78716C;font-size:11px">${r.narration}</td>
         </tr>`).join('');
       const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tally Export</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:Arial,sans-serif;background:#F0F4FF;color:#1C0800}
+body{font-family:Arial,sans-serif;background:#F0F4FF;color:#1E1510}
 .hdr{background:#1565C0;color:#fff;padding:20px 24px}
 .hdr h1{font-size:22px;font-weight:800}
 .hdr p{font-size:13px;opacity:.85;margin-top:4px}

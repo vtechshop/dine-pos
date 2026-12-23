@@ -26,7 +26,7 @@ export default function MaintenanceModeScreen({ navigation, route }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.iconWrap}>
-        <MaterialIcons name="build" size={44} color="#E8380D" />
+        <MaterialIcons name="build" size={44} color="#C2410C" />
       </View>
       <Text style={styles.title}>Under Maintenance</Text>
       <Text style={styles.body}>
@@ -51,7 +51,7 @@ export default function MaintenanceModeScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFF6EE',
+    backgroundColor: '#FAF8F2',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 24,
-    backgroundColor: '#E8380D1A',
+    backgroundColor: '#C2410C1A',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
@@ -68,19 +68,19 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 26,
     fontWeight: '800',
-    color: '#1C0800',
+    color: '#1E1510',
     marginBottom: 16,
     textAlign: 'center',
   },
   body: {
     fontSize: 15,
-    color: '#4A2B1A',
+    color: '#57534E',
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 32,
   },
   button: {
-    backgroundColor: '#E8380D',
+    backgroundColor: '#C2410C',
     borderRadius: 12,
     paddingVertical: 14,
     paddingHorizontal: 48,
