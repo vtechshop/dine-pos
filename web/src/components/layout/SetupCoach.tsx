@@ -107,12 +107,12 @@ export function SetupCoach() {
         data-coach-ui
         data-testid="setup-coach"
         data-target={note.sel}
-        className="fixed z-[60] rounded-lg border border-amber-300 bg-amber-100 p-3 text-sm text-ink shadow-lg"
+        className="fixed z-[60] rounded-lg border border-slate-200 bg-white p-3 text-sm text-ink shadow-lg"
         style={{ top, left, width: W }}
       >
         <span
           aria-hidden
-          className={`absolute h-3 w-3 rotate-45 border-amber-300 bg-amber-100 ${below ? '-top-1.5 border-l border-t' : '-bottom-1.5 border-b border-r'}`}
+          className={`absolute h-3 w-3 rotate-45 border-slate-200 bg-white ${below ? '-top-1.5 border-l border-t' : '-bottom-1.5 border-b border-r'}`}
           style={{ left: arrowX - 6 }}
         />
         <p className="leading-snug">{note.text}</p>
