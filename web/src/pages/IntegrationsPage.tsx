@@ -27,6 +27,7 @@ import {
   testWhatsAppReceipt,
   fetchAvailableVars,
   fetchWhatsAppReceiptStats,
+  withReceiptDefaults,
 } from '../api/whatsappReceipts';
 import type { WhatsAppReceiptConfig, WhatsAppProviderStatus, AvailableVar } from '../api/whatsappReceipts';
 import {
@@ -1148,9 +1149,10 @@ function WhatsAppReceiptsCard({ onToast }: WhatsAppReceiptsCardProps) {
           fetchAvailableVars(),
         ]);
         if (settingsRes.status === 'fulfilled') {
-          setConfig(settingsRes.value.config);
+          const cfg = withReceiptDefaults(settingsRes.value.config);
+          setConfig(cfg);
           setProvider(settingsRes.value.provider);
-          setForm(settingsRes.value.config);
+          setForm(cfg);
         }
         if (statsRes.status === 'fulfilled') setStats(statsRes.value);
         if (varsRes.status === 'fulfilled')  setVars(varsRes.value);
@@ -1165,8 +1167,9 @@ function WhatsAppReceiptsCard({ onToast }: WhatsAppReceiptsCardProps) {
     setSaving(true);
     try {
       const res = await saveWhatsAppReceiptSettings(form);
-      setConfig(res.config);
-      setForm(res.config);
+      const cfg = withReceiptDefaults(res.config);
+      setConfig(cfg);
+      setForm(cfg);
       onToast('success', 'WhatsApp receipt settings saved.');
     } catch (err) {
       onToast('error', err instanceof Error ? err.message : 'Save failed');
