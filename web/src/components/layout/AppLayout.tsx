@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, Fragment } from 'react';
 import { Outlet, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
+import { useCashier } from '../../context/CashierContext';
 import { TopBar } from './TopBar';
 import { Sidebar } from './Sidebar';
 import { RightPanel } from './RightPanel';
@@ -16,6 +17,7 @@ export function AppLayout() {
   const { isAuthenticated, logout, role } = useAuth();
   const { socket } = useSocket();
   const { pathname } = useLocation();
+  const { activeTab } = useCashier();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Computer screens: side menu folded to icons. Remembered on this device.
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -87,9 +89,9 @@ export function AppLayout() {
           </div>
         </main>
 
-        {/* The cashier POS has its own order summary on the right; the kitchen
-            display needs the full width */}
-        {!pathname.startsWith('/cashier') && role !== 'kitchen' && <RightPanel key={refreshKey} />}
+        {/* Cashier New Order has its own bill on the right; the kitchen display needs the
+            full width. Every other cashier tab shows Live Orders (owner, 24 Dec 2026). */}
+        {!(pathname.startsWith('/cashier') && activeTab === 'new-order') && role !== 'kitchen' && <RightPanel key={refreshKey} />}
       </div>
 
       <StatusBar />
