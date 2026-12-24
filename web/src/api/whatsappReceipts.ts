@@ -27,6 +27,17 @@ export interface WhatsAppReceiptConfig {
   templateVars:     string[];
 }
 
+/** Older saved settings can miss fields (e.g. templateVars); fill in the defaults. */
+export function withReceiptDefaults(raw: Partial<WhatsAppReceiptConfig> | null | undefined): WhatsAppReceiptConfig {
+  const c = raw ?? {};
+  return {
+    autoSend:         c.autoSend === true,
+    templateName:     typeof c.templateName === 'string' ? c.templateName : '',
+    templateLanguage: typeof c.templateLanguage === 'string' && c.templateLanguage ? c.templateLanguage : 'en',
+    templateVars:     Array.isArray(c.templateVars) ? c.templateVars.filter(v => typeof v === 'string') : [],
+  };
+}
+
 export interface WhatsAppProviderStatus {
   configured:       boolean;
   providerType?:    string;

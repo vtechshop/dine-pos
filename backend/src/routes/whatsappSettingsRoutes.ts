@@ -23,6 +23,7 @@ import WhatsAppReceipt         from '../models/WhatsAppReceipt';
 import { getMessagingProvider } from '../services/messagingProvider';
 import { normalizePhone }       from '../services/whatsappReceiptService';
 import { logAudit }             from '../utils/audit';
+import { withReceiptDefaults }  from '../utils/whatsappReceiptConfig';
 import { sendError }            from '../utils/sendError';
 import { makeRateLimiter }      from '../utils/rateLimiter';
 
@@ -42,12 +43,7 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
       { hotelId: new mongoose.Types.ObjectId(req.hotelId!) },
     ).select('whatsappReceipts').lean();
 
-    const waCfg = (settings as any)?.whatsappReceipts ?? {
-      autoSend:        false,
-      templateName:    '',
-      templateLanguage: 'en',
-      templateVars:    [],
-    };
+    const waCfg = withReceiptDefaults((settings as any)?.whatsappReceipts);
 
     // Check whether a messaging provider is configured
     const providerCfg = await MessagingProviderConfig.findOne({
@@ -134,7 +130,7 @@ router.patch('/', async (req: AuthRequest, res: Response): Promise<void> => {
       changed: Object.keys(update),
     });
 
-    res.json({ config: (updated as any)?.whatsappReceipts });
+    res.json({ config: withReceiptDefaults((updated as any)?.whatsappReceipts) });
   } catch (err) {
     sendError(res, 500, 'Failed to update WhatsApp receipt settings', err);
   }
