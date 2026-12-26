@@ -1,4 +1,25 @@
+import { useState } from 'react';
 import { useMenu } from '../../context/MenuContext.tsx';
+
+/** The category's photo, small and square. Shows nothing when there is none or it does not load. */
+function CategoryPhoto({ image }: { image?: string }) {
+  const [failedUrl, setFailedUrl] = useState('');
+  if (!image || image === failedUrl) return null;
+  // Cloudinary sends a small square version instead of the full photo
+  const src = image.includes('res.cloudinary.com') && !/\/upload\/[wc]_/.test(image)
+    ? image.replace('/upload/', '/upload/w_96,h_96,c_fill,g_auto,q_auto,f_auto/')
+    : image;
+  return (
+    <img
+      src={src}
+      alt=""
+      width={32}
+      height={32}
+      className="-ml-2 h-8 w-8 rounded-lg object-cover"
+      onError={() => setFailedUrl(image)}
+    />
+  );
+}
 
 export function CategoryTabs() {
   const { categories, products, activeCategoryId, setActiveCategoryId } = useMenu();
@@ -27,6 +48,7 @@ export function CategoryTabs() {
                   : 'bg-white text-[#1C0800] border border-[#E8D5C0]',
               ].join(' ')}
             >
+              <CategoryPhoto image={cat.image} />
               {cat.name}
               {/* Count is visual only, so the button's accessible name stays the category name */}
               <span

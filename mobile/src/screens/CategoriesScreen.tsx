@@ -1,14 +1,16 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  TextInput, ActivityIndicator, StatusBar, ScrollView,
+  TextInput, ActivityIndicator, StatusBar, ScrollView, Alert,
 } from 'react-native';
 import Modal from '../components/KeyboardSafeModal';
 import { MaterialIcons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import CategoryIcon from '../components/CategoryIcon';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Category } from '../types';
-import { getCategories, createCategory, updateCategory, deleteCategory } from '../services/api';
+import { getCategories, createCategory, updateCategory, deleteCategory, uploadImage } from '../services/api';
 import { showAlert } from '../utils/alert';
 import { Colors, Spacing, FontSize, BorderRadius } from '../utils/constants';
 
@@ -40,6 +42,10 @@ const CategoriesScreen: React.FC = () => {
   const [name, setName] = useState('');
   const [selectedColor, setSelectedColor] = useState(PRESET_COLORS[0]);
   const [selectedIcon, setSelectedIcon] = useState(PRESET_ICONS[0]);
+  const [photo, setPhoto] = useState('');
+  const [uploading, setUploading] = useState(false);
+  // Goes up each time the form opens or closes, so a slow upload never lands on another category.
+  const formId = useRef(0);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -54,12 +60,53 @@ const CategoriesScreen: React.FC = () => {
 
   useFocusEffect(useCallback(() => { fetchCategories(); }, [fetchCategories]));
 
+  const openForm = () => { formId.current += 1; setUploading(false); setShowModal(true); };
+  const closeForm = () => { formId.current += 1; setUploading(false); setShowModal(false); };
+
+  const choosePhoto = async (from: 'camera' | 'gallery') => {
+    const form = formId.current;
+    try {
+      const { status } = from === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        showAlert('Permission needed', from === 'camera'
+          ? 'Please allow camera access to take a photo.'
+          : 'Please allow access to your photos to pick one.');
+        return;
+      }
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [1, 1], quality: 0.8,
+      };
+      const result = from === 'camera'
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+      if (result.canceled || !result.assets[0] || form !== formId.current) return;
+      setUploading(true);
+      const url = await uploadImage(result.assets[0].uri);
+      if (form === formId.current) setPhoto(url);
+    } catch (error: any) {
+      if (form === formId.current) showAlert('Upload failed', error.message || 'Could not upload the photo. Check your connection.');
+    } finally {
+      if (form === formId.current) setUploading(false);
+    }
+  };
+
+  const askPhotoSource = () => {
+    Alert.alert('Category photo', 'Choose picture source', [
+      { text: 'Camera', onPress: () => choosePhoto('camera') },
+      { text: 'Gallery', onPress: () => choosePhoto('gallery') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
   const openAdd = () => {
     setEditing(null);
     setName('');
     setSelectedColor(PRESET_COLORS[0]);
     setSelectedIcon(PRESET_ICONS[0]);
-    setShowModal(true);
+    setPhoto('');
+    openForm();
   };
 
   const openEdit = (cat: Category) => {
@@ -68,7 +115,8 @@ const CategoriesScreen: React.FC = () => {
     setSelectedColor(cat.color || PRESET_COLORS[0]);
     // Old categories may hold an emoji — switch them to a proper icon on edit.
     setSelectedIcon(isMaterialIcon(cat.icon) ? cat.icon! : PRESET_ICONS[0]);
-    setShowModal(true);
+    setPhoto(cat.image || '');
+    openForm();
   };
 
   const handleSave = async () => {
@@ -80,16 +128,16 @@ const CategoriesScreen: React.FC = () => {
     try {
       if (editing) {
         const updated = await updateCategory(editing._id, {
-          name: name.trim(), color: selectedColor, icon: selectedIcon,
+          name: name.trim(), color: selectedColor, icon: selectedIcon, image: photo,
         });
         setCategories(prev => prev.map(c => c._id === editing._id ? updated : c));
       } else {
         const created = await createCategory({
-          name: name.trim(), color: selectedColor, icon: selectedIcon,
+          name: name.trim(), color: selectedColor, icon: selectedIcon, image: photo,
         });
         setCategories(prev => [...prev, created]);
       }
-      setShowModal(false);
+      closeForm();
     } catch (error: any) {
       showAlert('Error', error.message || 'Failed to save category');
     } finally {
@@ -121,7 +169,7 @@ const CategoriesScreen: React.FC = () => {
     <View style={styles.categoryRow}>
       <View style={styles.categoryLeft}>
         <View style={[styles.colorDot, { backgroundColor: item.color || PRESET_COLORS[index % PRESET_COLORS.length] }]}>
-          <MaterialIcons name={(isMaterialIcon(item.icon) ? item.icon : 'restaurant-menu') as any} size={18} color="#fff" />
+          <CategoryIcon icon={item.icon} image={item.image} size={18} photoSize={48} color="#fff" />
         </View>
         <View style={styles.categoryInfo}>
           <Text style={styles.categoryName}>{item.name}</Text>
@@ -145,8 +193,8 @@ const CategoriesScreen: React.FC = () => {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <MaterialIcons name="arrow-back" size={24} color={Colors.white} />
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} accessibilityLabel="Back">
+          <MaterialIcons name="arrow-back" size={24} color={Colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Categories</Text>
         <TouchableOpacity style={styles.addHeaderBtn} onPress={openAdd}>
@@ -173,7 +221,7 @@ const CategoriesScreen: React.FC = () => {
           data={categories}
           renderItem={renderCategory}
           keyExtractor={item => item._id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: bottom + 100 }]}
           showsVerticalScrollIndicator={false}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
         />
@@ -181,18 +229,18 @@ const CategoriesScreen: React.FC = () => {
 
       {/* FAB */}
       {categories.length > 0 && (
-        <TouchableOpacity style={styles.fab} onPress={openAdd} activeOpacity={0.85}>
+        <TouchableOpacity style={[styles.fab, { bottom: Spacing.xxl + bottom }]} onPress={openAdd} activeOpacity={0.85}>
           <MaterialIcons name="add" size={28} color={Colors.white} />
         </TouchableOpacity>
       )}
 
       {/* Add/Edit Modal */}
-      <Modal visible={showModal} transparent animationType="slide" onRequestClose={() => setShowModal(false)}>
+      <Modal visible={showModal} transparent animationType="slide" onRequestClose={closeForm}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { paddingBottom: Spacing.xl + bottom }]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{editing ? 'Edit Category' : 'New Category'}</Text>
-              <TouchableOpacity onPress={() => setShowModal(false)}>
+              <TouchableOpacity onPress={closeForm}>
                 <MaterialIcons name="close" size={24} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -201,7 +249,7 @@ const CategoriesScreen: React.FC = () => {
               {/* Preview */}
               <View style={styles.previewRow}>
                 <View style={[styles.previewBadge, { backgroundColor: selectedColor + '30', borderColor: selectedColor }]}>
-                  <MaterialIcons name={selectedIcon as any} size={22} color={selectedColor} />
+                  <CategoryIcon icon={selectedIcon} image={photo} size={22} photoSize={32} color={selectedColor} />
                   <Text style={[styles.previewName, { color: selectedColor }]}>
                     {name.trim() || 'Category Name'}
                   </Text>
@@ -220,8 +268,28 @@ const CategoriesScreen: React.FC = () => {
                 maxLength={40}
               />
 
+              {/* Photo (optional) */}
+              <Text style={styles.fieldLabel}>Photo (optional)</Text>
+              <View style={styles.photoRow}>
+                <TouchableOpacity style={styles.photoBox} onPress={askPhotoSource} disabled={uploading} accessibilityLabel="Category photo">
+                  {uploading
+                    ? <ActivityIndicator size="small" color={Colors.primary} />
+                    : <CategoryIcon image={photo} fallback="add-a-photo" size={24} photoSize={70} color={Colors.textSecondary} />}
+                </TouchableOpacity>
+                <View style={{ flex: 1 }}>
+                  <TouchableOpacity style={styles.photoBtn} onPress={askPhotoSource} disabled={uploading}>
+                    <Text style={styles.photoBtnText}>{uploading ? 'Uploading…' : photo ? 'Change photo' : 'Add photo'}</Text>
+                  </TouchableOpacity>
+                  {!!photo && !uploading && (
+                    <TouchableOpacity style={styles.photoBtn} onPress={() => setPhoto('')}>
+                      <Text style={[styles.photoBtnText, { color: Colors.danger }]}>Remove photo</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+
               {/* Icon Picker */}
-              <Text style={styles.fieldLabel}>Icon</Text>
+              <Text style={styles.fieldLabel}>{photo ? 'Icon (used if the photo is removed)' : 'Icon'}</Text>
               <View style={styles.iconGrid}>
                 {PRESET_ICONS.map(icon => (
                   <TouchableOpacity
@@ -252,9 +320,9 @@ const CategoriesScreen: React.FC = () => {
             </ScrollView>
 
             <TouchableOpacity
-              style={[styles.saveBtn, { backgroundColor: selectedColor }, saving && { opacity: 0.7 }]}
+              style={[styles.saveBtn, { backgroundColor: selectedColor }, (saving || uploading) && { opacity: 0.7 }]}
               onPress={handleSave}
-              disabled={saving}
+              disabled={saving || uploading}
             >
               {saving
                 ? <ActivityIndicator size="small" color={Colors.white} />
@@ -275,7 +343,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: Spacing.lg, paddingTop: 50, paddingBottom: Spacing.lg,
+    paddingHorizontal: Spacing.lg, paddingVertical: Spacing.lg,
     backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
   backBtn: { padding: Spacing.xs },
@@ -336,6 +404,13 @@ const styles = StyleSheet.create({
     borderColor: Colors.border, color: Colors.text, fontSize: FontSize.lg,
     paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
   },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  photoBox: {
+    width: 72, height: 72, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border,
+    backgroundColor: Colors.card, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+  },
+  photoBtn: { minHeight: 36, justifyContent: 'center' },
+  photoBtnText: { color: Colors.primary, fontSize: FontSize.md, fontWeight: '600' },
   iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   iconOption: {
     width: 44, height: 44, borderRadius: BorderRadius.sm, borderWidth: 1.5,

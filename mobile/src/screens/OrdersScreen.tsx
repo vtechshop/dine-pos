@@ -64,16 +64,13 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
   cancelled: { label: 'Cancelled', color: Colors.danger,        bg: Colors.dangerBg,        icon: 'cancel' },
 };
 
+// Cooking steps (Start Cooking / Ready) are done on the Kitchen screen, not here
 const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
-  pending:   'preparing',
-  preparing: 'ready',
   ready:     'served',
   served:    'completed',
 };
 
 const NEXT_LABEL: Partial<Record<OrderStatus, string>> = {
-  pending:   'Start Cooking',
-  preparing: 'Food is Ready',
   ready:     'Mark Served',
   served:    'Mark Completed',
 };

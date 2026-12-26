@@ -541,7 +541,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
     : afterPayFilter;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingBottom: bottom }]}>
       <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
 
       {offlineQueueCount > 0 && (
@@ -818,7 +818,7 @@ const CashierDashboardScreen: React.FC<Props> = ({ navigation }) => {
           </ScrollView>
           </View>
         }
-        contentContainerStyle={{ padding: Spacing.lg, paddingBottom: bottom + 32 }}
+        contentContainerStyle={{ padding: Spacing.lg, paddingBottom: 32 }}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
             <View style={{ width: 72, height: 72, borderRadius: 20, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center' }}>

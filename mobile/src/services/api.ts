@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { API_BASE_URL } from '../utils/constants';
 import { Category, Product, Order, Settings, DailyReport, Hotel, SuperAdminStats, Table, Reservation, Expense, WasteLog, PnLReport, Customer, Ingredient, GSTReport, TallyReport, GSTR1Json, RemoteConfig, Device, AppNotification, FeatureFlags, LoyaltyConfig, LoyaltyCustomer, LoyaltyTransaction, AggregatorIntegration, AggregatorSyncStatus, WebhookLog, ExecutiveDashboard, MorningBrief, BriefHistoryResponse, AIDailyReport, SalesForecast, InventoryForecast, AIAlertResult, AIRecommendationSet, AIStaffAnalyticsReport, AIKitchenAnalyticsReport, AIChatResponse, AIChatHistoryResponse, OcrJobsResponse, OcrReviewScreen, Coupon, CouponValidation, GiftVoucher, WalletTransaction, ModifierGroup } from '../types';
 import { navigateGlobal } from '../utils/navigationRef';
-import { emitSessionExpired } from '../utils/authEvents';
+import { emitSaved, emitSessionExpired } from '../utils/authEvents';
 
 const API_URL_STORAGE_KEY  = '@hotel_pos_api_base_url';
 const HOTEL_ID_STORAGE_KEY = '@hotel_pos_hotel_id';
@@ -289,6 +289,16 @@ export const validateSession = async (): Promise<'valid' | 'refreshed' | 'expire
 
 // ── Generic fetch wrapper ────────────────────────────────────────────────────
 
+// Server clock minus phone clock, from the last answer: a phone's date can be wrong.
+let serverClockOffset = 0;
+const noteServerTime = (res: Response): void => {
+  const t = Date.parse(res.headers.get('date') || '');
+  if (t) serverClockOffset = t - Date.now();
+};
+// Cashier and kitchen lists show the last 24 hours only; older orders stay with the admin (Orders).
+const inLast24Hours = (iso?: string | null): boolean =>
+  Date.parse(iso || '') >= Date.now() + serverClockOffset - 24 * 3600_000;
+
 const fetchAPI = async <T>(
   endpoint: string,
   options?: RequestInit,
@@ -334,6 +344,7 @@ const fetchAPI = async <T>(
       });
 
       clearTimeout(timeoutId);
+      noteServerTime(response);
 
       if (!response.ok) {
         // 304 Not Modified: server data unchanged. The app doesn't maintain an HTTP
@@ -400,6 +411,7 @@ const fetchAPI = async <T>(
         throw lastError;
       }
 
+      if (options?.method && options.method !== 'GET') emitSaved(endpoint);
       return response.json();
     } catch (error: any) {
       clearTimeout(timeoutId);
@@ -744,8 +756,14 @@ export const resetDemoData = (): Promise<{ message: string }> => {
 
 // ==================== HOTEL REGISTRATION ====================
 
-export const registerHotel = (data: Partial<Hotel>): Promise<{ message: string; hotelId: string }> => {
+/** loginId/password: the login the owner chooses; Super Admin approval makes it the hotel's Admin ID. */
+export const registerHotel = (data: Partial<Hotel> & { loginId?: string; password?: string }): Promise<{ message: string; hotelId: string }> => {
   return fetchAPI('/hotels/register', { method: 'POST', body: JSON.stringify(data) }, true);
+};
+
+/** Live "is this login ID free?" for the registration form. */
+export const checkLoginId = (id: string): Promise<{ available: boolean; message?: string }> => {
+  return fetchAPI(`/hotels/login-id-available?id=${encodeURIComponent(id)}`, undefined, true);
 };
 
 export const checkHotelStatus = (phone: string): Promise<Partial<Hotel>> => {
@@ -756,12 +774,14 @@ export const resubmitHotel = (phone: string, data: Partial<Hotel>): Promise<{ me
   return fetchAPI(`/hotels/resubmit/${phone}`, { method: 'PUT', body: JSON.stringify(data) }, true);
 };
 
-export const requestCredentialReset = (phone: string): Promise<{ message: string }> => {
-  return fetchAPI('/hotels/reset-request', { method: 'POST', body: JSON.stringify({ phone }) }, true);
+/** Forgot password: sends a reset request to Super Admin, as the web sign-in page does. Same reply whether or not the hotel exists. */
+export const requestPasswordReset = (identifier: string): Promise<{ message: string }> => {
+  return fetchAPI('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ identifier }) }, true);
 };
 
-export const checkResetStatus = (phone: string): Promise<{ adminId?: string; resetRequested?: boolean; resetFulfilledAt?: string; hotelName?: string }> => {
-  return fetchAPI(`/hotels/reset-status/${phone}`, undefined, true);
+/** Signed-in hotel admin changes their own password. Not retried: a repeat after success would say "Current password is wrong". */
+export const changePassword = (currentPassword: string, newPassword: string): Promise<{ message: string }> => {
+  return fetchAPI('/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }, false, 0);
 };
 
 // ── DinePOS subscription for an expired hotel (no login available) ──
@@ -1400,7 +1420,9 @@ const staffFetch = async (url: string, opts: RequestInit = {}): Promise<Response
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    return await fetch(url, { ...opts, signal: controller.signal });
+    const res = await fetch(url, { ...opts, signal: controller.signal });
+    noteServerTime(res);
+    return res;
   } catch (e: any) {
     if (e?.name === 'AbortError') throw new Error('Request timed out. Check your connection.');
     throw e;
@@ -1447,22 +1469,37 @@ export const kitchenLogin = async (hotelId: string, pin: string): Promise<string
   return data.token;
 };
 
-export interface KitchenOrderItem { productName: string; quantity: number }
+export interface KitchenOrderItem {
+  productName: string;
+  quantity: number;
+  variantName?: string;
+  notes?: string;
+  selectedModifiers?: { modifierOptionName: string }[];
+}
 export interface KitchenOrder {
   _id: string;
   orderNumber: string;
   tableNumber: string;
   customerName: string;
   notes: string;
-  status: 'pending' | 'preparing';
+  status: 'pending' | 'preparing' | 'ready';
   isParcel: boolean;
   orderSource?: string;
+  acceptedAt?: string | null;
   deliveryAddress?: string;
   createdAt: string;
   items: KitchenOrderItem[];
 }
 
+// The kitchen calls below use the admin login when an admin is signed in (Home → Kitchen),
+// otherwise the kitchen PIN session.
 export const getKitchenOrders = async (): Promise<KitchenOrder[]> => {
+  if (await getToken()) {
+    // The admin also gets older orders that were never finished, as this is where they are moved
+    // on. They go after the last 24 hours' orders, so today's work stays on top.
+    const all = await fetchAPI<KitchenOrder[]>('/orders/kitchen');
+    return [...all.filter(o => inLast24Hours(o.createdAt)), ...all.filter(o => !inLast24Hours(o.createdAt))];
+  }
   const [base, token] = await Promise.all([getBaseUrl(), getKitchenToken()]);
   const res = await staffFetch(`${base}/orders/kitchen`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -1471,10 +1508,15 @@ export const getKitchenOrders = async (): Promise<KitchenOrder[]> => {
     const data = await res.json().catch(() => ({}));
     throw new Error((data as any).message || 'Failed to fetch kitchen orders');
   }
-  return res.json();
+  const orders: KitchenOrder[] = await res.json();
+  return orders.filter(o => inLast24Hours(o.createdAt));
 };
 
 export const updateKitchenOrderStatus = async (orderId: string, status: string): Promise<void> => {
+  if (await getToken()) {
+    await fetchAPI(`/orders/${orderId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }, false, 0);
+    return;
+  }
   const [base, token] = await Promise.all([getBaseUrl(), getKitchenToken()]);
   const res = await staffFetch(`${base}/orders/${orderId}/status`, {
     method: 'PATCH',
@@ -1487,8 +1529,9 @@ export const updateKitchenOrderStatus = async (orderId: string, status: string):
   }
 };
 
-/** Menu items for the kitchen's out-of-stock list (kitchen PIN session). */
+/** Menu items for the kitchen's out-of-stock list. */
 export const getKitchenProducts = async (): Promise<Product[]> => {
+  if (await getToken()) return getProducts();
   const [base, token] = await Promise.all([getBaseUrl(), getKitchenToken()]);
   const res = await staffFetch(`${base}/products`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -1506,6 +1549,15 @@ export const getKitchenProducts = async (): Promise<Product[]> => {
  * (code NO_STOCK) — the admin updates its count in Products → the dish → Stock first.
  */
 export const setKitchenProductAvailability = async (productId: string, isAvailable: boolean): Promise<void> => {
+  if (await getToken()) {
+    try {
+      await fetchAPI(`/products/${productId}/availability`, { method: 'PATCH', body: JSON.stringify({ isAvailable }) }, false, 0);
+    } catch (e: any) {
+      if (e?.code === 'NO_STOCK') throw new Error('0 left. Update its count in Menu → this dish → Stock first.');
+      throw e;
+    }
+    return;
+  }
   const [base, token] = await Promise.all([getBaseUrl(), getKitchenToken()]);
   const res = await staffFetch(`${base}/products/${productId}/availability`, {
     method: 'PATCH',
@@ -1878,7 +1930,9 @@ export const getCashierOrders = async (): Promise<CashierOrder[]> => {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) throw new Error('Failed to load orders');
-  return res.json();
+  const orders: CashierOrder[] = await res.json();
+  // An older order paid in the last 24 hours stays too, so the day's collection adds up.
+  return orders.filter(o => inLast24Hours(o.createdAt) || inLast24Hours(o.completedAt));
 };
 
 export type PaymentDetails = {
@@ -2876,83 +2930,43 @@ export interface ShiftStats {
   splitCashSales?: number;
 }
 
-export const openShift = async (openingCash: number, openingNote?: string): Promise<Shift> => {
+/** Shift calls work for a signed-in hotel admin and for a cashier; each uses their own login. */
+const shiftRequest = async <T>(path: string, failed: string, body?: unknown): Promise<T> => {
+  const init: RequestInit = body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) };
+  // No automatic retry when saving: a cash movement must never be recorded twice.
+  if (await getToken()) return fetchAPI<T>(`/shifts${path}`, init, false, body === undefined ? 2 : 0);
   const [base, token] = await Promise.all([getBaseUrl(), getCashierToken()]);
-  const res = await staffFetch(`${base}/shifts/open`, {
-    method: 'POST',
+  const res = await staffFetch(`${base}/shifts${path}`, {
+    ...init,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ openingCash, openingNote: openingNote ?? '' }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Failed to open shift');
-  return data.shift;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data as any).message || failed);
+  return data as T;
 };
 
-export const getActiveShift = async (): Promise<Shift | null> => {
-  const [base, token] = await Promise.all([getBaseUrl(), getCashierToken()]);
-  const res = await staffFetch(`${base}/shifts/active`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as any).message || 'Failed to fetch shift');
-  }
-  const data = await res.json();
-  return data.shift ?? null;
-};
+export const openShift = async (openingCash: number, openingNote?: string): Promise<Shift> =>
+  (await shiftRequest<{ shift: Shift }>('/open', 'Failed to open shift', { openingCash, openingNote: openingNote ?? '' })).shift;
 
-export const getActiveShiftStats = async (): Promise<ShiftStats> => {
-  const [base, token] = await Promise.all([getBaseUrl(), getCashierToken()]);
-  const res = await staffFetch(`${base}/shifts/active/stats`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as any).message || 'Failed to fetch shift stats');
-  }
-  return res.json();
-};
+export const getActiveShift = async (): Promise<Shift | null> =>
+  (await shiftRequest<{ shift?: Shift | null }>('/active', 'Failed to fetch shift')).shift ?? null;
 
-export const closeShift = async (shiftId: string, actualCash: number, closingNote?: string): Promise<Shift> => {
-  const [base, token] = await Promise.all([getBaseUrl(), getCashierToken()]);
-  const res = await staffFetch(`${base}/shifts/${shiftId}/close`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ actualCash, closingNote: closingNote ?? '' }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Failed to close shift');
-  return data.shift;
-};
+export const getActiveShiftStats = (): Promise<ShiftStats> =>
+  shiftRequest<ShiftStats>('/active/stats', 'Failed to fetch shift stats');
 
-export const getShiftHistory = async (page = 1): Promise<{ shifts: Shift[]; total: number; pages: number }> => {
-  const [base, token] = await Promise.all([getBaseUrl(), getCashierToken()]);
-  const res = await staffFetch(`${base}/shifts?page=${page}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as any).message || 'Failed to fetch shift history');
-  }
-  return res.json();
-};
+export const closeShift = async (shiftId: string, actualCash: number, closingNote?: string): Promise<Shift> =>
+  (await shiftRequest<{ shift: Shift }>(`/${shiftId}/close`, 'Failed to close shift', { actualCash, closingNote: closingNote ?? '' })).shift;
+
+export const getShiftHistory = (page = 1): Promise<{ shifts: Shift[]; total: number; pages: number }> =>
+  shiftRequest(`?page=${page}`, 'Failed to fetch shift history');
 
 export const addCashMovement = async (
   shiftId: string,
   type: 'cash_in' | 'cash_out',
   amount: number,
   reason: string,
-): Promise<ShiftMovement> => {
-  const [base, token] = await Promise.all([getBaseUrl(), getCashierToken()]);
-  const res = await staffFetch(`${base}/shifts/${shiftId}/movements`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ type, amount, reason }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || 'Failed to record movement');
-  return data.movement;
-};
+): Promise<ShiftMovement> =>
+  (await shiftRequest<{ movement: ShiftMovement }>(`/${shiftId}/movements`, 'Failed to record movement', { type, amount, reason })).movement;
 
 // ── WhatsApp Auto-Receipts ────────────────────────────────────────────────────
 

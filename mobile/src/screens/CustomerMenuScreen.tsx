@@ -9,10 +9,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useCart } from '../context/CartContext';
 import { useSettings } from '../context/SettingsContext';
-import { getPublicMenu, getEffectiveHotelId, saveMenuCache, loadMenuCache, getKioskHotelId } from '../services/api';
+import { io } from 'socket.io-client';
+import { getSocketUrl, getPublicMenu, getEffectiveHotelId, saveMenuCache, loadMenuCache, getKioskHotelId } from '../services/api';
 import { Category, Product, SelectedModifier, ModifierGroup } from '../types';
 import { Colors, Spacing, FontSize, BorderRadius, Shadows } from '../utils/constants';
 import { applyCloudinaryTransform } from '../utils/cloudinary';
+import CategoryIcon from '../components/CategoryIcon';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
@@ -42,7 +44,7 @@ const VegMark: React.FC<{ isVeg: boolean; size?: number }> = ({ isVeg, size = 12
 };
 
 const CustomerMenuScreen: React.FC = () => {
-  const { addItem, increment, decrement, cart, itemCount, clearCart, removeItem } = useCart();
+  const { addItem, increment, decrement, cart, itemCount, clearCart, syncMenu } = useCart();
   const { settings } = useSettings();
   const navigation = useNavigation<any>();
   const rootNav = useNavigation<NavProp>();
@@ -52,7 +54,7 @@ const CustomerMenuScreen: React.FC = () => {
   const isTablet = screenWidth >= 600;
   const COLS = 2; // Always 2 columns — better card size on both phone and tablet
   const CARD_M = isTablet ? Spacing.md : Spacing.sm;
-  const CARD_W = (screenWidth - CARD_M * (COLS + 1)) / COLS;
+  const CARD_W = Math.floor((screenWidth - CARD_M * (COLS + 1)) / COLS);
   const IMG_H = Math.round(CARD_W * 0.62); // Proportional image height based on card width
   const CARD_FONT = isTablet ? FontSize.lg : FontSize.md;
   const PRICE_FONT = isTablet ? FontSize.xxl : FontSize.xl;
@@ -63,6 +65,8 @@ const CustomerMenuScreen: React.FC = () => {
   const [selectedCat,        setSelectedCat]         = useState<string | null>(null);
   const [loading,            setLoading]             = useState(true);
   const [search,             setSearch]              = useState('');
+  const [catPickerOpen,      setCatPickerOpen]       = useState(false);
+  const listRef = useRef<FlatList<Product>>(null);
   const [foodFilter,         setFoodFilter]          = useState<'all' | 'veg' | 'non-veg'>('all');
   const [detailProduct,      setDetailProduct]       = useState<Product | null>(null);
   const [variantPickerProduct, setVariantPickerProduct] = useState<Product | null>(null);
@@ -102,6 +106,32 @@ const CustomerMenuScreen: React.FC = () => {
     return () => { clearInterval(timer); sub.remove(); };
   }, [])); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Real-time menu sync: the server tells this hotel's open menus when the admin saves a change.
+  // Kept while the customer is on Cart or My Order too. The 60s check above covers a blocked socket.
+  useEffect(() => {
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let socket: ReturnType<typeof io> | null = null;
+    // Spread out a little, so many phones do not ask the server in the same instant.
+    const soon = () => {
+      if (timer) return;
+      timer = setTimeout(() => { timer = null; fetchData(true); }, Math.random() * 1500);
+    };
+    (async () => {
+      const [url, hotelId] = await Promise.all([getSocketUrl(), getEffectiveHotelId()]);
+      if (closed || !hotelId) return;
+      let connectedBefore = false;
+      socket = io(url, { transports: ['websocket'], reconnectionDelay: 2000, reconnectionDelayMax: 30_000 });
+      socket.on('connect', () => {
+        socket?.emit('join_menu', hotelId);
+        if (connectedBefore) soon(); // changes made while offline were missed
+        connectedBefore = true;
+      });
+      socket.on('menu_changed', soon);
+    })();
+    return () => { closed = true; if (timer) clearTimeout(timer); socket?.off(); socket?.disconnect(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const fetchData = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
@@ -109,8 +139,7 @@ const CustomerMenuScreen: React.FC = () => {
       setIsKioskDevice(!!kioskId);
       const { categories: cats, products: prods } = await getPublicMenu();
       setCategories(cats);
-      setProducts(prods);
-      setFiltered(prods);
+      setProducts(prods); // the effect below applies the chosen category, search and veg filter
       setIsOffline(false);
       hasMenuRef.current = true;
       // Persist for offline use
@@ -125,7 +154,6 @@ const CustomerMenuScreen: React.FC = () => {
       } else if (cached) {
         setCategories(cached.categories);
         setProducts(cached.products);
-        setFiltered(cached.products);
         setIsOffline(true);
       }
     } finally {
@@ -160,16 +188,25 @@ const CustomerMenuScreen: React.FC = () => {
     applyFilters(products, selectedCat, search, foodFilter);
   }, [products, selectedCat, search, foodFilter, applyFilters]);
 
-  // A dish the admin just switched off must also leave the customer's cart.
+  // A menu update never removes anything from the customer's cart; only the prices follow the menu. If a dish in it was just switched off, say so once;
+  // the server also refuses an order with that dish, by name.
+  const warnedRef = useRef(new Set<string>());
   useEffect(() => {
     if (!hasMenuRef.current) return;
+    syncMenu(products, qrPrice);
     const live = new Set(products.filter(p => p.isAvailable !== false && p.stock !== 0).map(p => p._id));
-    const gone = cart.items.filter(i => !live.has(i.product._id));
+    live.forEach(id => warnedRef.current.delete(id)); // back on the menu
+    const gone = cart.items.filter(i => !live.has(i.product._id) && !warnedRef.current.has(i.product._id));
     if (gone.length === 0) return;
-    gone.forEach(i => removeItem(i.cartLineId));
+    gone.forEach(i => warnedRef.current.add(i.product._id));
     const names = Array.from(new Set(gone.map(i => i.product.name))).join(', ');
-    showAlert('Item unavailable', `${names} ${gone.length > 1 ? 'are' : 'is'} no longer available and was removed from your cart.`);
+    showAlert('Item unavailable', `${names} ${gone.length > 1 ? 'are' : 'is'} not available right now. Please remove ${gone.length > 1 ? 'them' : 'it'} from your cart before you order.`);
   }, [products]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The chosen category was deleted by the admin: go back to all items.
+  useEffect(() => {
+    if (selectedCat && categories.length > 0 && !categories.some(c => c._id === selectedCat)) setSelectedCat(null);
+  }, [categories, selectedCat]);
 
   const selectCategory = useCallback((id: string | null) => {
     setSelectedCat(id);
@@ -177,7 +214,6 @@ const CustomerMenuScreen: React.FC = () => {
 
   const getQty = (id: string) => cart.items.filter(i => i.product._id === id).reduce((sum, i) => sum + i.quantity, 0);
   const cur = settings.currencySymbol || '₹';
-  const isMaterialIcon = (name?: string) => !!name && /^[a-z0-9-_]+$/.test(name);
 
   const openModifiersOrAdd = (product: Product, effectivePrice: number, variantId?: string, variantName?: string) => {
     const mgs = (product.modifierGroups || []).filter((g: ModifierGroup) => !!g && g.isActive && (g.options || []).some(o => o.isActive !== false));
@@ -219,23 +255,32 @@ const CustomerMenuScreen: React.FC = () => {
     setModifierPicker(null);
   };
 
-  // ── Category chip ──────────────────────────────────────────────────────────
-  const renderCatChip = (cat: Category | null) => {
-    const active = cat ? selectedCat === cat._id : selectedCat === null;
-    const color = Colors.primary;
-    const iconName = cat?.icon;
+  // ── Category picker: one button opens the full list, so nothing is hidden behind a sideways scroll ──
+  const currentCat = categories.find(c => c._id === selectedCat) ?? null;
+
+  const pickCategory = (id: string | null) => {
+    selectCategory(id);
+    setCatPickerOpen(false);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  };
+
+  const renderCatTile = (cat: Category | null) => {
+    const active = (cat?._id ?? null) === (currentCat?._id ?? null);
+    const count = cat ? products.filter(p => (typeof p.category === 'string' ? p.category : p.category?._id) === cat._id).length : products.length;
     return (
       <TouchableOpacity
         key={cat?._id || 'all'}
-        style={[styles.catChip, active && { backgroundColor: color, borderColor: color }]}
-        onPress={() => selectCategory(cat?._id || null)}
+        style={[styles.catTile, active && styles.catTileActive]}
+        onPress={() => pickCategory(cat?._id || null)}
         activeOpacity={0.8}
       >
-        {isMaterialIcon(iconName)
-          ? <MaterialIcons name={iconName as any} size={15} color={active ? Colors.white : Colors.textSecondary} />
-          : <MaterialIcons name="restaurant-menu" size={15} color={active ? Colors.white : Colors.textSecondary} />
-        }
-        <Text style={[styles.catChipText, active && { color: Colors.white }]}>{cat?.name || 'All'}</Text>
+        <View style={styles.catTileIcon}>
+          <CategoryIcon icon={cat?.icon} image={cat?.image} size={22} photoSize={40} color={active ? Colors.white : Colors.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.catTileName, active && { color: Colors.white }]} numberOfLines={2}>{cat?.name || 'All items'}</Text>
+          <Text style={[styles.catTileCount, active && { color: Colors.white }]}>{count} item{count !== 1 ? 's' : ''}</Text>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -293,7 +338,9 @@ const CustomerMenuScreen: React.FC = () => {
         </View>
 
         {/* Add / Qty controls */}
-        {!unavailable && (
+        {unavailable ? (
+          <View style={[styles.addBtn, styles.soldOutBtn]}><Text style={styles.soldOutBtnText}>Sold out</Text></View>
+        ) : (
           qty === 0 || (item.variants?.length ?? 0) > 0
             ? (
               <TouchableOpacity
@@ -477,7 +524,7 @@ const CustomerMenuScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+      <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
 
       {/* Offline banner */}
       {isOffline && (
@@ -531,13 +578,37 @@ const CustomerMenuScreen: React.FC = () => {
         </View>
       </View>
 
-      {/* ── Category chips ── */}
+      {/* ── Category ── */}
       <View style={styles.catBar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catBarContent}>
-          {renderCatChip(null)}
-          {categories.map(c => renderCatChip(c))}
-        </ScrollView>
+        <TouchableOpacity style={styles.catPickBtn} onPress={() => setCatPickerOpen(true)} activeOpacity={0.8}>
+          <CategoryIcon icon={currentCat?.icon} image={currentCat?.image} size={20} photoSize={30} color={Colors.primary} />
+          <Text style={styles.catPickText} numberOfLines={1}>{currentCat?.name || 'All categories'}</Text>
+          <MaterialIcons name="keyboard-arrow-down" size={24} color={Colors.primary} />
+        </TouchableOpacity>
+        {currentCat && (
+          <TouchableOpacity style={styles.catAllBtn} onPress={() => pickCategory(null)} activeOpacity={0.8}>
+            <Text style={styles.catAllText}>Show all</Text>
+          </TouchableOpacity>
+        )}
       </View>
+
+      <Modal visible={catPickerOpen} animationType="slide" transparent onRequestClose={() => setCatPickerOpen(false)}>
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity style={{ flex: 1 }} onPress={() => setCatPickerOpen(false)} activeOpacity={1} accessibilityLabel="Close categories" />
+          <View style={styles.modalSheet}>
+            <View style={styles.catSheetHeader}>
+              <Text style={styles.catSheetTitle}>Categories</Text>
+              <TouchableOpacity onPress={() => setCatPickerOpen(false)} hitSlop={10} accessibilityLabel="Close">
+                <MaterialIcons name="close" size={24} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={[styles.catGrid, { paddingBottom: bottom + Spacing.lg }]}>
+              {renderCatTile(null)}
+              {categories.map(c => renderCatTile(c))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* ── Active filters indicator ── */}
       {(foodFilter !== 'all' || search.trim()) && (
@@ -556,12 +627,14 @@ const CustomerMenuScreen: React.FC = () => {
 
       {/* ── Product grid ── */}
       <FlatList
+        ref={listRef}
         key={COLS}
         data={filtered}
         renderItem={renderProduct}
         keyExtractor={i => i._id}
         numColumns={COLS}
-        contentContainerStyle={[styles.grid, { padding: CARD_M }]}
+        columnWrapperStyle={{ gap: CARD_M, marginBottom: CARD_M }}
+        contentContainerStyle={[styles.grid, { paddingHorizontal: CARD_M, paddingTop: CARD_M }]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchData(true); }} colors={[Colors.primary]} />}
         ListEmptyComponent={
@@ -782,15 +855,19 @@ const styles = StyleSheet.create({
   foodFilterTextActive: { color: Colors.primary },
 
   // Category chips — Swiggy tab style
-  catBar: { backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: '#EEEEEE' },
-  catBarContent: { paddingHorizontal: Spacing.md, paddingVertical: 0, gap: 4, flexDirection: 'row', alignItems: 'center' },
-  catChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 16, paddingVertical: 14,
-    borderRadius: 0, backgroundColor: 'transparent',
-    borderBottomWidth: 3, borderBottomColor: 'transparent',
-  },
-  catChipText: { color: Colors.textSecondary, fontSize: FontSize.sm, fontWeight: '700' },
+  catBar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: '#EEEEEE' },
+  catPickBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 46, paddingHorizontal: Spacing.md, borderRadius: 10, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primaryBg },
+  catPickText: { flex: 1, color: Colors.text, fontSize: FontSize.md, fontWeight: '700' },
+  catAllBtn: { minHeight: 46, justifyContent: 'center', paddingHorizontal: Spacing.md },
+  catAllText: { color: Colors.primary, fontSize: FontSize.md, fontWeight: '700' },
+  catSheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md },
+  catSheetTitle: { color: Colors.text, fontSize: FontSize.xl, fontWeight: '800' },
+  catGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: Spacing.sm, paddingHorizontal: Spacing.lg },
+  catTile: { width: '48.5%', flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 56, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.sm, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.background },
+  catTileIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  catTileActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  catTileName: { color: Colors.text, fontSize: FontSize.sm, fontWeight: '700' },
+  catTileCount: { color: Colors.textSecondary, fontSize: FontSize.xs },
 
   // Filter info bar
   filterInfo: {
@@ -802,11 +879,10 @@ const styles = StyleSheet.create({
   filterClearText: { color: Colors.primary, fontSize: FontSize.sm, fontWeight: '800', textDecorationLine: 'underline' },
 
   // Product grid
-  grid: { paddingBottom: 110, paddingTop: 6 },
+  grid: { paddingBottom: 110 },
   prodCard: {
     backgroundColor: Colors.white,
     borderRadius: 16,
-    margin: 6,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -839,18 +915,21 @@ const styles = StyleSheet.create({
   },
   soldOutText: { color: Colors.white, fontSize: FontSize.sm, fontWeight: '900', letterSpacing: 1 },
 
-  prodInfo: { padding: 12, paddingBottom: 10 },
+  // Grows to fill the card, with the price at the bottom, so prices and buttons line up across a row.
+  prodInfo: { padding: 12, paddingBottom: 10, flexGrow: 1 },
   prodName: { color: '#1C1C1C', fontSize: FontSize.md, fontWeight: '800', marginBottom: 3, lineHeight: 20 },
   prodDesc: { color: '#888', fontSize: 11, marginBottom: 6, lineHeight: 15 },
-  prodPrice: { color: Colors.primary, fontSize: FontSize.xl, fontWeight: '900' },
+  prodPrice: { color: Colors.primary, fontSize: FontSize.xl, fontWeight: '900', marginTop: 'auto' },
 
   // Add button — full width, KFC style
   addBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
     marginHorizontal: 12, marginBottom: 12, marginTop: 4,
-    backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 10,
+    backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 10, minHeight: 47,
     shadowColor: Colors.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 6, elevation: 4,
   },
+  soldOutBtn: { backgroundColor: Colors.border, elevation: 0, shadowOpacity: 0 },
+  soldOutBtnText: { color: Colors.textSecondary, fontSize: FontSize.md, fontWeight: '700' },
   addBtnText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
 
   // Qty controls

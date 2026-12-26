@@ -7,6 +7,7 @@ type AuthReadyHandler = () => void;
 
 let _handler: SessionExpiredHandler | null = null;
 let _authReadyHandler: AuthReadyHandler | null = null;
+let _savedHandler: ((path: string) => void) | null = null;
 
 export const registerSessionExpiredHandler = (handler: SessionExpiredHandler): void => {
   _handler = handler;
@@ -16,6 +17,15 @@ export const emitSessionExpired = async (): Promise<void> => {
   if (_handler) {
     try { await _handler(); } catch {}
   }
+};
+
+/** Called with the API path after every successful save (POST/PUT/PATCH/DELETE). */
+export const registerSavedHandler = (handler: ((path: string) => void) | null): void => {
+  _savedHandler = handler;
+};
+
+export const emitSaved = (path: string): void => {
+  try { _savedHandler?.(path); } catch {}
 };
 
 export const registerAuthReadyHandler = (handler: AuthReadyHandler): void => {

@@ -186,9 +186,9 @@ const RoleSelectScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={styles.brandName} numberOfLines={1}>
             {deviceLinked ? (settings.hotelName || 'Dine POS') : 'DinePOS'}
           </Text>
-          <Text style={styles.brandTagline}>
-            {showWelcome ? 'Billing & POS for restaurants and hotels' : 'Hospitality Management System'}
-          </Text>
+          {showWelcome && (
+            <Text style={styles.brandTagline}>Billing & POS for restaurants and hotels</Text>
+          )}
         </Animated.View>
       </View>
 

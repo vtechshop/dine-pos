@@ -12,12 +12,14 @@ import { setPendingOrder } from '../utils/paymentBridge';
 import { MaterialIcons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import { showAlert } from '../utils/alert';
+import { cleanPhone, customerNeed } from '../utils/phone';
 import { useCart, DiscountType } from '../context/CartContext';
 import { useSettings } from '../context/SettingsContext';
 import * as api from '../services/api';
 import { Category, Product, Table } from '../types';
 import { Colors, Spacing, FontSize, BorderRadius, Shadows, UPI_ID, UPI_NAME } from '../utils/constants';
 import { applyCloudinaryTransform } from '../utils/cloudinary';
+import CategoryIcon from '../components/CategoryIcon';
 import { SelectedModifier, ModifierGroup } from '../types';
 import RazorpayCheckout from 'react-native-razorpay';
 import { getLocalCategories, getLocalProducts, saveCategories, saveProducts, saveTables, getLocalTables, getSyncMeta } from '../database/localCacheDao';
@@ -166,7 +168,6 @@ const BillingScreen: React.FC = () => {
 
   const cur = settings.currencySymbol || '₹';
   const fmt = (n: number) => `${cur}${n.toFixed(2)}`;
-  const isMaterialIcon = (name?: string) => !!name && /^[a-z0-9-_]+$/.test(name);
 
   const productsLoadedRef = useRef(false);
 
@@ -394,10 +395,11 @@ Thank you for dining with us! `;
     }
   };
 
+  const custNeed = customerNeed(cart.customerName, customerPhone);
+
   const handlePlaceOrder = () => {
     if (cart.items.length === 0) { showAlert('Empty Cart', 'Add items first.'); return; }
-    if (!cart.customerName.trim()) { showAlert('Name Required', 'Enter customer name before placing the order.'); return; }
-    if (!customerPhone.trim()) { showAlert('Phone Required', 'Enter customer phone number before placing the order.'); return; }
+    if (custNeed) { showAlert('Customer Details', custNeed); return; }
 
     // ── Offline cash / card queue path ────────────────────────────────────────
     // When the device has no connectivity we cannot reach the server, so we
@@ -559,8 +561,7 @@ Thank you for dining with us! `;
 
   const handleRazorpayFlow = () => {
     if (cart.items.length === 0) { showAlert('Empty Cart', 'Add items first.'); return; }
-    if (!cart.customerName.trim()) { showAlert('Name Required', 'Enter customer name before placing the order.'); return; }
-    if (!customerPhone.trim()) { showAlert('Phone Required', 'Enter customer phone number before placing the order.'); return; }
+    if (custNeed) { showAlert('Customer Details', custNeed); return; }
     if (placing) return; // P0-4: guard against double-tap
     setPlacing(true);    // P0-4: disable both buttons while Razorpay flow is in flight
     applyDiscount();
@@ -729,10 +730,7 @@ Thank you for dining with us! `;
         style={[styles.catBtn, active && styles.catBtnActive]}
         onPress={() => handleCategorySelect(cat?._id || null)}
       >
-        {isMaterialIcon(cat?.icon)
-          ? <MaterialIcons name={cat!.icon as any} size={22} color={active ? Colors.primary : Colors.textSecondary} />
-          : <MaterialIcons name={cat ? 'restaurant-menu' : 'apps'} size={22} color={active ? Colors.primary : Colors.textSecondary} />
-        }
+        <CategoryIcon icon={cat?.icon} image={cat?.image} fallback={cat ? 'restaurant-menu' : 'apps'} size={22} photoSize={32} color={active ? Colors.primary : Colors.textSecondary} />
         <Text style={[styles.catText, active && styles.catTextActive]} numberOfLines={2}>
           {cat?.name || 'All'}
         </Text>
@@ -743,7 +741,6 @@ Thank you for dining with us! `;
   // ── Horizontal category chip (phones only) ───────────────────────────────
   const renderCatChip = (cat: Category | null) => {
     const active = cat ? selectedCat === cat._id : selectedCat === null;
-    const iconName = cat?.icon;
     return (
       <TouchableOpacity
         key={cat?._id || 'all'}
@@ -751,10 +748,7 @@ Thank you for dining with us! `;
         onPress={() => handleCategorySelect(cat?._id || null)}
         activeOpacity={0.75}
       >
-        {isMaterialIcon(iconName)
-          ? <MaterialIcons name={iconName as any} size={15} color={active ? Colors.white : Colors.textSecondary} />
-          : <MaterialIcons name={cat ? 'restaurant-menu' : 'apps'} size={15} color={active ? Colors.white : Colors.textSecondary} />
-        }
+        <CategoryIcon icon={cat?.icon} image={cat?.image} fallback={cat ? 'restaurant-menu' : 'apps'} size={15} photoSize={20} color={active ? Colors.white : Colors.textSecondary} />
         <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
           {cat?.name || 'All'}
         </Text>
@@ -1017,10 +1011,10 @@ Thank you for dining with us! `;
                 <MaterialIcons name="phone" size={16} color={Colors.textMuted} />
                 <TextInput
                   style={styles.custInputText}
-                  placeholder="Phone (WhatsApp bill)"
+                  placeholder="10-digit mobile number"
                   placeholderTextColor={Colors.textMuted}
                   value={customerPhone}
-                  onChangeText={setCustomerPhone}
+                  onChangeText={t => setCustomerPhone(cleanPhone(t))}
                   keyboardType="phone-pad"
                 />
               </View>
@@ -1231,24 +1225,25 @@ Thank you for dining with us! `;
             </View>
 
             {/* Actions */}
+            {cart.items.length > 0 && !!custNeed && <Text style={styles.custNeed}>{custNeed}</Text>}
             <View style={[styles.cartActions, { paddingBottom: (bottom || 0) + Spacing.sm }]}>
               <TouchableOpacity style={styles.clearBtn} onPress={() => { if (cart.items.length) showAlert('Clear?', 'Remove all items?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Clear', style: 'destructive', onPress: clearCart }]); }}>
                 <MaterialIcons name="delete-outline" size={20} color={Colors.danger} />
               </TouchableOpacity>
               {!!settings?.razorpayKeyId && (
                 <TouchableOpacity
-                  style={[styles.razorpayBtn, (cart.items.length === 0 || placing || !cart.customerName.trim() || !customerPhone.trim()) && styles.placeBtnDisabled]}
+                  style={[styles.razorpayBtn, (cart.items.length === 0 || placing || !!custNeed) && styles.placeBtnDisabled]}
                   onPress={handleRazorpayFlow}
-                  disabled={placing || cart.items.length === 0 || !cart.customerName.trim() || !customerPhone.trim()}
+                  disabled={placing || cart.items.length === 0 || !!custNeed}
                   activeOpacity={0.85}
                 >
                   <MaterialIcons name="currency-rupee" size={18} color={Colors.info} />
                 </TouchableOpacity>
               )}
               <TouchableOpacity
-                style={[styles.placeBtn, (cart.items.length === 0 || placing || !cart.customerName.trim() || !customerPhone.trim()) && styles.placeBtnDisabled]}
+                style={[styles.placeBtn, (cart.items.length === 0 || placing || !!custNeed) && styles.placeBtnDisabled]}
                 onPress={handlePlaceOrder}
-                disabled={placing || cart.items.length === 0 || !cart.customerName.trim() || !customerPhone.trim()}
+                disabled={placing || cart.items.length === 0 || !!custNeed}
                 activeOpacity={0.85}
               >
                 {placing
@@ -1758,6 +1753,7 @@ const styles = StyleSheet.create({
   grandVal: { color: Colors.primary, fontSize: FontSize.xxl, fontWeight: '900' },
 
   // Cart actions
+  custNeed: { color: Colors.warning, fontSize: FontSize.sm, textAlign: 'center', paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs },
   cartActions: { flexDirection: 'row', padding: Spacing.md, gap: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.border },
   clearBtn: { width: 48, height: 48, borderRadius: BorderRadius.lg, borderWidth: 1.5, borderColor: Colors.dangerBg, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.dangerBg },
   razorpayBtn: { width: 48, height: 48, borderRadius: BorderRadius.lg, borderWidth: 1.5, borderColor: Colors.infoBg, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.infoBg },

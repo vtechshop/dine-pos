@@ -3,6 +3,8 @@ export interface Category {
   _id: string;
   name: string;
   icon: string;
+  /** Optional photo, shown in place of the icon. */
+  image?: string;
   color: string;
   isActive: boolean;
   sortOrder: number;
@@ -190,6 +192,8 @@ export interface Settings {
   footerText: string;
   kitchenPin: string;
   isSetupComplete: boolean;
+  /** Registered but not approved yet: the server only opens the setup pages. */
+  approvalPending?: boolean;
   qrGuestTimeoutMinutes?: number;
   // Phase 7 — dual printer engine
   printerMode?: 'single' | 'dual';
@@ -942,6 +946,7 @@ export type RootStackParamList = {
   CashierManagement: undefined;
   StaffRole: undefined;
   TrustedDevices: undefined;
+  ChangePassword: undefined;
   SubscriptionExpired: { hotelName: string; expiredOn: string; subscriptionType: string };
   HotelRegister: undefined;
   HotelRegisterSuccess: undefined;
@@ -996,7 +1001,8 @@ export type TabParamList = {
   Billing: undefined;
   Orders: undefined;
   Reports: undefined;
-  Settings: undefined;
+  /** section: open this part ready to fill in; at: a new value repeats the jump. */
+  Settings: { section?: 'hotel' | 'legal' | 'bank'; at?: number } | undefined;
 };
 
 export type CustomerTabParamList = {

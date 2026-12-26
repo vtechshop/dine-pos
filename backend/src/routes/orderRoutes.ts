@@ -464,7 +464,10 @@ router.patch('/discount-policy', requireAdmin, async (req: AuthRequest, res: Res
 router.get('/kitchen', requireKitchenOrAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const orders = await Order.find(
-      { hotelId: req.hotelId, status: { $in: ['pending', 'preparing', 'ready'] } },
+      // Kitchen staff see the last 24 hours only. The admin also gets older orders nobody finished,
+      // to move them on or clear them.
+      { hotelId: req.hotelId, status: { $in: ['pending', 'preparing', 'ready'] },
+        ...(req.role === 'admin' ? {} : { createdAt: last24Hours() }) },
       { orderNumber: 1, tableNumber: 1, customerName: 1, notes: 1, status: 1, isParcel: 1,
         orderSource: 1, acceptedAt: 1, platformOrderId: 1, deliveryAddress: 1,
         createdAt: 1, 'items.product': 1, 'items.productName': 1, 'items.quantity': 1,
@@ -476,13 +479,17 @@ router.get('/kitchen', requireKitchenOrAdmin, async (req: AuthRequest, res: Resp
   }
 });
 
+// The waiter app shows the last 24 hours only (as the cashier and kitchen screens do): an order
+// nobody closed days ago must not keep its table busy. The admin still sees it in Orders.
+const last24Hours = () => ({ $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) });
+
 // GET /api/orders/waiter/table-summary — active orders grouped by table (for waiter home screen)
 router.get('/waiter/table-summary', requireWaiterOrAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const orders = await Order.find(
       // 'served' stays busy: the guests are still at the table until the cashier collects payment
       // (status 'completed') or the order is cancelled.
-      { hotelId: req.hotelId, status: { $in: ['pending', 'preparing', 'ready', 'served'] }, isParcel: false },
+      { hotelId: req.hotelId, status: { $in: ['pending', 'preparing', 'ready', 'served'] }, isParcel: false, createdAt: last24Hours() },
       { tableNumber: 1, status: 1 },
     ).lean();
     const grouped: Record<string, { tableNumber: string; orderCount: number; hasReady: boolean }> = {};
@@ -503,7 +510,7 @@ router.get('/waiter/table-summary', requireWaiterOrAdmin, async (req: AuthReques
 router.get('/waiter', requireWaiterOrAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const orders = await Order.find(
-      { hotelId: req.hotelId, status: 'ready' },
+      { hotelId: req.hotelId, status: 'ready', createdAt: last24Hours() },
       { orderNumber: 1, tableNumber: 1, customerName: 1, notes: 1, status: 1, isParcel: 1, createdAt: 1,
         'items.productName': 1, 'items.quantity': 1 },
     ).sort({ createdAt: 1 }).lean();

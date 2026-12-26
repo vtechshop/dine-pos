@@ -30,6 +30,7 @@ type CartAction =
   | { type: 'SET_NOTES';   payload: string }
   | { type: 'SET_PARCEL';  payload: boolean }
   | { type: 'SET_DISCOUNT';payload: { type: DiscountType; value: number } }
+  | { type: 'SYNC_MENU';   payload: Product[]; defaultTax: number; basePrice: (p: Product) => number }
   | { type: 'CLEAR_CART' }
   | { type: 'RESTORE_SNAPSHOT'; payload: CartState };
 
@@ -159,6 +160,33 @@ const cartReducer = (state: CartState, action: CartAction): CartState => {
       return { ...state, items: newItems, ...calculateTotals(newItems, state.discount) };
     }
 
+    // The menu was updated: the same dishes stay in the cart, at today's price (the server bills that
+    // price). A dish, size or add-on that is no longer on the menu is left exactly as it was.
+    case 'SYNC_MENU': {
+      const byId = new Map(action.payload.map(p => [p._id, p]));
+      let changed = false;
+      const newItems = state.items.map((item) => {
+        const product = byId.get(item.product._id);
+        if (!product) return item;
+        const effectivePrice = item.variantId
+          ? product.variants?.find(v => v._id === item.variantId)?.price ?? item.effectivePrice
+          : action.basePrice(product);
+        const selectedModifiers = item.selectedModifiers?.map(m => {
+          const price = product.modifierGroups?.find(g => g?._id === m.modifierGroupId)?.options
+            ?.find(o => o._id === m.modifierOptionId)?.price ?? m.modifierPrice;
+          return price === m.modifierPrice ? m : { ...m, modifierPrice: price, modifierTotal: price };
+        });
+        const modifierTotal = (selectedModifiers || []).reduce((s, m) => s + m.modifierPrice, 0);
+        if (effectivePrice === item.effectivePrice && modifierTotal === item.modifierTotal
+          && product.taxPercent === item.product.taxPercent && product.name === item.product.name) return item;
+        changed = true;
+        const up = unitPrice(effectivePrice, modifierTotal);
+        const taxAmount = calcItemTax(up, item.quantity, product.taxPercent, action.defaultTax);
+        return { ...item, product, effectivePrice, selectedModifiers, modifierTotal, taxAmount, total: up * item.quantity + taxAmount };
+      });
+      return changed ? { ...state, items: newItems, ...calculateTotals(newItems, state.discount) } : state;
+    }
+
     case 'SET_DISCOUNT': {
       const totals = calculateTotals(state.items, action.payload);
       return { ...state, discount: action.payload, ...totals };
@@ -186,6 +214,8 @@ interface CartContextType {
   setNotes: (notes: string) => void;
   setParcel: (val: boolean) => void;
   setDiscount: (d: { type: DiscountType; value: number }) => void;
+  /** After a menu update: keep every line, use the current prices. */
+  syncMenu: (products: Product[], basePrice: (p: Product) => number) => void;
   clearCart: () => void;
   itemCount: number;
 }
@@ -231,6 +261,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     setNotes:    (notes)  => dispatch({ type: 'SET_NOTES',    payload: notes }),
     setParcel:   (val)    => dispatch({ type: 'SET_PARCEL',   payload: val }),
     setDiscount: (d)      => dispatch({ type: 'SET_DISCOUNT', payload: d }),
+    syncMenu:    (products, basePrice) => dispatch({ type: 'SYNC_MENU', payload: products, defaultTax, basePrice }),
     clearCart:   ()       => dispatch({ type: 'CLEAR_CART' }),
     itemCount,
   }), [cart, defaultTax, itemCount]);

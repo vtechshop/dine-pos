@@ -6,9 +6,11 @@ import {
 import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
+import CategoryIcon from '../components/CategoryIcon';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, Product, Category, SelectedModifier, ModifierGroup, ProductVariant } from '../types';
 import { getPublicMenu, createWaiterOrder, createCashierOrder } from '../services/api';
+import { cleanPhone, customerNeed } from '../utils/phone';
 import { applyCloudinaryTransform } from '../utils/cloudinary';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
 
@@ -48,6 +50,10 @@ const isMaterialIcon = (name?: string) => !!name && /^[a-z0-9-_]+$/.test(name);
 const cartTotal = (items: CartItem[]) =>
   items.reduce((s, it) => s + (it.basePrice + it.modifierTotal) * it.quantity, 0);
 
+// Rounded per line, exactly as the server does it, so this total is the bill total.
+const cartTax = (items: CartItem[]) =>
+  items.reduce((s, it) => s + Math.round((it.basePrice + it.modifierTotal) * it.quantity * it.taxPercent) / 100, 0);
+
 export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
   const { tableNumber, tableName, mode, takeaway = false } = route.params;
   const isCashier = mode === 'cashier';
@@ -64,6 +70,8 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
   const [cart,          setCart]          = useState<CartItem[]>([]);
   const [cartOpen,      setCartOpen]      = useState(false);
   const [notes,         setNotes]         = useState('');
+  const [custName,      setCustName]      = useState('');
+  const [custPhone,     setCustPhone]     = useState('');
   const [placing,       setPlacing]       = useState(false);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
 
@@ -146,17 +154,20 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
   };
 
   const totalQty    = cart.reduce((s, i) => s + i.quantity, 0);
-  const totalAmount = cartTotal(cart);
+  const taxAmount   = cartTax(cart);
+  const totalAmount = cartTotal(cart) + taxAmount;
+  // The cashier must take the customer's name and number, as on the web. Waiters are not asked.
+  const custNeed    = isCashier ? customerNeed(custName, custPhone) : '';
 
   // ── Send KOT ──────────────────────────────────────────────────────────────
   const handleSendKOT = async () => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || custNeed) return;
     setPlacing(true);
     try {
       const payload = {
         tableNumber:   takeaway ? 'Takeaway' : tableNumber,
-        customerName:  takeaway ? 'Takeaway' : `Table ${tableNumber}`,
-        customerPhone: '0000000000',
+        customerName:  isCashier ? custName.trim() : `Table ${tableNumber}`,
+        customerPhone: isCashier ? custPhone : '0000000000',
         notes:         notes.trim(),
         items: cart.map(i => ({
           product:           i.productId,
@@ -283,7 +294,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
     return (
       <View style={[styles.card, { width: CARD_W }]}>
         {/* Picture and name are not tappable: only Add and +/- put items in the cart */}
-        <View>
+        <View style={{ flexGrow: 1 }}>
           {/* Image */}
           <View style={[styles.imgWrap, { height: IMG_H }]}>
             {imageUri
@@ -395,9 +406,9 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
               onPress={() => setSelectedCat(cat._id === selectedCat ? null : cat._id)}
               activeOpacity={0.8}
             >
-              {cat.icon
-                ? isMaterialIcon(cat.icon)
-                  ? <MaterialIcons name={cat.icon as any} size={14} color={selectedCat === cat._id ? Colors.white : Colors.textSecondary} />
+              {cat.icon || cat.image
+                ? cat.image || isMaterialIcon(cat.icon)
+                  ? <CategoryIcon icon={cat.icon} image={cat.image} size={14} photoSize={20} color={selectedCat === cat._id ? Colors.white : Colors.textSecondary} />
                   : <Text style={{ fontSize: 13 }}>{cat.icon}</Text>
                 : null}
               <Text style={[styles.catChipText, selectedCat === cat._id && styles.catChipTextActive]}>{cat.name}</Text>
@@ -444,8 +455,8 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
       <Modal visible={cartOpen} transparent animationType="slide" onRequestClose={() => setCartOpen(false)}>
         <View style={styles.cartSheetOverlay}>
           <TouchableOpacity style={{ flex: 1 }} onPress={() => setCartOpen(false)} activeOpacity={1} />
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <View style={[styles.cartSheet, { paddingBottom: bottom + 16 }]}>
+          <KeyboardAvoidingView behavior="padding" style={{ flexShrink: 1 }}>
+            <View style={[styles.cartSheet, { flexShrink: 1, paddingBottom: bottom + 16 }]}>
               {/* Sheet header */}
               <View style={styles.sheetHeader}>
                 <Text style={styles.sheetTitle}>{takeaway ? 'Takeaway' : `Table ${tableNumber}`} order</Text>
@@ -455,7 +466,7 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
               </View>
 
               {/* Cart items */}
-              <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
+              <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 {cart.map(item => (
                   <View key={item.lineId} style={styles.cartRow}>
                     <View style={{ flex: 1 }}>
@@ -478,7 +489,27 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
                     </View>
                   </View>
                 ))}
-              </ScrollView>
+
+              {isCashier && (
+                <View style={styles.custRow}>
+                  <TextInput
+                    style={styles.custInput}
+                    placeholder="Customer name"
+                    placeholderTextColor={Colors.textMuted}
+                    value={custName}
+                    onChangeText={setCustName}
+                    maxLength={60}
+                  />
+                  <TextInput
+                    style={styles.custInput}
+                    placeholder="10-digit mobile"
+                    placeholderTextColor={Colors.textMuted}
+                    value={custPhone}
+                    onChangeText={t => setCustPhone(cleanPhone(t))}
+                    keyboardType="phone-pad"
+                  />
+                </View>
+              )}
 
               {/* Notes */}
               <View style={styles.notesBox}>
@@ -493,16 +524,24 @@ export default function WaiterTakeOrderScreen({ navigation, route }: Props) {
                   maxLength={200}
                 />
               </View>
+              </ScrollView>
 
               {/* Total + KOT button */}
+              {taxAmount > 0 && (
+                <View style={styles.taxRow}>
+                  <Text style={styles.taxText}>Tax</Text>
+                  <Text style={styles.taxText}>{fmt(taxAmount, currency)}</Text>
+                </View>
+              )}
               <View style={styles.totalRow}>
                 <Text style={styles.totalLabel}>Total</Text>
                 <Text style={styles.totalAmount}>{fmt(totalAmount, currency)}</Text>
               </View>
+              {!!custNeed && <Text style={styles.custNeed}>{custNeed}</Text>}
               <TouchableOpacity
-                style={[styles.kotSendBtn, placing && { opacity: 0.6 }]}
+                style={[styles.kotSendBtn, (placing || !!custNeed) && { opacity: 0.6 }]}
                 onPress={handleSendKOT}
-                disabled={placing}
+                disabled={placing || !!custNeed}
                 activeOpacity={0.88}
               >
                 {placing
@@ -624,13 +663,14 @@ const styles = StyleSheet.create({
   imgPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.elevated },
   vegBadge:    { position: 'absolute', top: 6, right: 6, backgroundColor: Colors.surface, borderRadius: 4, padding: 3, borderWidth: 1.5, borderColor: Colors.border },
   vegDot:      { width: 8, height: 8, borderRadius: 4 },
-  cardBody:    { padding: 10, gap: 3 },
+  // Grows to fill the card, with the price at the bottom, so prices and buttons line up across a row.
+  cardBody:    { padding: 10, gap: 3, flexGrow: 1 },
   productName: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.text, lineHeight: 17 },
-  productPrice:{ fontSize: FontSize.md, fontWeight: '900', color: Colors.primary },
+  productPrice:{ fontSize: FontSize.md, fontWeight: '900', color: Colors.primary, marginTop: 'auto' },
   cardFooter:  { paddingHorizontal: 10, paddingBottom: 10 },
-  addBtn:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: Colors.primary, borderRadius: BorderRadius.md, paddingVertical: 8 },
+  addBtn:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: Colors.primary, borderRadius: BorderRadius.md, paddingVertical: 8, minHeight: 36 },
   addBtnText:  { color: Colors.white, fontWeight: '700', fontSize: FontSize.sm },
-  qtyRow:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.primaryBg ?? Colors.background, borderRadius: BorderRadius.md, padding: 2 },
+  qtyRow:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.primaryBg ?? Colors.background, borderRadius: BorderRadius.md, padding: 2, minHeight: 36 },
   qtyBtn:      { width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border },
   qtyText:     { fontSize: FontSize.md, fontWeight: '800', color: Colors.text, minWidth: 24, textAlign: 'center' },
 
@@ -653,6 +693,11 @@ const styles = StyleSheet.create({
   cartItemPrice:{ fontSize: FontSize.sm, fontWeight: '600', color: Colors.primary, marginTop: 2 },
   notesBox:    { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: Colors.background, borderRadius: BorderRadius.md, padding: 10, marginTop: 12, borderWidth: 1, borderColor: Colors.border },
   notesInput:  { flex: 1, fontSize: FontSize.sm, color: Colors.text, maxHeight: 80 },
+  custRow:     { flexDirection: 'row', gap: 8, marginTop: 12 },
+  custInput:   { flex: 1, backgroundColor: Colors.background, borderRadius: BorderRadius.md, borderWidth: 1, borderColor: Colors.border, paddingHorizontal: 10, paddingVertical: 10, fontSize: FontSize.sm, color: Colors.text },
+  custNeed:    { color: Colors.warning, fontSize: FontSize.sm, textAlign: 'center', marginTop: 10 },
+  taxRow:      { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
+  taxText:     { fontSize: FontSize.sm, color: Colors.textSecondary },
   totalRow:    { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, paddingTop: 12, borderTopWidth: 1.5, borderTopColor: Colors.border },
   totalLabel:  { fontSize: FontSize.md, fontWeight: '700', color: Colors.textSecondary },
   totalAmount: { fontSize: FontSize.xxl, fontWeight: '900', color: Colors.text },

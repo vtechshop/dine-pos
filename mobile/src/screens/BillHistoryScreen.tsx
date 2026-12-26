@@ -11,24 +11,29 @@ import { RootStackParamList, Order } from '../types';
 import { searchOrders, cancelOrder, getSettings, getCashierToken, decodeJwtPayload } from '../services/api';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
 import { tableLabel } from '../utils/tableLabel';
+import { useAuth } from '../context/AuthContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BillHistory'>;
 
-type DateFilter = 'today' | 'week' | 'month';
+// 'last24' is the only range a cashier gets; the admin picks one of the others.
+type DateFilter = 'last24' | 'today' | 'week' | 'month';
 type StatusFilter = 'all' | 'completed' | 'cancelled';
 
 const PAGE_SIZE = 20;
+const DAY_MS = 24 * 3600_000;
 
 // ── Date range helpers ───────────────────────────────────────────────────────
 
 function toDateStr(d: Date): string {
-  return d.toISOString().slice(0, 10); // YYYY-MM-DD
+  // YYYY-MM-DD on the phone's own calendar (UTC is still on yesterday until 5:30 am in India)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function getDateRange(filter: DateFilter): { from: string; to: string } {
   const now = new Date();
   const today = toDateStr(now);
   if (filter === 'today') return { from: today, to: today };
+  if (filter === 'last24') return { from: toDateStr(new Date(now.getTime() - DAY_MS)), to: today };
   if (filter === 'week') {
     const past = new Date(now);
     past.setDate(past.getDate() - 6);
@@ -95,10 +100,11 @@ function orderTypeIcon(order: Order): keyof typeof MaterialIcons.glyphMap {
 
 const BillHistoryScreen: React.FC<Props> = ({ navigation }) => {
   const { bottom } = useSafeAreaInsets();
+  const { isLoggedIn: adminSignedIn } = useAuth();
 
   // ── Filter state ──────────────────────────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter]   = useState<DateFilter>('today');
+  const [dateFilter, setDateFilter]   = useState<DateFilter>(adminSignedIn ? 'today' : 'last24');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
   // ── List state ────────────────────────────────────────────────────────────
@@ -166,12 +172,16 @@ const BillHistoryScreen: React.FC<Props> = ({ navigation }) => {
       });
 
       if (reqSeqRef.current !== seq) return;
+      // Newest first, so once an order is older than 24 hours every later page is too.
+      const list = df === 'last24'
+        ? result.orders.filter(o => Date.parse(o.createdAt) >= Date.now() - DAY_MS)
+        : result.orders;
       if (pg === 1) {
-        setOrders(result.orders);
+        setOrders(list);
       } else {
-        setOrders(prev => [...prev, ...result.orders]);
+        setOrders(prev => [...prev, ...list]);
       }
-      setTotalPages(result.pages ?? 1);
+      setTotalPages(list.length < result.orders.length ? pg : result.pages ?? 1);
       setPage(pg);
     } catch (err: any) {
       if (reqSeqRef.current !== seq) return;
@@ -520,11 +530,13 @@ const BillHistoryScreen: React.FC<Props> = ({ navigation }) => {
         contentContainerStyle={styles.filterRowContent}
       >
         {(
-          [
+          (adminSignedIn ? [
             { key: 'today', label: 'Today' },
             { key: 'week',  label: 'Last 7 Days' },
             { key: 'month', label: 'This Month' },
-          ] as { key: DateFilter; label: string }[]
+          ] : [
+            { key: 'last24', label: 'Last 24 hours' },
+          ]) as { key: DateFilter; label: string }[]
         ).map(({ key, label }) => (
           <TouchableOpacity
             key={key}
@@ -591,7 +603,7 @@ const BillHistoryScreen: React.FC<Props> = ({ navigation }) => {
               </View>
               <Text style={styles.emptyText}>No orders found</Text>
               <Text style={styles.emptySubText}>
-                Try a different search term or date range
+                {adminSignedIn ? 'Try a different search term or date range' : 'Only orders from the last 24 hours are shown here'}
               </Text>
             </View>
           }

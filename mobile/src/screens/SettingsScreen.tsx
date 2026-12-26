@@ -19,7 +19,7 @@ import { ROLE_IMG_KEYS, HOTEL_LOGO_KEY } from './RoleSelectScreen';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Colors, Spacing, FontSize, BorderRadius } from '../utils/constants';
 import { useSettings } from '../context/SettingsContext';
@@ -28,7 +28,7 @@ import { uploadImage, getSubscriptionInfo, getKioskHotelId, setKioskHotelId, cle
 import { useAuth } from '../context/AuthContext';
 import { useFeatureFlags } from '../context/FeatureFlagsContext';
 import { validateEmail, validateGST, validateFSSAI, validatePAN, validateIFSC, validateBankAccount } from '../utils/validation';
-import { RootStackParamList } from '../types';
+import { RootStackParamList, TabParamList } from '../types';
 import { getPairedDevices, connectPrinter, BluetoothDevice, BT_PERMISSION_DENIED } from '../utils/bluetoothPrint';
 
 const BT_PRINTER_KEY = '@hotel_pos_bt_printer';
@@ -317,6 +317,17 @@ const SettingsScreen: React.FC = () => {
     if (editSec && editSec !== k) setFormTick(t => t + 1); // drop unsaved changes in the other section
     setEditSec(k);
   };
+  // Opened from a setup step: jump to that section, ready to type.
+  const jump = useRoute<RouteProp<TabParamList, 'Settings'>>().params;
+  const sectionY = useRef<Record<string, number>>({});
+  useEffect(() => {
+    const section = jump?.section;
+    if (!section || loading) return;
+    startEdit(section);
+    const t = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, (sectionY.current[section] ?? 0) - 12), animated: true }), 350);
+    return () => clearTimeout(t);
+  }, [jump?.at, loading]);
+
   const cancelEdit = () => { setEditSec(null); setFormTick(t => t + 1); };
 
   const doSave = async (k: SecKey, payload: Record<string, any>) => {
@@ -584,7 +595,7 @@ const SettingsScreen: React.FC = () => {
         </View>
 
         {/* Hotel Info Section */}
-        <Text style={styles.sectionHeader}>Hotel Information</Text>
+        <Text style={styles.sectionHeader} onLayout={e => { sectionY.current.hotel = e.nativeEvent.layout.y; }}>Hotel Information</Text>
         <View style={styles.section}>
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>Hotel Name</Text>
@@ -704,7 +715,7 @@ const SettingsScreen: React.FC = () => {
         </View>
 
         {/* Legal Section — write-once (backend LEGAL_FIELDS) */}
-        <Text style={styles.sectionHeader}>Legal & Licenses</Text>
+        <Text style={styles.sectionHeader} onLayout={e => { sectionY.current.legal = e.nativeEvent.layout.y; }}>Legal & Licenses</Text>
         <View style={styles.section}>
           {renderLocked('fssaiNumber', 'FSSAI License Number', fssaiNumber, v => setFssaiNumber(v.replace(/\D/g, '')), 'legal', { placeholder: '14-digit FSSAI number', keyboardType: 'number-pad', maxLength: 14 })}
           {renderLocked('gstNumber', 'GST Number', gstNumber, v => setGstNumber(v.toUpperCase().replace(/[^A-Z0-9]/g, '')), 'legal', { placeholder: '15-character GSTIN', maxLength: 15, caps: true })}
@@ -714,7 +725,7 @@ const SettingsScreen: React.FC = () => {
         </View>
 
         {/* Bank Section — bank fields write-once and masked; UPI stays editable */}
-        <Text style={styles.sectionHeader}>Bank Details</Text>
+        <Text style={styles.sectionHeader} onLayout={e => { sectionY.current.bank = e.nativeEvent.layout.y; }}>Bank Details</Text>
         <View style={styles.section}>
           {renderLocked('bankName', 'Bank Name', bankName, setBankName, 'bank', { placeholder: 'e.g. State Bank of India' })}
           {renderLocked('bankAccountHolder', 'Account Holder Name', bankAccountHolder, setBankAccountHolder, 'bank', { placeholder: 'As per bank records' })}
@@ -1044,6 +1055,22 @@ const SettingsScreen: React.FC = () => {
               <View>
                 <Text style={styles.navRowTitle}>Trusted Devices</Text>
                 <Text style={styles.navRowSub}>Manage devices with saved login sessions</Text>
+              </View>
+            </View>
+            <MaterialIcons name="chevron-right" size={22} color={Colors.textMuted} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.navRow}
+            onPress={() => navigation.navigate('ChangePassword' as any)}
+            activeOpacity={0.8}
+          >
+            <View style={styles.navRowLeft}>
+              <View style={[styles.navRowIcon, { backgroundColor: Colors.primaryBg }]}>
+                <MaterialIcons name="lock-outline" size={22} color={Colors.primary} />
+              </View>
+              <View>
+                <Text style={styles.navRowTitle}>Change Password</Text>
+                <Text style={styles.navRowSub}>Change your admin sign-in password</Text>
               </View>
             </View>
             <MaterialIcons name="chevron-right" size={22} color={Colors.textMuted} />

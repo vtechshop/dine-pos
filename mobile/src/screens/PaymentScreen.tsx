@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, TextInput,
-  StyleSheet, ActivityIndicator, Alert, BackHandler,
+  StyleSheet, ActivityIndicator, Alert, BackHandler, StatusBar,
 } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useFocusEffect } from '@react-navigation/native';
 import QRCode from 'react-native-qrcode-svg';
 
 import { RootStackParamList, Order } from '../types';
@@ -18,6 +19,7 @@ import {
   completeOrderPayment,
   completeOrderWithDetails,
   deductWallet,
+  getActiveShift,
   PaymentDetails,
 } from '../services/api';
 import {
@@ -59,6 +61,26 @@ const PaymentScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const [method, setMethod]       = useState<PayMethod>('cash');
   const [placing, setPlacing]     = useState(false);
+
+  // The server refuses counter money (cash, UPI, card) while no shift is open. Check on every visit,
+  // so it is said before the customer pays. Unknown (offline, shifts not in the plan) blocks nothing.
+  const [noShift, setNoShift] = useState(false);
+  const checkShift = useCallback(async (): Promise<boolean> => {
+    let missing = false;
+    try { missing = !(await getActiveShift()); } catch { /* unknown */ }
+    setNoShift(missing);
+    return missing;
+  }, []);
+  useFocusEffect(useCallback(() => { checkShift(); }, [checkShift]));
+
+  const askForShift = () => Alert.alert(
+    'Open a shift first',
+    'Payments need an open shift. Open one, then come back here to finish this payment.',
+    [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'Open shift', onPress: () => navigation.navigate('ShiftScreen') },
+    ],
+  );
 
   // UPI Intent state — result comes from startActivityForResult via expo-intent-launcher
   type UpiStatus = 'idle' | 'launching' | 'success' | 'failed' | 'cancelled';
@@ -151,6 +173,7 @@ const PaymentScreen: React.FC<Props> = ({ navigation, route }) => {
       Alert.alert('UPI Not Configured', 'Add your UPI ID in Settings → Payment.');
       return;
     }
+    if (await checkShift()) { askForShift(); return; }
     const uri = upiString(grandTotal, orderRef);
     console.log('[UPI] Launching intent', { uri, amount: grandTotal, ref: orderRef });
     setUpiStatus('launching');
@@ -272,6 +295,7 @@ const PaymentScreen: React.FC<Props> = ({ navigation, route }) => {
     }
 
     setPlacing(true);
+    if (await checkShift()) { setPlacing(false); askForShift(); return; }
     try {
       let completedOrder: Order | null = null;
 
@@ -355,6 +379,7 @@ const PaymentScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <View style={styles.root}>
+      <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => { if (!placing) navigation.goBack(); }} style={styles.backBtn}>
@@ -365,6 +390,14 @@ const PaymentScreen: React.FC<Props> = ({ navigation, route }) => {
           {orderNumber ? <Text style={styles.headerOrder}>{orderNumber}</Text> : null}
         </View>
       </View>
+
+      {noShift && (
+        <TouchableOpacity style={styles.shiftBar} onPress={() => navigation.navigate('ShiftScreen')} activeOpacity={0.85}>
+          <MaterialIcons name="schedule" size={20} color={Colors.warning} />
+          <Text style={styles.shiftBarText}>Open a shift before taking payment</Text>
+          <Text style={styles.shiftBarAction}>Open shift</Text>
+        </TouchableOpacity>
+      )}
 
       {/* Method tabs */}
       <ScrollView
@@ -610,6 +643,9 @@ const PaymentScreen: React.FC<Props> = ({ navigation, route }) => {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  shiftBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.warningBg, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md },
+  shiftBarText: { flex: 1, color: Colors.text, fontSize: FontSize.sm, fontWeight: '600' },
+  shiftBarAction: { color: Colors.primary, fontSize: FontSize.sm, fontWeight: '800' },
   root:        { flex: 1, backgroundColor: Colors.background ?? '#F5F5F5' },
   header:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, backgroundColor: Colors.surface, ...Shadows.sm },
   backBtn:     { padding: 4, marginRight: Spacing.md },

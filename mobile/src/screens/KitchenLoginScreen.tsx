@@ -60,7 +60,7 @@ const KitchenLoginScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={[styles.root, { backgroundColor: DARK_BG }]}>
-        <StatusBar barStyle="light-content" backgroundColor={DARK_BG} />
+        <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
 
         {/* ── Dark header ───────────────────────────────────────────────── */}
         <View style={[styles.header, { paddingTop: Spacing.md }]}>

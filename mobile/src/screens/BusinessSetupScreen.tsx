@@ -218,7 +218,7 @@ const BusinessSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   if (showSuccess) {
     return (
       <View style={styles.successContainer}>
-        <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+        <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
         <View style={styles.successIcon}>
           <MaterialIcons name="check-circle" size={80} color={Colors.white} />
         </View>
@@ -465,7 +465,7 @@ const BusinessSetupScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+      <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
 
       {/* Header */}
       <View style={styles.header}>

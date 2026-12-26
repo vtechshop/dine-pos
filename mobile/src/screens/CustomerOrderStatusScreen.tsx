@@ -161,7 +161,7 @@ const CustomerOrderStatusScreen: React.FC = () => {
   if (loading) {
     return (
       <View style={[styles.root, { paddingTop: 0 }]}>
-        <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+        <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
         <View style={styles.header}>
           <Text style={styles.headerTitle}>My Order</Text>
         </View>
@@ -175,7 +175,7 @@ const CustomerOrderStatusScreen: React.FC = () => {
   if (!order) {
     return (
       <View style={[styles.root, { paddingTop: 0 }]}>
-        <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+        <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
         <View style={styles.header}>
           <Text style={styles.headerTitle}>My Order</Text>
         </View>
@@ -208,7 +208,7 @@ const CustomerOrderStatusScreen: React.FC = () => {
 
   return (
     <View style={[styles.root, { paddingTop: 0 }]}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+      <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
 
       {/* Header */}
       <View style={styles.header}>

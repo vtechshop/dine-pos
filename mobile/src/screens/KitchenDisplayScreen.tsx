@@ -11,12 +11,13 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import {
   getKitchenOrders, updateKitchenOrderStatus, clearKitchenToken,
-  getKitchenToken, getStoredHotelId, getSocketUrl, getBaseUrl,
+  getKitchenToken, getToken, getStoredHotelId, getSocketUrl, getBaseUrl,
   KitchenOrder,
 } from '../services/api';
 import { setupNotifications } from '../utils/notifications';
 import { usePrinterSocket } from '../hooks/usePrinterSocket';
 import { useGlobalToast } from '../context/GlobalToastContext';
+import { useAuth } from '../context/AuthContext';
 import { NotificationSvc, orderLabel } from '../services/NotificationService';
 import { useBadgeCount, BADGE_KEYS } from '../hooks/useBadgeCount';
 import UnreadBadge from '../components/UnreadBadge';
@@ -26,21 +27,30 @@ import { tableLabel } from '../utils/tableLabel';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'KitchenDisplay'>;
 
+// Makes this device the kitchen (KOT) printer. Kitchen staff's device only: an admin just looking
+// at the kitchen must not take over the print jobs.
+const KitchenPrinter: React.FC = () => {
+  const { showToast } = useGlobalToast();
+  usePrinterSocket('kitchen', undefined, (msg) => showToast(NotificationSvc.printerError(msg), 8000));
+  return null;
+};
+
+// Used by kitchen staff (PIN login) and, with the same layout, by the admin (Home → Kitchen).
 const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
+  const { isLoggedIn: isAdmin } = useAuth();
   const { top, bottom } = useSafeAreaInsets();
   const [orders, setOrders] = useState<KitchenOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [socketLost, setSocketLost] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const mountedRef = useRef(true);
   const { count: kitchenBadge, increment: incKitchenBadge, reset: resetKitchenBadge } = useBadgeCount(BADGE_KEYS.kitchenOrders);
   const seenOrderIds = useRef<Set<string>>(new Set());
 
   const { showToast } = useGlobalToast();
-
-  usePrinterSocket('kitchen', undefined, (msg) => showToast(NotificationSvc.printerError(msg), 8000));
 
   // Counter instead of boolean — ensures every new order triggers a re-render
   // even if the popup is already visible (boolean setTrue on true = no re-render)
@@ -53,9 +63,10 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
   const loadOrders = useCallback(async () => {
     try {
       const data = await getKitchenOrders();
-      if (mountedRef.current) setOrders(data);
+      if (mountedRef.current) { setOrders(data); setLoadFailed(false); }
       return true;
     } catch {
+      if (mountedRef.current) setLoadFailed(true);
       return false;
     } finally {
       if (mountedRef.current) setLoading(false);
@@ -70,6 +81,13 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
     })();
     return () => { active = false; };
   }, [loadOrders, resetKitchenBadge]));
+
+  // Safety net for the admin when the live connection is blocked or its login has expired.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const t = setInterval(loadOrders, 30_000);
+    return () => clearInterval(t);
+  }, [isAdmin, loadOrders]);
 
   // Auto-dismiss popup after 5 seconds
   useEffect(() => {
@@ -93,7 +111,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
       // always has a valid Android channel and plays the correct sound.
       await setupNotifications();
       const [hotelId, url, token, baseUrl] = await Promise.all([
-        getStoredHotelId(), getSocketUrl(), getKitchenToken(), getBaseUrl(),
+        getStoredHotelId(), getSocketUrl(), isAdmin ? getToken() : getKitchenToken(), getBaseUrl(),
       ]);
       const _ts = new Date().toISOString();
       console.log(
@@ -129,7 +147,10 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
       console.log('[KitchenNotifSocket] Calling io()');
       socket = io(url, {
         transports: ['websocket'],
-        auth: { token: token || '' },
+        // Admin logins are renewed now and then: read the current one on every connect.
+        auth: isAdmin
+          ? (cb: (data: object) => void) => { getToken().then(t => cb({ token: t || '' })); }
+          : { token: token || '' },
         reconnectionAttempts: 20,
         reconnectionDelay: 2000,
       });
@@ -169,6 +190,14 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
           `\nconnected=${socket.connected}`
         );
         if (!mountedRef.current) return;
+        if (err.message?.toLowerCase().includes('authentication') && isAdmin) {
+          // Loading the orders renews the admin login; then connect again.
+          setTimeout(async () => {
+            if (cancelled) return;
+            if (await loadOrders() && !cancelled) socket.connect();
+          }, 5000);
+          return;
+        }
         if (err.message?.includes('authentication')) {
           clearKitchenToken().then(() => {
             if (mountedRef.current) navigation.replace('RoleSelect');
@@ -205,6 +234,8 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
           }
           seenOrderIds.current.add(id);
         }
+        // Home (still open below) already alerts the admin about a new order.
+        if (isAdmin) { loadOrders(); return; }
         incKitchenBadge();
         // Vibration + push notification (background) handled by service; also show in-app toast
         const ev = NotificationSvc.handle('new_order', 'kitchen', id || Date.now().toString(), 'New order in kitchen', `${orderLabel(data.tableNumber, data.orderNumber)} needs to be prepared`);
@@ -220,6 +251,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
       // Status updated by admin or another KDS instance
       socket.on('order_status_update', (data: { orderId: string; status: string; tableNumber?: string; orderNumber?: string }) => {
         if (!mountedRef.current) return;
+        if (isAdmin) { loadOrders(); return; }
         if (data.status === 'ready' || data.status === 'served' ||
             data.status === 'completed' || data.status === 'cancelled') {
           setOrders(prev => prev.filter(o => o._id !== data.orderId));
@@ -237,7 +269,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
 
       socket.on('print_job_queued', (data: { jobId: string; jobType: string; printerTarget: string }) => {
         if (!mountedRef.current) return;
-        if (data.jobType === 'kot') {
+        if (data.jobType === 'kot' && !isAdmin) {
           showToast({ icon: 'print-disabled', severity: 'warning', title: 'Printer Offline', body: 'KOT queued. It prints when the printer reconnects.' }, 6000);
         }
       });
@@ -252,7 +284,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
         socketRef.current = null;
       }
     };
-  }, [loadOrders]);
+  }, [loadOrders, isAdmin]);
 
   // ── Update order status ─────────────────────────────────────────────────────
   const handleStatus = async (order: KitchenOrder, newStatus: string) => {
@@ -268,6 +300,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
       }
     } catch (e: any) {
       Alert.alert('Update Failed', e?.message || 'Could not update order status. Please try again.');
+      loadOrders();
     } finally {
       setUpdatingId(null);
     }
@@ -363,7 +396,15 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
           {order.items.map((item, i) => (
             <View key={i} style={styles.itemRow}>
               <Text style={styles.itemQty}>{item.quantity}×</Text>
-              <Text style={styles.itemName} numberOfLines={2}>{item.productName}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.itemName}>
+                  {item.productName}{item.variantName ? ` (${item.variantName})` : ''}
+                </Text>
+                {(item.selectedModifiers ?? []).map((m, mi) => (
+                  <Text key={mi} style={styles.itemExtra}>+ {m.modifierOptionName}</Text>
+                ))}
+                {!!item.notes && <Text style={styles.itemNote}>Note: {item.notes}</Text>}
+              </View>
             </View>
           ))}
         </View>
@@ -401,6 +442,11 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
     );
   };
 
+  const columns = [
+    { key: 'pending',   title: 'Pending',    empty: 'No pending orders',          color: Colors.warning, bg: Colors.warningBg, list: pending },
+    { key: 'preparing', title: 'In kitchen', empty: 'Nothing cooking yet',        color: Colors.info,    bg: Colors.infoBg,    list: preparing },
+  ];
+
   if (loading) {
     return (
       <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
@@ -411,12 +457,20 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingBottom: bottom }]}>
       <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
+
+      {!isAdmin && <KitchenPrinter />}
 
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
+          {isAdmin && (
+            <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={10} accessibilityLabel="Back">
+              <MaterialIcons name="arrow-back" size={24} color={Colors.text} />
+            </TouchableOpacity>
+          )}
+          {!isAdmin && (
           <View style={{ position: 'relative' }}>
             <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.primaryBg, alignItems: 'center', justifyContent: 'center' }}>
               <MaterialIcons name="soup-kitchen" size={22} color={Colors.primary} />
@@ -427,9 +481,10 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
               </View>
             )}
           </View>
-          <View>
-            <Text style={styles.headerTitle}>Kitchen Display</Text>
-            <Text style={styles.headerSub}>
+          )}
+          <View style={{ flexShrink: 1 }}>
+            <Text style={styles.headerTitle} numberOfLines={1}>{isAdmin ? 'Kitchen' : 'Kitchen Display'}</Text>
+            <Text style={styles.headerSub} numberOfLines={1}>
               {pending.length} pending · {preparing.length} in kitchen
             </Text>
           </View>
@@ -443,13 +498,21 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
           <TouchableOpacity style={styles.refreshBtn} onPress={loadOrders}>
             <MaterialIcons name="refresh" size={20} color={Colors.textSecondary} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-            <MaterialIcons name="logout" size={18} color={Colors.textMuted} />
-          </TouchableOpacity>
+          {!isAdmin && (
+            <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+              <MaterialIcons name="logout" size={18} color={Colors.textMuted} />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
-      {orders.length === 0 ? (
+      {loadFailed && orders.length === 0 ? (
+        <View style={styles.emptyState}>
+          <MaterialIcons name="wifi-off" size={64} color={Colors.textMuted} style={{ marginBottom: Spacing.lg }} />
+          <Text style={styles.emptyTitle}>Could not load orders</Text>
+          <Text style={styles.emptySubtitle}>Check your internet, then tap the refresh button above.</Text>
+        </View>
+      ) : pending.length + preparing.length === 0 ? (
         <View style={styles.emptyState}>
           <MaterialIcons name="check-circle" size={64} color={Colors.success} style={{ marginBottom: Spacing.lg }} />
           <Text style={styles.emptyTitle}>All caught up</Text>
@@ -457,38 +520,24 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={[styles.columns, { paddingBottom: bottom + 20 }]}
+          contentContainerStyle={[styles.columns, { paddingBottom: 20 }]}
           showsVerticalScrollIndicator={false}
         >
-          {/* PENDING column */}
-          <View style={styles.column}>
-            <View style={styles.colHeader}>
-              <View style={[styles.colDot, { backgroundColor: Colors.warning }]} />
-              <Text style={styles.colTitle}>Pending</Text>
-              <View style={styles.colBadge}>
-                <Text style={styles.colBadgeText}>{pending.length}</Text>
+          {columns.map(col => (
+            <View key={col.key} style={styles.column}>
+              <View style={styles.colHeader}>
+                <View style={[styles.colDot, { backgroundColor: col.color }]} />
+                <Text style={styles.colTitle}>{col.title}</Text>
+                <View style={[styles.colBadge, { backgroundColor: col.bg }]}>
+                  <Text style={[styles.colBadgeText, { color: col.color }]}>{col.list.length}</Text>
+                </View>
               </View>
+              {col.list.length === 0
+                ? <Text style={styles.colEmpty}>{col.empty}</Text>
+                : col.list.map(renderCard)
+              }
             </View>
-            {pending.length === 0
-              ? <Text style={styles.colEmpty}>No pending orders</Text>
-              : pending.map(renderCard)
-            }
-          </View>
-
-          {/* IN KITCHEN column */}
-          <View style={styles.column}>
-            <View style={styles.colHeader}>
-              <View style={[styles.colDot, { backgroundColor: Colors.info }]} />
-              <Text style={styles.colTitle}>In kitchen</Text>
-              <View style={[styles.colBadge, { backgroundColor: Colors.infoBg }]}>
-                <Text style={[styles.colBadgeText, { color: Colors.info }]}>{preparing.length}</Text>
-              </View>
-            </View>
-            {preparing.length === 0
-              ? <Text style={styles.colEmpty}>Nothing cooking yet</Text>
-              : preparing.map(renderCard)
-            }
-          </View>
+          ))}
         </ScrollView>
       )}
 
@@ -533,7 +582,7 @@ const KitchenDisplayScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={styles.connectionLostText}>Could not reconnect to server. Check your internet connection.</Text>
           <TouchableOpacity
             style={styles.connectionLostBtn}
-            onPress={() => { setSocketLost(false); socketRef.current?.connect(); }}
+            onPress={() => { setSocketLost(false); loadOrders(); socketRef.current?.connect(); }}
           >
             <MaterialIcons name="refresh" size={18} color={Colors.white} />
             <Text style={styles.connectionLostBtnText}>Retry</Text>
@@ -643,7 +692,9 @@ const styles = StyleSheet.create({
   itemsWrap: { marginBottom: Spacing.sm },
   itemRow: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm, paddingVertical: 3 },
   itemQty: { fontSize: FontSize.lg, fontWeight: '900', color: Colors.primary, minWidth: 28, textAlign: 'right' },
-  itemName: { flex: 1, fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
+  itemExtra: { fontSize: FontSize.sm, color: Colors.textSecondary },
+  itemNote: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.warning },
+  itemName: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
 
   notesRow: {
     flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm,

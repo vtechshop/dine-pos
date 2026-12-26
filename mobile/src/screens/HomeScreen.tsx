@@ -17,8 +17,11 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useFeatureFlags } from '../context/FeatureFlagsContext';
 import TrialBanner from '../components/TrialBanner';
+import { SetupChecklist } from '../components/SetupGuide';
+import { useSetup } from '../context/SetupContext';
 import { printKOT } from '../utils/receipt';
 import { setupNotifications, notifyChatMessage } from '../utils/notifications';
+import { navigationRef } from '../utils/navigationRef';
 import { useGlobalToast } from '../context/GlobalToastContext';
 import { NotificationSvc, orderLabel } from '../services/NotificationService';
 import * as Notifications from 'expo-notifications';
@@ -55,11 +58,26 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const [deliveryToday, setDeliveryToday] = useState<DeliveryToday>({ swiggy: 0, swiggyRev: 0, zomato: 0, zomatoRev: 0 });
   const [notifUnread, setNotifUnread] = useState(0);
   const [printError, setPrintError] = useState(false);
+
+  // The alert covers the whole screen, so nothing below can be tapped while it is open: close it by
+  // itself, and leave it out on the Kitchen screen, where the order appears in the list anyway.
+  const showOrderAlert = (data: NewOrderAlert) => {
+    if (navigationRef.isReady() && navigationRef.getCurrentRoute()?.name === 'KitchenDisplay') return;
+    setNewOrderAlert(data);
+  };
+  const closeOrderAlert = useCallback(() => { setNewOrderAlert(null); setOrderBadge(0); setPrintError(false); }, []);
+  useEffect(() => {
+    if (!newOrderAlert) return;
+    const t = setTimeout(closeOrderAlert, 8000);
+    return () => clearTimeout(t);
+  }, [newOrderAlert, closeOrderAlert]);
   const [notifBlocked, setNotifBlocked] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const authRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settingsRef = useRef(settings);
   useEffect(() => { settingsRef.current = settings; }, [settings]);
+
+  const setup = useSetup();
 
   const cur = settings.currencySymbol || '₹';
   const fmt = (n: number) => `${cur}${n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -202,14 +220,14 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         incAdminBadge();
         const label = orderLabel(data.tableNumber, data.orderNumber);
         NotificationSvc.handle('new_delivery_order', 'admin', data._id || Date.now().toString(), 'Delivery order', `${label}: ${data.itemCount} item${data.itemCount !== 1 ? 's' : ''}`);
-        setNewOrderAlert(data);
+        showOrderAlert(data);
         setOrderBadge(p => p + 1);
         fetchStats();
       });
       socket.on('new_order', (data: NewOrderAlert) => {
         if (!mounted) return;
         incAdminBadge();
-        setNewOrderAlert(data);
+        showOrderAlert(data);
         setPrintError(false);
         setOrderBadge(p => p + 1);
         fetchStats();
@@ -231,7 +249,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     };
   }, [fetchStats]);
 
-  const onRefresh = useCallback(() => { setRefreshing(true); fetchStats(); }, [fetchStats]);
+  const onRefresh = useCallback(() => { setRefreshing(true); fetchStats(); setup.refresh(); }, [fetchStats, setup.refresh]);
 
   const handlePrintKOT = useCallback(async (alert: NewOrderAlert) => {
     if (!alert._id) {
@@ -255,7 +273,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   if (loading) {
     return (
       <View style={styles.loader}>
-        <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+        <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
     <ActivityIndicator size="large" color={Colors.primary} />
         <Text style={styles.loaderText}>Loading dashboard...</Text>
       </View>
@@ -273,7 +291,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+      <StatusBar barStyle="dark-content" backgroundColor={Colors.background} />
 
       {/* ── Branded fixed header ── */}
       <View style={[styles.header, { paddingTop: Spacing.md }]}>
@@ -316,6 +334,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             <MaterialIcons name="refresh" size={18} color={Colors.white} />
           </TouchableOpacity>
         )}
+
+        <SetupChecklist />
 
         {/* ── Trial banner ── */}
         {trialDaysRemaining !== null && trialDaysRemaining <= 7 && (
@@ -407,7 +427,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               <View style={styles.statHead}>
                 <MaterialIcons name={s.icon} size={16} color={s.color} />
                 <Text style={styles.statTitle} numberOfLines={1}>{s.title}</Text>
-                <MaterialIcons name="chevron-right" size={18} color={Colors.textMuted} />
+                <MaterialIcons name={setup.isOpen(s.nav) ? 'chevron-right' : 'lock'} size={setup.isOpen(s.nav) ? 18 : 14} color={Colors.textMuted} />
               </View>
               <Text style={styles.statValue}>{s.value}</Text>
             </TouchableOpacity>
@@ -462,6 +482,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           {[
             { label: 'New Bill',       icon: 'receipt' as const,            color: Colors.primary,       bg: Colors.primaryBg,             nav: 'Billing' },
             { label: 'Orders',         icon: 'receipt-long' as const,       color: Colors.success,       bg: Colors.successBg,             nav: 'Orders' },
+            { label: 'Kitchen',        icon: 'soup-kitchen' as const,       color: Colors.warning,       bg: Colors.warningBg,             nav: 'KitchenDisplay' },
+            { label: 'Shift',          icon: 'schedule' as const,           color: Colors.info,          bg: Colors.infoBg,                nav: 'ShiftScreen',   show: flags.shift !== false },
             { label: 'Online Orders',  icon: 'delivery-dining' as const,    color: Colors.swiggy,        bg: Colors.swiggyBg,               nav: 'OnlineOrders',  show: flags.aggregator },
             { label: 'Menu',           icon: 'restaurant-menu' as const,    color: Colors.warning,       bg: Colors.warningBg,             nav: 'Products' },
             { label: 'Reports',        icon: 'bar-chart' as const,          color: Colors.info,          bg: Colors.infoBg,                nav: 'Reports',       show: flags.reports !== false },
@@ -480,6 +502,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             >
               <MaterialIcons name={a.icon} size={22} color={a.color} />
               <Text style={styles.actionLabel} numberOfLines={1}>{a.label}</Text>
+              {!setup.isOpen(a.nav) && <MaterialIcons name="lock" size={14} color={Colors.textMuted} />}
             </TouchableOpacity>
           ))}
         </View>
@@ -491,14 +514,14 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         transparent
         animationType="slide"
         statusBarTranslucent
-        onRequestClose={() => { setNewOrderAlert(null); setOrderBadge(0); }}
+        onRequestClose={closeOrderAlert}
       >
-        <View style={{ marginTop: top + 8, marginHorizontal: Spacing.lg }}>
+        <TouchableOpacity style={{ flex: 1, paddingTop: top + 8, paddingHorizontal: Spacing.lg }} onPress={closeOrderAlert} activeOpacity={1} accessibilityLabel="Close new order alert">
           <View style={styles.alertBanner}>
             <View style={styles.alertBannerPulse} />
             <TouchableOpacity
               style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}
-              onPress={() => { setNewOrderAlert(null); setOrderBadge(0); setPrintError(false); navigation.navigate('Orders'); }}
+              onPress={() => { closeOrderAlert(); navigation.navigate('Orders'); }}
               activeOpacity={0.88}
             >
               <MaterialIcons name="notifications-active" size={24} color={Colors.white} />
@@ -522,7 +545,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               {printError && <View style={styles.alertPrintErrorDot} />}
             </TouchableOpacity>
           </View>
-        </View>
+        </TouchableOpacity>
       </Modal>
     </View>
   );

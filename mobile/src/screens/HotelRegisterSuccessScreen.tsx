@@ -14,10 +14,10 @@ const HotelRegisterSuccessScreen: React.FC<Props> = ({ navigation }) => {
         <MaterialIcons name="check-circle" size={72} color={Colors.success} style={styles.icon} />
         <Text style={styles.title}>Registration submitted</Text>
         <Text style={styles.body}>
-          Your hotel has been registered successfully. Our team will review your application and approve it within 24 hours.
+          Your hotel has been registered successfully. Our team will review your application within 24–48 hours.
         </Text>
         <Text style={styles.body}>
-          Once approved, you will receive your login credentials via phone or email.
+          Sign in now with the login ID and password you just chose. The app shows you step by step what to add, so we can approve your hotel.
         </Text>
       </View>
 
@@ -26,7 +26,7 @@ const HotelRegisterSuccessScreen: React.FC<Props> = ({ navigation }) => {
         onPress={() => navigation.reset({ index: 0, routes: [{ name: 'AdminLogin' }] })}
         activeOpacity={0.85}
       >
-        <Text style={styles.btnText}>Back to Login</Text>
+        <Text style={styles.btnText}>Sign in</Text>
       </TouchableOpacity>
     </View>
   );

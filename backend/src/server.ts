@@ -13,6 +13,7 @@ import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import { makeRateLimiter } from './utils/rateLimiter';
 import { setIo } from './utils/ioRegistry';
+import { menuSync, registerMenuRoom } from './utils/menuSync';
 import connectDB from './config/database';
 import { connectRedis, getRedisClient, closeRedis, redisHealthCheck, registerSubClient } from './config/redis';
 import { connectPinLimiterRedis, closePinLimiterRedis } from './utils/pinAttemptStore';
@@ -362,6 +363,9 @@ app.use('/api/sessions', _rlLocal(60, 60_000));
 app.use('/api/superadmin', _rl(60, 60_000));
 
 logger.info(process.env.NODE_ENV === 'test' ? 'Rate limiter skipped (NODE_ENV=test)' : 'Rate limiter enabled');
+
+// Saves on these routes refresh the customer menus open at that hotel
+app.use(['/api/products', '/api/categories', '/api/modifiers', '/api/settings', '/api/ai-menu'], menuSync);
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -728,6 +732,8 @@ io.on('connection', (socket) => {
       clientsInRoom: _autoRoomSize,
     });
   }
+
+  registerMenuRoom(socket);
 
   // join_hotel: admin app calls this on connect (backward-compat + customer fallback)
   socket.on('join_hotel', (hotelId: string) => {

@@ -2,11 +2,14 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useReducer,
   type ReactNode,
 } from 'react';
 import type { CartEntry, SelectedModifier } from '../types/qr.ts';
-import { cartMoney, type CartMoney } from '../utils/qrMoney.ts';
+import type { Product } from '@dinepos/shared/types';
+import { cartMoney, qrBasePrice, type CartMoney } from '../utils/qrMoney.ts';
+import { useMenu } from './MenuContext.tsx';
 
 // ── CartLineId dedup key ──────────────────────────────────────────────────────
 
@@ -33,7 +36,26 @@ type CartAction =
   | { type: 'ADD';     entry: CartEntryInput; quantity?: number; notes?: string }
   | { type: 'REMOVE';  cartLineId: string }
   | { type: 'SET_QTY'; cartLineId: string; quantity: number }
+  | { type: 'SYNC_MENU'; products: Product[] }
   | { type: 'CLEAR' };
+
+// The menu was updated: the line stays in the cart, at today's price (the server bills that price).
+// A dish, size or add-on that is no longer on the menu is left exactly as it was.
+function atCurrentPrice(item: CartEntry, products: Product[]): CartEntry {
+  const product = products.find(p => p._id === item.productId);
+  if (!product) return item;
+  const price = item.variantId
+    ? product.variants?.find(v => v._id === item.variantId)?.price ?? item.price
+    : qrBasePrice(product);
+  const groups = (product.modifierGroups ?? []) as { _id: string; options?: { _id: string; price: number }[] }[];
+  const selectedModifiers = item.selectedModifiers?.map(m => {
+    const now = groups.find(g => g?._id === m.modifierGroupId)?.options?.find(o => o._id === m.modifierOptionId)?.price ?? m.modifierPrice;
+    return now === m.modifierPrice ? m : { ...m, modifierPrice: now, modifierTotal: now };
+  });
+  const modifierTotal = (selectedModifiers ?? []).reduce((s, m) => s + m.modifierPrice, 0);
+  if (price === item.price && modifierTotal === item.modifierTotal && product.taxPercent === item.taxPercent) return item;
+  return { ...item, price, modifierTotal, selectedModifiers, taxPercent: product.taxPercent };
+}
 
 function calcTotals(items: CartEntry[]) {
   return {
@@ -87,6 +109,10 @@ function cartReducer(state: CartState, action: CartAction): CartState {
       }
       return { items: next, ...calcTotals(next) };
     }
+    case 'SYNC_MENU': {
+      const next = state.items.map(i => atCurrentPrice(i, action.products));
+      return next.every((i, idx) => i === state.items[idx]) ? state : { items: next, ...calcTotals(next) };
+    }
     case 'CLEAR':
       return { items: [], ...calcTotals([]) };
     default:
@@ -111,6 +137,9 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(cartReducer, { items: [], ...calcTotals([]) });
+  const { products } = useMenu();
+
+  useEffect(() => { dispatch({ type: 'SYNC_MENU', products }); }, [products]);
 
   const addItem = useCallback(
     (entry: CartEntryInput, quantity?: number, notes?: string) =>

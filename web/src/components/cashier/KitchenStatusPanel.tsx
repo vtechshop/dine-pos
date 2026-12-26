@@ -12,11 +12,13 @@ import type { KDSOrder } from '../../types';
 const KITCHEN_STATUSES: readonly string[] = ['pending', 'preparing', 'ready'];
 
 // Cashiers can't read the kitchen screen's own list (/orders/kitchen is kitchen/admin
-// only), so build the same view from the cashier order list: active kitchen orders, oldest first.
+// only), so build the same view from the cashier order list: active kitchen orders of the last
+// 24 hours (as kitchen staff see), oldest first.
 async function fetchKitchenView(): Promise<KDSOrder[]> {
   const orders = await fetchCashierOrders();
+  const since = Date.now() - 24 * 60 * 60 * 1000;
   return orders
-    .filter(o => KITCHEN_STATUSES.includes(o.status))
+    .filter(o => KITCHEN_STATUSES.includes(o.status) && new Date(o.createdAt).getTime() >= since)
     .map(o => ({
       _id: o._id,
       orderNumber: o.orderNumber,

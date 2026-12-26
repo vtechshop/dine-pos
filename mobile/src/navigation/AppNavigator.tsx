@@ -15,6 +15,8 @@ import { useBadgeCount, BADGE_KEYS, formatBadge } from '../hooks/useBadgeCount';
 import { SyncProvider } from '../context/SyncContext';
 import { RemoteConfigProvider } from '../context/RemoteConfigContext';
 import { FeatureFlagsProvider } from '../context/FeatureFlagsContext';
+import { SetupProvider, useSetup } from '../context/SetupContext';
+import { SetupGate } from '../components/SetupGuide';
 
 import SplashScreen from '../screens/SplashScreen';
 import ForceUpdateScreen from '../screens/ForceUpdateScreen';
@@ -61,6 +63,7 @@ import CustomersScreen from '../screens/CustomersScreen';
 import IngredientsScreen from '../screens/IngredientsScreen';
 import SubscriptionExpiredScreen from '../screens/SubscriptionExpiredScreen';
 import TrustedDevicesScreen from '../screens/TrustedDevicesScreen';
+import ChangePasswordScreen from '../screens/ChangePasswordScreen';
 import OnlineOrdersScreen from '../screens/OnlineOrdersScreen';
 import LoyaltyProgramScreen from '../screens/LoyaltyProgramScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
@@ -112,20 +115,26 @@ const TAB_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
   Settings: 'settings',
 };
 
+const setupGate = ({ route, navigation, children }: { route: { name: string }; navigation: any; children: React.ReactElement }) => (
+  <SetupGate route={route.name} navigation={navigation}>{children}</SetupGate>
+);
+
 // ── Admin Tab Navigator ───────────────────────────────────────────────────────
 const TabNavigator = () => {
   const { width } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const isSmall = width < 380;
   const { count: adminOrderBadge } = useBadgeCount(BADGE_KEYS.adminOrders);
+  const { isOpen } = useSetup();
 
   return (
     <Tab.Navigator
+      screenLayout={setupGate}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarIcon: ({ color, focused }) => (
           <MaterialIcons
-            name={TAB_ICONS[route.name] || 'circle'}
+            name={isOpen(route.name) ? TAB_ICONS[route.name] || 'circle' : 'lock'}
             size={focused ? 26 : 22}
             color={color}
           />
@@ -288,8 +297,9 @@ const AppNavigator = () => {
     <RemoteConfigProvider>
     <FeatureFlagsProvider>
     <SyncProvider>
+    <SetupProvider>
     <NavigationContainer ref={navigationRef} linking={LINKING}>
-      <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right', gestureEnabled: true, gestureDirection: 'horizontal', contentStyle: { backgroundColor: Colors.background } }}>
+      <Stack.Navigator screenLayout={setupGate} screenOptions={{ headerShown: false, animation: 'slide_from_right', gestureEnabled: true, gestureDirection: 'horizontal', contentStyle: { backgroundColor: Colors.background } }}>
         {!isLoggedIn ? (
           <>
             <Stack.Screen name="Splash"               component={SplashScreen}               options={{ contentStyle: safeTop }} />
@@ -331,6 +341,11 @@ const AppNavigator = () => {
             <Stack.Screen name="Products"   component={ProductsScreen}    options={{ contentStyle: safeTop }} />
             {/* Admin also opens Bill History (Home → Today's Orders / Dine In / Takeaway). It was only in the staff stack. */}
             <Stack.Screen name="BillHistory" component={BillHistoryScreen} options={{ contentStyle: safeTop }} />
+            {/* Counter payments need an open shift, so the admin can open one too (as on the web). */}
+            <Stack.Screen name="ShiftScreen"      component={ShiftScreen}      options={{ contentStyle: safeTop }} />
+            <Stack.Screen name="CashDrawerScreen" component={CashDrawerScreen} options={{ contentStyle: safeTop }} />
+            {/* Kitchen orders for the admin (Home → Kitchen), as on the web */}
+            <Stack.Screen name="KitchenDisplay" component={KitchenDisplayScreen} options={{ contentStyle: safeTop }} />
             <Stack.Screen name="TableLayout"  component={TableLayoutScreen}  options={{ contentStyle: safeTop }} />
             <Stack.Screen name="Reservations" component={ReservationScreen}  options={{ contentStyle: safeTop }} />
             <Stack.Screen name="Expenses"     component={ExpenseScreen}      options={{ contentStyle: safeTop }} />
@@ -341,6 +356,7 @@ const AppNavigator = () => {
             <Stack.Screen name="WaiterManagement"    component={WaiterManagementScreen}    options={{ contentStyle: safeTop }} />
             <Stack.Screen name="CashierManagement"   component={CashierManagementScreen}   options={{ contentStyle: safeTop }} />
             <Stack.Screen name="TrustedDevices"      component={TrustedDevicesScreen}      options={{ contentStyle: safeTop }} />
+            <Stack.Screen name="ChangePassword"      component={ChangePasswordScreen}      options={{ contentStyle: safeTop }} />
             <Stack.Screen name="SubscriptionExpired" component={SubscriptionExpiredScreen} options={{ contentStyle: { backgroundColor: Colors.primary }, gestureEnabled: false }} />
             <Stack.Screen name="OnlineOrders"        component={(p: any) => <ErrorBoundary><OnlineOrdersScreen {...p} /></ErrorBoundary>} options={{ contentStyle: safeTop }} />
             <Stack.Screen name="LoyaltyProgram"      component={LoyaltyProgramScreen}      options={{ contentStyle: safeTop }} />
@@ -391,6 +407,7 @@ const AppNavigator = () => {
         )}
       </Stack.Navigator>
     </NavigationContainer>
+    </SetupProvider>
     </SyncProvider>
     </FeatureFlagsProvider>
     </RemoteConfigProvider>

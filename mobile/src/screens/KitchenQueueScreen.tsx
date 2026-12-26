@@ -98,6 +98,7 @@ const KitchenQueueScreen: React.FC<Props> = ({ navigation }) => {
     const secs = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000)); // device clock may be behind the server
     const m = Math.floor(secs / 60);
     const s = secs % 60;
+    if (m >= 60) return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 

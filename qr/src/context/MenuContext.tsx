@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -8,6 +9,7 @@ import {
 import type { Category, FeatureFlags, Product } from '@dinepos/shared/types';
 import { fetchMenu, type MenuResponse } from '../api/menu.ts';
 import { ApiError } from '../api/client.ts';
+import { useMenuSync } from '../hooks/useMenuSync.ts';
 
 interface HotelInfo {
   _id:             string;
@@ -48,7 +50,7 @@ export function MenuProvider({
     activeCategoryId: null,
   });
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!hotelId) return;
 
     fetchMenu(hotelId)
@@ -56,6 +58,7 @@ export function MenuProvider({
         setState((prev) => ({
           ...prev,
           loading: false,
+          error:   null,
           hotel: {
             _id:            data.hotel._id,
             name:           data.hotel.name,
@@ -66,11 +69,15 @@ export function MenuProvider({
           categories:       data.categories,
           products:         data.products,
           bestsellerIds:    data.bestsellerIds,
-          activeCategoryId: data.categories[0]?._id ?? null,
+          // Keep the category the guest is reading, unless it is gone
+          activeCategoryId: data.categories.some((c) => c._id === prev.activeCategoryId)
+            ? prev.activeCategoryId
+            : data.categories[0]?._id ?? null,
         }));
       })
       .catch((err: unknown) => {
-        setState((prev) => ({
+        // A failed refresh keeps the menu already on screen
+        setState((prev) => prev.hotel ? prev : ({
           ...prev,
           loading: false,
           error: err instanceof ApiError && (err.status === 400 || err.status === 404)
@@ -79,6 +86,9 @@ export function MenuProvider({
         }));
       });
   }, [hotelId]);
+
+  useEffect(() => { load(); }, [load]);
+  useMenuSync(hotelId, load);
 
   const setActiveCategoryId = (id: string) =>
     setState((prev) => ({ ...prev, activeCategoryId: id }));

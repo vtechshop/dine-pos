@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator,
+  View, Text, TextInput, TextInputProps, TouchableOpacity, StyleSheet,
+  ScrollView, KeyboardAvoidingView, ActivityIndicator,
 } from 'react-native';
 import Modal from '../components/KeyboardSafeModal';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -9,7 +9,10 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, BusinessType } from '../types';
 import { showAlert } from '../utils/alert';
 import { Colors } from '../utils/constants';
-import { registerHotel } from '../services/api';
+import { registerHotel, checkLoginId } from '../services/api';
+import {
+  cleanLoginId, loginIdProblem, passwordProblem, LOGIN_ID_MIN, LOGIN_ID_MAX, PASSWORD_MAX,
+} from '../utils/ownerLogin';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HotelRegister'>;
 
@@ -30,6 +33,38 @@ const BUSINESS_TYPES: { value: BusinessType; label: string }[] = [
   { value: 'both',          label: 'Veg & Non-Veg' },
 ];
 
+type FieldProps = TextInputProps & {
+  label: string;
+  icon: keyof typeof MaterialIcons.glyphMap;
+  right?: React.ReactNode;
+};
+
+const Field: React.FC<FieldProps> = ({ label, icon, right, ...input }) => {
+  const [focused, setFocused] = useState(false);
+  return (
+    <>
+      <Text style={styles.label}>{label}</Text>
+      <View style={[styles.inputWrap, focused && styles.inputFocused]}>
+        <MaterialIcons name={icon} size={20} color={focused ? Colors.primary : Colors.textSecondary} />
+        <TextInput
+          style={styles.input}
+          placeholderTextColor={Colors.textMuted}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          {...input}
+        />
+        {right}
+      </View>
+    </>
+  );
+};
+
+const EyeButton: React.FC<{ testID: string; shown: boolean; onPress: () => void }> = ({ testID, shown, onPress }) => (
+  <TouchableOpacity testID={testID} onPress={onPress} hitSlop={12} accessibilityLabel={shown ? 'Hide password' : 'Show password'}>
+    <MaterialIcons name={shown ? 'visibility-off' : 'visibility'} size={20} color={Colors.textSecondary} />
+  </TouchableOpacity>
+);
+
 const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
   const [hotelName, setHotelName]     = useState('');
   const [ownerName, setOwnerName]     = useState('');
@@ -41,12 +76,41 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
   const [loading, setLoading]         = useState(false);
   const [pickerVisible, setPickerVisible] = useState(false);
 
-  const [nameFocus, setNameFocus]   = useState(false);
-  const [ownerFocus, setOwnerFocus] = useState(false);
-  const [phoneFocus, setPhoneFocus] = useState(false);
-  const [emailFocus, setEmailFocus] = useState(false);
-  const [stateFocus, setStateFocus] = useState(false);
-  const [cityFocus, setCityFocus]   = useState(false);
+  const [loginId, setLoginId]         = useState('');
+  const [password, setPassword]       = useState('');
+  const [confirm, setConfirm]         = useState('');
+  const [showPw, setShowPw]           = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  // null while unknown, so nothing is shown
+  const [idCheck, setIdCheck] = useState<{ id: string; ok: boolean; message?: string } | null>(null);
+
+  useEffect(() => {
+    if (loginIdProblem(loginId)) { setIdCheck(null); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      checkLoginId(loginId)
+        .then(r => { if (live) setIdCheck({ id: loginId, ok: r.available, message: r.message }); })
+        .catch(() => { if (live) setIdCheck(null); }); // the server checks again on submit
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [loginId]);
+
+  const checked = idCheck?.id === loginId ? idCheck : null;
+  const idError = (loginId ? loginIdProblem(loginId) : null)
+    || (checked && !checked.ok ? checked.message || 'This login ID is already taken' : null);
+
+  // The login screen trims the password, so one with a space at either end could never sign in.
+  const pwError = (password ? passwordProblem(password) : null)
+    || (password !== password.trim() ? 'Password cannot start or end with a space' : null)
+    || (confirm && confirm !== password ? 'Passwords do not match' : null);
+
+  // Accept pasted "+91 98765 43210" / "098765 43210": keep the 10-digit number.
+  const onPhone = (text: string) => {
+    let digits = text.replace(/\D/g, '');
+    if (digits.length > 10 && digits.startsWith('91')) digits = digits.slice(2);
+    if (digits.length > 10 && digits.startsWith('0'))  digits = digits.slice(1);
+    setPhone(digits.slice(0, 10));
+  };
 
   const selectedType = BUSINESS_TYPES.find(t => t.value === businessType);
 
@@ -58,6 +122,10 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
     if (!businessType)                        { showAlert('Required', 'Please select a business type.');           return; }
     if (!stateVal.trim())                    { showAlert('Required', 'State is required.');                       return; }
     if (!city.trim())                        { showAlert('Required', 'City is required.');                        return; }
+    const idProblem = loginIdProblem(loginId) || idError;
+    if (idProblem)                           { showAlert('Login ID', idProblem);                                 return; }
+    const pwProblem = passwordProblem(password) || pwError || (confirm !== password ? 'Passwords do not match' : null);
+    if (pwProblem)                           { showAlert('Password', pwProblem);                                 return; }
 
     setLoading(true);
     try {
@@ -69,6 +137,8 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
         businessType: businessType as BusinessType,
         state:        stateVal.trim(),
         city:         city.trim(),
+        loginId,
+        password,
       });
       navigation.replace('HotelRegisterSuccess');
     } catch (e: any) {
@@ -79,7 +149,8 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    // Android draws edge to edge, so the window does not shrink for the keyboard by itself.
+    <KeyboardAvoidingView style={styles.root} behavior="padding">
       <View testID="screen-hotel-register" style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <MaterialIcons name="arrow-back" size={22} color={Colors.surface} />
@@ -90,67 +161,27 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Text style={styles.subTitle}>Fill in your business details to get started</Text>
 
-        <Text style={styles.label}>Business Name *</Text>
-        <View style={[styles.inputWrap, nameFocus && styles.inputFocused]}>
-          <MaterialIcons name="storefront" size={20} color={nameFocus ? Colors.primary : Colors.textSecondary} />
-          <TextInput
-            style={styles.input}
-            placeholder="Your restaurant / hotel name"
-            placeholderTextColor={Colors.textMuted}
-            value={hotelName}
-            onChangeText={setHotelName}
-            onFocus={() => setNameFocus(true)}
-            onBlur={() => setNameFocus(false)}
-            autoCapitalize="words"
-          />
-        </View>
-
-        <Text style={styles.label}>Owner Name *</Text>
-        <View style={[styles.inputWrap, ownerFocus && styles.inputFocused]}>
-          <MaterialIcons name="person-outline" size={20} color={ownerFocus ? Colors.primary : Colors.textSecondary} />
-          <TextInput
-            style={styles.input}
-            placeholder="Full name of the owner"
-            placeholderTextColor={Colors.textMuted}
-            value={ownerName}
-            onChangeText={setOwnerName}
-            onFocus={() => setOwnerFocus(true)}
-            onBlur={() => setOwnerFocus(false)}
-            autoCapitalize="words"
-          />
-        </View>
-
-        <Text style={styles.label}>Mobile Number *</Text>
-        <View style={[styles.inputWrap, phoneFocus && styles.inputFocused]}>
-          <MaterialIcons name="phone" size={20} color={phoneFocus ? Colors.primary : Colors.textSecondary} />
-          <TextInput
-            style={styles.input}
-            placeholder="10-digit mobile number"
-            placeholderTextColor={Colors.textMuted}
-            value={phone}
-            onChangeText={t => setPhone(t.replace(/\D/g, '').slice(0, 10))}
-            onFocus={() => setPhoneFocus(true)}
-            onBlur={() => setPhoneFocus(false)}
-            keyboardType="phone-pad"
-            maxLength={10}
-          />
-        </View>
-
-        <Text style={styles.label}>Email *</Text>
-        <View style={[styles.inputWrap, emailFocus && styles.inputFocused]}>
-          <MaterialIcons name="email" size={20} color={emailFocus ? Colors.primary : Colors.textSecondary} />
-          <TextInput
-            style={styles.input}
-            placeholder="owner@example.com"
-            placeholderTextColor={Colors.textMuted}
-            value={email}
-            onChangeText={setEmail}
-            onFocus={() => setEmailFocus(true)}
-            onBlur={() => setEmailFocus(false)}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
-        </View>
+        <Field
+          label="Business Name *" icon="storefront" testID="reg-hotel-name"
+          placeholder="Your restaurant / hotel name"
+          value={hotelName} onChangeText={setHotelName} autoCapitalize="words"
+        />
+        <Field
+          label="Owner Name *" icon="person-outline" testID="reg-owner-name"
+          placeholder="Full name of the owner"
+          value={ownerName} onChangeText={setOwnerName} autoCapitalize="words"
+        />
+        <Field
+          label="Mobile Number *" icon="phone" testID="reg-phone"
+          placeholder="10-digit mobile number"
+          value={phone} onChangeText={onPhone} keyboardType="phone-pad"
+        />
+        <Field
+          label="Email *" icon="email" testID="reg-email"
+          placeholder="owner@example.com"
+          value={email} onChangeText={setEmail}
+          keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+        />
 
         <Text style={styles.label}>Business Type *</Text>
         <TouchableOpacity
@@ -165,37 +196,52 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
           <MaterialIcons name="expand-more" size={20} color={Colors.textSecondary} />
         </TouchableOpacity>
 
-        <Text style={styles.label}>State *</Text>
-        <View style={[styles.inputWrap, stateFocus && styles.inputFocused]}>
-          <MaterialIcons name="location-on" size={20} color={stateFocus ? Colors.primary : Colors.textSecondary} />
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. Tamil Nadu"
-            placeholderTextColor={Colors.textMuted}
-            value={stateVal}
-            onChangeText={setStateVal}
-            onFocus={() => setStateFocus(true)}
-            onBlur={() => setStateFocus(false)}
-            autoCapitalize="words"
-          />
+        <Field
+          label="State *" icon="location-on" testID="reg-state"
+          placeholder="e.g. Tamil Nadu"
+          value={stateVal} onChangeText={setStateVal} autoCapitalize="words"
+        />
+        <Field
+          label="City *" icon="location-city" testID="reg-city"
+          placeholder="e.g. Chennai"
+          value={city} onChangeText={setCity} autoCapitalize="words"
+        />
+
+        <View style={styles.loginSection}>
+          <Text style={styles.sectionTitle}>Your login</Text>
+          <Text style={styles.hint}>You will sign in with this ID and password. You can also use your email.</Text>
         </View>
 
-        <Text style={styles.label}>City *</Text>
-        <View style={[styles.inputWrap, cityFocus && styles.inputFocused]}>
-          <MaterialIcons name="location-city" size={20} color={cityFocus ? Colors.primary : Colors.textSecondary} />
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. Chennai"
-            placeholderTextColor={Colors.textMuted}
-            value={city}
-            onChangeText={setCity}
-            onFocus={() => setCityFocus(true)}
-            onBlur={() => setCityFocus(false)}
-            autoCapitalize="words"
-          />
-        </View>
+        <Field
+          label="Login ID (Admin ID) *" icon="badge" testID="reg-login-id"
+          placeholder="e.g. abcrestaurant"
+          value={loginId} onChangeText={t => setLoginId(cleanLoginId(t))}
+          autoCapitalize="none" autoCorrect={false} autoComplete="username-new"
+        />
+        <Text testID="reg-login-id-msg" style={[styles.hint, idError ? styles.hintError : checked?.ok && styles.hintOk]}>
+          {idError || (checked?.ok ? 'Available' : `${LOGIN_ID_MIN}–${LOGIN_ID_MAX} letters or numbers`)}
+        </Text>
+
+        <Field
+          label="Password *" icon="lock-outline" testID="reg-password"
+          placeholder="At least 8 characters"
+          value={password} onChangeText={setPassword} maxLength={PASSWORD_MAX}
+          secureTextEntry={!showPw} autoCapitalize="none" autoCorrect={false} autoComplete="password-new"
+          right={<EyeButton testID="reg-show-password" shown={showPw} onPress={() => setShowPw(v => !v)} />}
+        />
+        <Field
+          label="Confirm Password *" icon="lock-outline" testID="reg-confirm"
+          placeholder="Type it again"
+          value={confirm} onChangeText={setConfirm} maxLength={PASSWORD_MAX}
+          secureTextEntry={!showConfirm} autoCapitalize="none" autoCorrect={false} autoComplete="password-new"
+          right={<EyeButton testID="reg-show-confirm" shown={showConfirm} onPress={() => setShowConfirm(v => !v)} />}
+        />
+        <Text testID="reg-password-msg" style={[styles.hint, pwError && styles.hintError]}>
+          {pwError || 'At least 8 characters, with letters and numbers'}
+        </Text>
 
         <TouchableOpacity
+          testID="reg-submit"
           style={[styles.submitBtn, loading && styles.submitDisabled]}
           onPress={handleSubmit}
           disabled={loading}
@@ -206,6 +252,10 @@ const HotelRegisterScreen: React.FC<Props> = ({ navigation }) => {
             : <Text style={styles.submitText}>Register Hotel</Text>
           }
         </TouchableOpacity>
+
+        <Text style={[styles.hint, styles.reviewNote]}>
+          We'll review your details within 24–48 hours.
+        </Text>
 
         <TouchableOpacity style={styles.loginRow} onPress={() => navigation.reset({ index: 0, routes: [{ name: 'AdminLogin' }] })}>
           <Text style={styles.loginText}>Already registered? </Text>
@@ -279,10 +329,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 12,
-    paddingVertical: 12,
   },
   inputFocused: { borderColor: Colors.primary },
-  input:        { flex: 1, fontSize: 14, color: Colors.text, marginLeft: 10, padding: 0 },
+  // Vertical padding is on the input, not the box: Android scrolls only the input itself above the
+  // keyboard, so padding on the box would stay hidden behind it.
+  input:        { flex: 1, fontSize: 14, color: Colors.text, marginLeft: 10, paddingHorizontal: 0, paddingTop: 12, paddingBottom: 14 },
+  loginSection: { borderTopWidth: 1, borderTopColor: Colors.border, marginTop: 24, paddingTop: 16 },
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: Colors.text },
+  hint:         { fontSize: 12, color: Colors.textSecondary, marginTop: 5 },
+  hintError:    { color: Colors.danger },
+  hintOk:       { color: Colors.success, fontWeight: '600' },
+  reviewNote:   { textAlign: 'center', marginTop: 12 },
   submitBtn:    {
     backgroundColor: Colors.primary,
     borderRadius: 10,

@@ -10,7 +10,7 @@ import { RootStackParamList } from '../types';
 import { showAlert } from '../utils/alert';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { adminLogin, getSettings, requestCredentialReset, checkResetStatus, registerDevice, saveRefreshToken, superAdminLogin, setSuperAdminCredentials } from '../services/api';
+import { adminLogin, getSettings, requestPasswordReset, registerDevice, saveRefreshToken, superAdminLogin, setSuperAdminCredentials } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useFeatureFlags } from '../context/FeatureFlagsContext';
 import { INSTALLED_VERSION, deviceLabel, osLabel } from '../utils/appVersion';
@@ -51,10 +51,10 @@ const AdminLoginScreen: React.FC<Props> = ({ navigation, route }) => {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [forgotModal, setForgotModal]     = useState(false);
-  const [forgotStep, setForgotStep]       = useState<'input' | 'sent' | 'done'>('input');
-  const [forgotPhone, setForgotPhone]     = useState('');
+  const [forgotId, setForgotId]           = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
-  const [resetAdminId, setResetAdminId]   = useState('');
+  const [forgotError, setForgotError]     = useState('');
+  const [forgotDone, setForgotDone]       = useState('');
 
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const shake = () => Animated.sequence([
@@ -143,70 +143,63 @@ const AdminLoginScreen: React.FC<Props> = ({ navigation, route }) => {
     } finally { setLoading(false); }
   };
 
-  const openForgot = () => { setForgotStep('input'); setForgotPhone(''); setResetAdminId(''); setForgotModal(true); };
-
-  const handleSendReset = async () => {
-    if (forgotPhone.trim().length !== 10) { showAlert('Error', 'Enter a valid 10-digit phone'); return; }
-    setForgotLoading(true);
-    try { await requestCredentialReset(forgotPhone.trim()); setForgotStep('sent'); }
-    catch (e: any) { showAlert('Error', e.message); }
-    finally { setForgotLoading(false); }
+  // Same flow as the web sign-in page: the request goes to DinePOS support (Super Admin), who
+  // resets the password and gives the new one on the registered mobile number.
+  const openForgot = () => {
+    setForgotId(userId.trim());
+    setForgotError(''); setForgotDone('');
+    setForgotModal(true);
   };
 
-  const handleCheckReset = async () => {
-    setForgotLoading(true);
-    try {
-      const r = await checkResetStatus(forgotPhone.trim());
-      if (r.resetFulfilledAt) { setResetAdminId(r.adminId || ''); setForgotStep('done'); }
-      else showAlert('Pending', 'Not updated yet. Try again later.');
-    } catch (e: any) { showAlert('Error', e.message); }
+  const handleSendReset = async () => {
+    if (!forgotId.trim()) { setForgotError('Enter your Admin ID, email or registered mobile number.'); return; }
+    setForgotLoading(true); setForgotError('');
+    try { setForgotDone((await requestPasswordReset(forgotId.trim())).message); }
+    catch (e: any) { setForgotError(e.message || 'Could not send the request. Please try again.'); }
     finally { setForgotLoading(false); }
   };
 
   const forgotContent = () => {
-    if (forgotStep === 'input') return (
+    if (forgotDone) return (
       <>
-        <Text style={styles.modalTitle}>Reset Credentials</Text>
-        <Text style={styles.modalDesc}>Enter your registered phone number. We'll notify the admin.</Text>
-        <View style={styles.modalInput}>
-          <MaterialIcons name="phone" size={20} color={Colors.textSecondary} />
-          <TextInput style={styles.modalInputText} placeholder="10-digit phone" placeholderTextColor={Colors.textMuted} value={forgotPhone} onChangeText={setForgotPhone} keyboardType="phone-pad" maxLength={10} />
+        <View style={styles.modalIconWrap}><MaterialIcons name="check-circle" size={52} color={Colors.success} /></View>
+        <Text style={styles.modalTitle}>Request sent</Text>
+        <Text style={styles.modalDesc}>{forgotDone}</Text>
+        <View style={styles.modalActions}>
+          <TouchableOpacity style={styles.btnFilled} onPress={() => setForgotModal(false)}>
+            <Text style={styles.btnFilledTxt}>Back to sign in</Text>
+          </TouchableOpacity>
         </View>
+      </>
+    );
+    return (
+      <>
+        <Text style={styles.modalTitle}>Forgot password?</Text>
+        <Text style={styles.modalDesc}>We'll send a reset request to DinePOS support. They will give you a new password on your registered mobile.</Text>
+        <View style={[styles.modalInput, !!forgotError && { borderColor: Colors.danger }]}>
+          <TextInput
+            style={styles.modalInputText}
+            placeholder="Admin ID, email or mobile"
+            accessibilityLabel="Admin ID, email or registered mobile number"
+            placeholderTextColor={Colors.textMuted}
+            value={forgotId}
+            onChangeText={(v) => { setForgotId(v); setForgotError(''); }}
+            autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={60}
+            returnKeyType="send"
+            onSubmitEditing={handleSendReset}
+          />
+        </View>
+        {!!forgotError && <Text style={styles.modalError}>{forgotError}</Text>}
         <View style={styles.modalActions}>
           <TouchableOpacity style={styles.btnOutline} onPress={() => setForgotModal(false)}>
             <Text style={styles.btnOutlineTxt}>Cancel</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.btnFilled} onPress={handleSendReset} disabled={forgotLoading}>
-            {forgotLoading ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.btnFilledTxt}>Send Request</Text>}
+            {forgotLoading ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.btnFilledTxt}>Send request</Text>}
           </TouchableOpacity>
         </View>
-      </>
-    );
-    if (forgotStep === 'sent') return (
-      <>
-        <View style={styles.modalIconWrap}><MaterialIcons name="mark-email-read" size={52} color={Colors.success} /></View>
-        <Text style={styles.modalTitle}>Request sent</Text>
-        <Text style={styles.modalDesc}>The admin will update your credentials. Tap Check Status when ready.</Text>
-        <TouchableOpacity style={[styles.btnFilled, { marginTop: Spacing.lg }]} onPress={handleCheckReset} disabled={forgotLoading}>
-          {forgotLoading ? <ActivityIndicator size="small" color={Colors.white} /> : <Text style={styles.btnFilledTxt}>Check Status</Text>}
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.btnOutline, { marginTop: Spacing.sm }]} onPress={() => setForgotModal(false)}>
-          <Text style={styles.btnOutlineTxt}>Close</Text>
-        </TouchableOpacity>
-      </>
-    );
-    return (
-      <>
-        <View style={styles.modalIconWrap}><MaterialIcons name="check-circle" size={52} color={Colors.success} /></View>
-        <Text style={styles.modalTitle}>Credentials ready</Text>
-        <View style={styles.credBox}>
-          <Text style={styles.credLabel}>Your Admin ID</Text>
-          <Text style={styles.credValue}>{resetAdminId}</Text>
-          <Text style={styles.credNote}>Contact admin for your new password.</Text>
-        </View>
-        <TouchableOpacity style={styles.btnFilled} onPress={() => { setUserId(resetAdminId); setForgotModal(false); }}>
-          <Text style={styles.btnFilledTxt}>Use This ID</Text>
-        </TouchableOpacity>
       </>
     );
   };
@@ -217,9 +210,9 @@ const AdminLoginScreen: React.FC<Props> = ({ navigation, route }) => {
 
       {/* Forgot Modal */}
       <Modal visible={forgotModal} transparent animationType="fade" onRequestClose={() => setForgotModal(false)}>
-        <View style={styles.overlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
           <View style={styles.modal}>{forgotContent()}</View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -296,7 +289,7 @@ const AdminLoginScreen: React.FC<Props> = ({ navigation, route }) => {
 
           <TouchableOpacity testID="btn-forgot" style={styles.forgotRow} onPress={openForgot}>
             <MaterialIcons name="help-outline" size={15} color={Colors.textMuted} />
-            <Text style={styles.forgotText}>Forgot your password?</Text>
+            <Text style={styles.forgotText}>Forgot password?</Text>
           </TouchableOpacity>
         </Animated.View>
 
@@ -347,10 +340,7 @@ const styles = StyleSheet.create({
   btnOutlineTxt: { color: Colors.textSecondary, fontSize: FontSize.md, fontWeight: '600' },
   btnFilled: { flex: 1, paddingVertical: 13, borderRadius: BorderRadius.md, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', minHeight: 46 },
   btnFilledTxt: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
-  credBox: { backgroundColor: Colors.background, borderRadius: BorderRadius.md, padding: Spacing.lg, marginBottom: Spacing.xl, alignItems: 'center' },
-  credLabel: { color: Colors.textSecondary, fontSize: FontSize.sm, marginBottom: 4 },
-  credValue: { color: Colors.text, fontSize: FontSize.xxl, fontWeight: '800', marginBottom: 6 },
-  credNote: { color: Colors.textMuted, fontSize: FontSize.sm, textAlign: 'center' },
+  modalError: { color: Colors.danger, fontSize: FontSize.sm, marginTop: -Spacing.md, marginBottom: Spacing.lg },
 });
 
 export default AdminLoginScreen;
