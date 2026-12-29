@@ -10,6 +10,7 @@ import {
 } from '../api/tables';
 import { fetchSessionBill, markGuestLeft, closeSession } from '../api/billing';
 import { cancelOrder } from '../api/orders';
+import { ApiError } from '../api/client';
 import { sumDue } from '../utils/counterBilling';
 import { useSettings } from '../context/SettingsContext';
 import type { BillingOrder } from '../types';
@@ -270,6 +271,8 @@ function ReleaseDialog({ table, sym, onDone, onCancel }: {
   const [plan, setPlan]       = useState<ReleasePlan | null>(null);
   const [err, setErr]         = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  // Server said a bill is still unpaid: show it, and the next press frees the table anyway.
+  const [unpaidMsg, setUnpaidMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let off = false;
@@ -308,10 +311,19 @@ function ReleaseDialog({ table, sym, onDone, onCancel }: {
           try { await markGuestLeft(plan.sessionId, gid); }
           catch (e) { if (!(e instanceof Error && /already/i.test(e.message))) throw e; }
         }
-        await closeSession(plan.sessionId);
+        await closeSession(plan.sessionId, { freeTable: true });
       } else {
-        // Marked occupied without a dining session — just flip the status
-        await setTableStatus(table._id, 'available');
+        // No dining session — free it by hand (stays busy after payment until someone does)
+        try {
+          await setTableStatus(table._id, 'available', { force: !!unpaidMsg });
+        } catch (e) {
+          if (e instanceof ApiError && e.code === 'UNPAID_BILL') {
+            setUnpaidMsg(e.message);
+            setWorking(false);
+            return;
+          }
+          throw e;
+        }
       }
       onDone();
     } catch (e) {
@@ -355,6 +367,11 @@ function ReleaseDialog({ table, sym, onDone, onCancel }: {
             </>
           )
         )}
+        {unpaidMsg && (
+          <p data-testid="release-unpaid" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            {unpaidMsg} The bill stays in Pending Bills.
+          </p>
+        )}
         {err && <p className="mb-4 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-600">{err}</p>}
         <div className="flex justify-end gap-2">
           <button onClick={onCancel} disabled={working}
@@ -363,7 +380,7 @@ function ReleaseDialog({ table, sym, onDone, onCancel }: {
           </button>
           <button onClick={() => void confirm()} disabled={!plan || working}
             className={`rounded-lg px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 ${nothingOwed ? 'bg-action hover:bg-action-press' : 'bg-red-600 hover:bg-red-700'}`}>
-            {working ? 'Releasing…' : 'Mark Available'}
+            {working ? 'Releasing…' : unpaidMsg ? 'Free anyway' : 'Mark Available'}
           </button>
         </div>
       </div>

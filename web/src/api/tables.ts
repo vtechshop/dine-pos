@@ -43,10 +43,11 @@ export async function updateTable(
 }
 
 /** Set a table's status. The server refuses 'available' while a session is open (close it instead). */
-export async function setTableStatus(id: string, status: Table['status']): Promise<Table> {
+export async function setTableStatus(id: string, status: Table['status'], opts: { force?: boolean } = {}): Promise<Table> {
   return apiFetch<Table>(`/tables/${id}/status`, {
     method: 'PATCH',
-    body: JSON.stringify({ status }),
+    // force: free it even with an unpaid bill (the server first answers 409 UNPAID_BILL)
+    body: JSON.stringify(opts.force ? { status, force: true } : { status }),
   });
 }
 

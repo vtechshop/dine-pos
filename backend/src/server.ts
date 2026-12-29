@@ -108,6 +108,7 @@ import saasBillingRoutes from './routes/saasBillingRoutes';
 import saasBillingWebhookRoutes from './routes/saasBillingWebhookRoutes';
 import * as Sentry from '@sentry/node';
 import helmet from 'helmet';
+import { waiterRoom, waiterIdFromToken } from './utils/waiterRoom';
 
 dotenv.config();
 
@@ -679,12 +680,13 @@ io.use((socket, next) => {
 
   // Hotel JWT
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { hotelId: string; role?: string };
+    const decoded = jwt.verify(token, process.env.JWT_SECRET!) as { hotelId: string; role?: string; waiterId?: string };
     if (typeof decoded.hotelId !== 'string' || !/^[a-f\d]{24}$/i.test(decoded.hotelId)) {
       throw new Error('token hotelId is not an ObjectId');
     }
     socket.data.hotelId = decoded.hotelId;
     socket.data.authenticated = true;
+    socket.data.waiterId = waiterIdFromToken(decoded);
     logger.info('[SOCKET] Auth: ACCEPTED hotel JWT', {
       socketId:       socket.id,
       jwtDecodeOk:    true,
@@ -721,6 +723,8 @@ io.on('connection', (socket) => {
   } else if (socket.data.authenticated && socket.data.hotelId) {
     socket.join(`hotel_${socket.data.hotelId}`);
     socket.join(`admin_${socket.data.hotelId}`);
+    // A waiter's own room: "food ready" for the orders they placed comes only here.
+    if (socket.data.waiterId) socket.join(waiterRoom(socket.data.hotelId, socket.data.waiterId));
     const _autoRoomSize = io.sockets.adapter.rooms.get(`hotel_${socket.data.hotelId}`)?.size ?? 0;
     logger.info('[SOCKET] Auto-joined hotel room', {
       socketId:      socket.id,

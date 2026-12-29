@@ -104,6 +104,8 @@ function parseOrderEvent(data: unknown): LiveOrder | null {
       ? o.totalAmount
       : undefined,
     orderSource: o.orderSource ? String(o.orderSource) : undefined,
+    placedBy:     o.placedBy ? String(o.placedBy) : undefined,
+    placedByName: o.placedByName ? String(o.placedByName) : undefined,
     timestamp:   String(o.createdAt ?? new Date().toISOString()),
     isNew:       true,
   };

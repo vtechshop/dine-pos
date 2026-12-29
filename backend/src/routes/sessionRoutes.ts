@@ -356,8 +356,9 @@ router.patch('/:sessionId/close', requireCashierOrAdmin, async (req: AuthRequest
   let claimedSessionId: mongoose.Types.ObjectId | null = null;
   try {
     const { sessionId } = req.params;
-    const { bulkBill, paymentMethod, splitDetails, giftVoucherCode } = req.body as {
+    const { bulkBill, paymentMethod, splitDetails, giftVoucherCode, freeTable } = req.body as {
       bulkBill?: boolean;
+      freeTable?: boolean;   // staff released the table (Release / Mark available): free it now
       paymentMethod?: string;
       splitDetails?: { cash?: number; upi?: number; card?: number };
       giftVoucherCode?: string;
@@ -656,9 +657,13 @@ router.patch('/:sessionId/close', requireCashierOrAdmin, async (req: AuthRequest
         { $set: { status: 'closed', closedAt: now, totalRevenue } },
         { new: true }
       ),
+      // Owner (28 Dec 2026): paying the bill no longer frees the table. It stays busy until a
+      // waiter (or the cashier / admin) frees it by hand; a Release from staff frees it at once.
       Table.findOneAndUpdate(
         { _id: session.tableId, hotelId: req.hotelId },
-        { $set: { status: 'available', currentSessionId: null } }
+        { $set: freeTable === true
+            ? { status: 'available', currentSessionId: null, freedAt: now }
+            : { status: 'occupied',  currentSessionId: null } },
       ),
     ]);
 

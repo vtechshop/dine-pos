@@ -5,6 +5,8 @@ import { authMiddleware, requireAdmin, requireWaiterOrCashierOrAdmin, AuthReques
 import { requireFeature } from '../middleware/requireFeature';
 import { logAudit } from '../utils/audit';
 import { sendError } from '../utils/sendError';
+import { unpaidOrdersOnTable } from '../utils/tableBusy';
+import { io } from '../server';
 
 const router = Router();
 router.use(authMiddleware);
@@ -59,7 +61,7 @@ router.put('/:id', requireAdmin, async (req: AuthRequest, res: Response) => {
 
 // PATCH table status — waiter/cashier/admin only; kitchen must not change table state
 router.patch('/:id/status', requireWaiterOrCashierOrAdmin, async (req: AuthRequest, res: Response) => {
-  const { status, currentOrderId } = req.body;
+  const { status, currentOrderId, force } = req.body;
   const allowed = ['available', 'occupied', 'reserved', 'inactive'];
   if (!allowed.includes(status)) return res.status(400).json({ message: 'Invalid status' });
   try {
@@ -77,8 +79,26 @@ router.patch('/:id/status', requireWaiterOrCashierOrAdmin, async (req: AuthReque
       }
     }
 
+    // Freeing by hand (owner, 28 Dec 2026): warn first when a bill is still unpaid;
+    // sending force: true frees it anyway. The unpaid orders stay in Pending Bills.
+    let unpaid = { count: 0, total: 0 };
+    if (status === 'available') {
+      const t = await Table.findOne({ _id: req.params.id, hotelId: req.hotelId }, { number: 1, name: 1, status: 1, freedAt: 1 }).lean();
+      if (!t) return res.status(404).json({ message: 'Table not found' });
+      unpaid = await unpaidOrdersOnTable(req.hotelId!, t);
+      if (unpaid.count > 0 && force !== true) {
+        const label = t.name || `Table ${t.number}`;
+        return res.status(409).json({
+          code: 'UNPAID_BILL',
+          message: `${label} has ${unpaid.count} bill${unpaid.count > 1 ? 's' : ''} not paid yet (₹${unpaid.total.toFixed(2)}). Free it anyway?`,
+          unpaidCount: unpaid.count,
+          unpaidTotal: unpaid.total,
+        });
+      }
+    }
+
     const update: any = { status };
-    if (status === 'available') update.currentOrderId = null;
+    if (status === 'available') { update.currentOrderId = null; update.freedAt = new Date(); }
     if (currentOrderId) update.currentOrderId = currentOrderId;
 
     const table = await Table.findOneAndUpdate(
@@ -87,7 +107,12 @@ router.patch('/:id/status', requireWaiterOrCashierOrAdmin, async (req: AuthReque
       { new: true }
     );
     if (!table) return res.status(404).json({ message: 'Table not found' });
-    logAudit(req, 'table.status_changed', 'table', req.params.id, { status });
+    logAudit(req, 'table.status_changed', 'table', req.params.id,
+      status === 'available' && unpaid.count > 0 ? { status, freedWithUnpaid: unpaid.count, unpaidTotal: unpaid.total } : { status });
+    if (status === 'available') {
+      // Waiter phones and the website reload Busy / Free on this.
+      io.to(`hotel_${req.hotelId}`).emit('table_freed', { tableId: table._id, tableNumber: String(table.number) });
+    }
     res.json(table);
   } catch (error) {
     sendError(res, 500, 'Failed to update table status', error);

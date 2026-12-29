@@ -60,6 +60,9 @@ export interface IOrder extends Document {
   completedBy: string;
   completedAt: Date | null;
   cashierId: string;
+  waiterId?: string;          // waiter who placed the order ('' for counter / QR / online orders)
+  placedBy?: string;          // 'waiter' | 'cashier' | 'admin' for staff orders; '' = customer (QR / kiosk) or online
+  placedByName?: string;      // the waiter's or cashier's name
   tipAmount: number;          // gratuity recorded at payment time (never affects grandTotal)
   additionalDiscount: number; // post-order discount applied at payment (already subtracted from grandTotal)
   // ── Table Session / Guest Billing (Architecture v1.1) ───────────────────
@@ -235,6 +238,12 @@ const OrderSchema: Schema = new Schema(
     completedBy: { type: String, default: '' },
     completedAt: { type: Date, default: null },
     cashierId:   { type: String, default: '' },
+    // The waiter who placed the order, so "food ready" goes to that waiter only (owner, 28 Dec 2026).
+    // Older orders have none and keep alerting every waiter.
+    waiterId:    { type: String, default: '' },
+    // Who placed it, shown on Live Orders (owner, 28 Dec 2026: "waiter ah customer ah therila").
+    placedBy:     { type: String, default: '' },
+    placedByName: { type: String, default: '' },
 
     // ── Tip (C-fix: field was handled in PATCH /payment but never persisted) ─
     tipAmount: { type: Number, default: 0, min: 0 },
