@@ -48,7 +48,7 @@ export function OwnerSetupCard({ hotelId, pending, ownerChoseLogin }: {
   const legalRows: { label: string; value: string; empty: string; needed: boolean }[] = data ? [
     { label: 'GST', value: data.legal.gstNumber, empty: 'Not registered', needed: false },
     { label: 'FSSAI', value: data.legal.fssaiNumber, empty: 'Not added', needed: true },
-    { label: 'PAN', value: data.legal.panNumber, empty: 'Not added', needed: true },
+    { label: 'PAN', value: data.legal.panNumber, empty: 'Not added', needed: false },
     {
       label: 'Bank',
       value: data.legal.bankName

@@ -194,16 +194,17 @@ router.put('/hotels/:id/approve', superAdminAuth, async (req: Request, res: Resp
       ? { adminId: requested.requestedAdminId, hash: requested.requestedPasswordHash }
       : null;
 
-    // Owner, 21 Dec 2026: FSSAI and PAN are a must before approval; GST is optional (owner,
-    // 22 Dec 2026: "gst is not mandatory" — not every restaurant is GST-registered). Bank details
+    // Owner, 21 Dec 2026: FSSAI is a must before approval; GST is optional (owner, 22 Dec 2026:
+    // "gst is not mandatory" — not every restaurant is GST-registered), and so is PAN (owner,
+    // 28 Dec 2026: "pan card for new hotel not mandatory"). Bank details
     // are a must only when the hotel will take online payments: Payment Processing or Kiosk on, as
     // this approval sets them (owner, 22 Dec 2026). An owner who chose a
     // login can sign in before approval and add them (Settings → Legal), so wait for them.
     // (Older registrations without a chosen login cannot sign in before approval: not held up.)
     if (requested?.requestedAdminId && requested.requestedPasswordHash) {
       const legal = await Settings.findOne({ hotelId: req.params.id })
-        .select('fssaiNumber panNumber bankName bankAccountHolder bankAccountNumber bankIfscCode').lean() as unknown as Record<string, string | undefined> | null;
-      const missing: string[] = ([['FSSAI', legal?.fssaiNumber], ['PAN', legal?.panNumber]] as const)
+        .select('fssaiNumber bankName bankAccountHolder bankAccountNumber bankIfscCode').lean() as unknown as Record<string, string | undefined> | null;
+      const missing: string[] = ([['FSSAI', legal?.fssaiNumber]] as const)
         .filter(([, v]) => !String(v ?? '').trim()).map(([k]) => k);
       const willBe = (k: 'payment' | 'kiosk') =>
         features && typeof features === 'object' && features[k] !== undefined ? Boolean(features[k]) : requested.features?.[k] === true;

@@ -31,13 +31,14 @@ export function setupSteps(
       done: !!(s?.hotelName?.trim() && s?.address?.trim() && s?.phone?.trim()),
       to: '/settings', action: 'Open settings',
     },
-    // Owner, 21 Dec 2026: FSSAI and PAN (and the bank details) are a must before Super Admin
-    // approves; GST is optional (owner, 22 Dec 2026: "gst is not mandatory"), and bank details
+    // Owner, 21 Dec 2026: FSSAI (and the bank details) are a must before Super Admin approves;
+    // GST is optional (owner, 22 Dec 2026: "gst is not mandatory"), PAN too (owner, 28 Dec 2026:
+    // "pan card for new hotel not mandatory"), and bank details
     // are needed only for online payments (see bankNeeded). Only a hotel
     // still waiting for approval gets this step; approved hotels are never locked by it.
     ...(opts.legal ? [{
       key: 'legal', title: 'Add your legal details',
-      detail: 'FSSAI and PAN numbers (GST if registered, bank details if you take online payments). Needed before your registration is approved.',
+      detail: 'Your FSSAI licence number (GST and PAN if you have them, bank details if you take online payments). Needed before your registration is approved.',
       done: missingLegal(s).length === 0,
       to: '/settings?tab=legal', action: 'Open legal details',
     }] : []),
@@ -96,11 +97,10 @@ export function bankNeeded(s: LegalLike): boolean {
   return !!(s?.features?.payment || s?.features?.kiosk);
 }
 
-/** The required legal details still empty: FSSAI and PAN, plus bank details when bankNeeded. GST is optional. */
+/** The required legal details still empty: FSSAI, plus bank details when bankNeeded. GST and PAN are optional. */
 export function missingLegal(s: LegalLike): string[] {
   const out: string[] = [];
   if (!s?.fssaiNumber?.trim()) out.push('FSSAI');
-  if (!s?.panNumber?.trim()) out.push('PAN');
   if (bankNeeded(s) && BANK_FIELDS.some(k => !s?.[k]?.trim())) out.push('Bank details');
   return out;
 }
@@ -180,7 +180,6 @@ export function coachNotes(step: SetupStep, s: DetailsLike & LegalLike): { sel: 
     case 'legal': {
       const keys: Record<string, [string, string]> = {
         FSSAI: ['fssaiNumber', 'FSSAI licence number (14 digits)'],
-        PAN: ['panNumber', 'PAN number (10 letters and numbers)'],
         'Bank details': ['bankName', 'bank details (needed for online payments: Razorpay, Kiosk)'],
       };
       return [
@@ -188,7 +187,7 @@ export function coachNotes(step: SetupStep, s: DetailsLike & LegalLike): { sel: 
           sel: `[data-coach="legal-${keys[k][0]}"]`,
           text: `Type your ${keys[k][1]} here, then press Save at the bottom.`,
         })),
-        { sel: '[data-coach="tab-legal"]', text: 'Open Legal to fill in your FSSAI and PAN numbers (GST only if registered).' },
+        { sel: '[data-coach="tab-legal"]', text: 'Open Legal to fill in your FSSAI licence number (GST and PAN only if you have them).' },
       ];
     }
     case 'tables':
