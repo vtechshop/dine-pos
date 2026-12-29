@@ -45,6 +45,8 @@ import { payBeforeKitchenEnabled, isHeldForCounterPayment } from '../utils/payBe
 import { pushDeliveryAvailability } from '../utils/deliveryAvailabilitySync';
 import { PAID_ORDER, SALE_VALUE } from '../utils/paidOrder';
 import { todayRange, dayStartOf, dayEndOf, businessDayStamp } from '../utils/businessDate';
+import { waiterRoom } from '../utils/waiterRoom';
+import { buildTableSummary } from '../utils/tableBusy';
 
 const router = Router();
 
@@ -86,6 +88,8 @@ function emitNewOrder(hotelId: string, order: any): void {
     grandTotal:    order.grandTotal,
     itemCount:     order.items.length,
     orderSource:   order.orderSource,
+    placedBy:      order.placedBy || undefined,       // Live Orders: waiter / cashier / admin (else a customer)
+    placedByName:  order.placedByName || undefined,
     notes:         order.notes || undefined,
     createdAt:     order.createdAt,
     items:         order.items.map((i: any) => ({
@@ -486,21 +490,9 @@ const last24Hours = () => ({ $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) })
 // GET /api/orders/waiter/table-summary — active orders grouped by table (for waiter home screen)
 router.get('/waiter/table-summary', requireWaiterOrAdmin, async (req: AuthRequest, res: Response) => {
   try {
-    const orders = await Order.find(
-      // 'served' stays busy: the guests are still at the table until the cashier collects payment
-      // (status 'completed') or the order is cancelled.
-      { hotelId: req.hotelId, status: { $in: ['pending', 'preparing', 'ready', 'served'] }, isParcel: false, createdAt: last24Hours() },
-      { tableNumber: 1, status: 1 },
-    ).lean();
-    const grouped: Record<string, { tableNumber: string; orderCount: number; hasReady: boolean }> = {};
-    for (const o of orders as any[]) {
-      const t = String(o.tableNumber || '');
-      if (!t) continue;
-      if (!grouped[t]) grouped[t] = { tableNumber: t, orderCount: 0, hasReady: false };
-      grouped[t].orderCount++;
-      if (o.status === 'ready') grouped[t].hasReady = true;
-    }
-    res.json(Object.values(grouped));
+    // Busy until a waiter frees the table by hand — paying no longer frees it (owner, 28 Dec 2026).
+    // Each row also says what is still unpaid, for the "free anyway?" warning.
+    res.json(await buildTableSummary(req.hotelId!));
   } catch (err) {
     sendError(res, 500, 'Failed to load table summary', err);
   }
@@ -1018,6 +1010,10 @@ router.post('/', requireWaiterOrCashierOrAdmin, async (req: AuthRequest, res: Re
       guestCount:          b.orderSource === 'dine-in' && Number.isInteger(Number(b.guestCount)) && Number(b.guestCount) >= 1 && Number(b.guestCount) <= 999
                              ? Number(b.guestCount) : null,
       orderSource:         b.orderSource,
+      // From the waiter's login, never from the request body.
+      waiterId:            req.role === 'waiter' ? (req.waiterId || '') : '',
+      placedBy:            ['waiter', 'cashier', 'admin'].includes(String(req.role)) ? String(req.role) : '',
+      placedByName:        req.role === 'waiter' ? (req.waiterName || '') : req.role === 'cashier' ? (req.cashierName || '') : '',
       isParcel:            b.isParcel,
       paymentMethod:       b.paymentMethod,
       splitDetails:        b.splitDetails,
@@ -2111,7 +2107,9 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response) => {
     });
 
     if (existing.status === 'ready') {
-      io.to(`hotel_${req.hotelId}`).emit('waiter_order_ready', {
+      // Only the waiter who placed the order gets "food ready"; orders without one
+      // (counter, QR, older orders) still alert every waiter.
+      io.to(existing.waiterId ? waiterRoom(req.hotelId!, existing.waiterId) : `hotel_${req.hotelId}`).emit('waiter_order_ready', {
         orderId: existing._id,
         orderNumber: existing.orderNumber,
         tableNumber: existing.tableNumber || '',

@@ -120,6 +120,8 @@ export interface LiveOrder {
   items: LiveOrderItem[];
   totalAmount?: number;
   orderSource?: string;
+  placedBy?: string;       // 'waiter' | 'cashier' | 'admin' (staff orders)
+  placedByName?: string;
   timestamp: string;
   isNew: boolean;
 }

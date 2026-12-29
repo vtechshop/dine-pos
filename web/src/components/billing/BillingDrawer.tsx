@@ -133,7 +133,7 @@ export function BillingDrawer({ sessionId, openSessions, currencySymbol, onClose
   // this can never drop a real order — the error is just ignored.
   const onClose = useCallback(() => {
     if (autoReleaseIfEmpty && isEmptyTable) {
-      void closeSession(sessionId).catch(() => {}).finally(onCloseProp);
+      void closeSession(sessionId, { freeTable: true }).catch(() => {}).finally(onCloseProp);
       return;
     }
     onCloseProp();
@@ -294,7 +294,7 @@ export function BillingDrawer({ sessionId, openSessions, currencySymbol, onClose
           if (!(err instanceof Error && /already/i.test(err.message))) throw err;
         }
       }
-      await closeSession(sessionId);
+      await closeSession(sessionId, { freeTable: true });
       onClose();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to release table');
