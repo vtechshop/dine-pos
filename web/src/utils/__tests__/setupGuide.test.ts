@@ -59,7 +59,7 @@ describe('setting up before approval (owner, 21 Dec 2026)', () => {
 });
 
 describe('legal details before approval (owner, 21 Dec 2026: "this is mandatory")', () => {
-  it('only a hotel waiting for approval gets the legal step; it needs FSSAI and PAN, GST is optional', async () => {
+  it('only a hotel waiting for approval gets the legal step; it needs FSSAI, GST and PAN are optional', async () => {
     const { bankNeeded, missingLegal } = await import('../getStarted');
     const d = { hotelName: 'A', phone: '1', address: 'x' };
     const c = { ...none, tables: 5, categories: 1, items: 1 };
@@ -67,12 +67,14 @@ describe('legal details before approval (owner, 21 Dec 2026: "this is mandatory"
     const pending = lockSteps(setupSteps(d, c, { legal: true }));
     expect(pending.map(s => s.key)).toEqual(['details', 'legal', 'tables', 'categories', 'items']);
     expect(nextStep(pending)?.key).toBe('legal');
-    expect(stepNeed(pending[1], { ...d, gstNumber: '33AABCU9603R1ZX' })).toBe('Fill in: FSSAI, PAN');
-    expect(stepNeed(pending[1], { ...d, features: { payment: true } })).toBe('Fill in: FSSAI, PAN, Bank details');
+    expect(stepNeed(pending[1], { ...d, gstNumber: '33AABCU9603R1ZX' })).toBe('Fill in: FSSAI');
+    expect(stepNeed(pending[1], { ...d, features: { payment: true } })).toBe('Fill in: FSSAI, Bank details');
     expect(missingLegal({ gstNumber: 'x', fssaiNumber: 'y', panNumber: 'z' })).toEqual([]);
     // Owner, 22 Dec 2026: "gst is not mandatory".
     expect(missingLegal({ fssaiNumber: 'y', panNumber: 'z' })).toEqual([]);
-    expect(missingLegal({ gstNumber: 'x' })).toEqual(['FSSAI', 'PAN']);
+    expect(missingLegal({ gstNumber: 'x' })).toEqual(['FSSAI']);
+    // Owner, 28 Dec 2026: "pan card for new hotel not mandatory".
+    expect(missingLegal({ fssaiNumber: 'y' })).toEqual([]);
     // Owner, 22 Dec 2026: bank details only when the hotel takes online payments (Payment Processing / Kiosk).
     const bank = { bankName: 'HDFC', bankAccountHolder: 'P', bankAccountNumber: '123456789', bankIfscCode: 'HDFC0001234' };
     expect(bankNeeded({})).toBe(false);
@@ -94,7 +96,7 @@ describe('sticky notes on each step (owner, 21 Dec 2026: "teach them how to do e
     expect(coachNotes(by('details'), { hotelName: 'A' }).map(n => n.sel))
       .toEqual(['[data-coach="details-phone"]', '[data-coach="details-address"]']);
     expect(coachNotes(by('legal'), {}).map(n => n.sel)).toEqual([
-      '[data-coach="legal-fssaiNumber"]', '[data-coach="legal-panNumber"]', '[data-coach="tab-legal"]',
+      '[data-coach="legal-fssaiNumber"]', '[data-coach="tab-legal"]',
     ]);
     expect(coachNotes(by('tables'), {}).map(n => n.sel)).toEqual(['[data-coach="tables"]']);
     expect(coachNotes(by('categories'), {}).map(n => n.sel)).toEqual(['[data-coach="categories"]', '[data-coach="tab-categories"]']);
