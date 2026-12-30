@@ -50,7 +50,8 @@ const WaiterLoginScreen: React.FC<Props> = ({ navigation }) => {
       const { token, waiter } = await waiterLogin(hotelId, employeeCode.trim().toUpperCase(), pin);
       await saveWaiterToken(token);
       await AsyncStorage.setItem(WAITER_PROFILE_KEY, JSON.stringify(waiter));
-      navigation.replace('WaiterHome');
+      // Like the customer page: the waiter screens start fresh, so Back can't return to login / role select.
+      navigation.reset({ index: 0, routes: [{ name: 'WaiterHome' }] });
     } catch (e: any) {
       setError(e.message || 'Login failed. Check your code and PIN.');
     } finally {
