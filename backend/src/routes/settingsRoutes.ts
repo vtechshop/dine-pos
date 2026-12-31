@@ -35,7 +35,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     // Run both queries in parallel — they have no data dependency
     const [settingsDoc, hotel] = await Promise.all([
       Settings.findOne({ hotelId: req.hotelId }),
-      Hotel.findById(req.hotelId).select('isPremium premiumPlan premiumExpiry trialEndsAt features parentHotelId status'),
+      Hotel.findById(req.hotelId).select('isPremium premiumPlan premiumExpiry trialEndsAt trialEndDate features parentHotelId status'),
     ]);
     // Atomic upsert prevents the E11000 duplicate-key race on first-time hotel setup
     const settings = settingsDoc ?? await Settings.findOneAndUpdate(
@@ -48,10 +48,13 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     const isPremiumActive =
       hotel?.isPremium &&
       (!hotel.premiumExpiry || hotel.premiumExpiry > now);
+    // Approval starts the trial in status + trialEndDate; trialEndsAt is only the older Super Admin
+    // premium trial. Reading that alone showed the PRO lock in the app to every hotel on trial.
+    const trialEnds = hotel?.trialEndsAt ?? (hotel?.status === 'trial' ? hotel.trialEndDate : null) ?? null;
     const isTrialActive =
       !hotel?.isPremium &&
-      hotel?.trialEndsAt != null &&
-      hotel.trialEndsAt > now;
+      ((trialEnds != null && trialEnds > now) ||
+       (hotel?.status === 'trial' && (!hotel.trialEndDate || hotel.trialEndDate > now)));
 
     const settingsObj = settings!.toObject() as Record<string, any>;
 
@@ -84,7 +87,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
       isPremium: isPremiumActive || isTrialActive || false,
       premiumPlan: hotel?.premiumPlan || 'free',
       premiumExpiry: hotel?.premiumExpiry || null,
-      trialEndsAt: hotel?.trialEndsAt || null,
+      trialEndsAt: trialEnds,
       features: hotel?.features ?? {},
       qrAppUrl: process.env.QR_APP_URL || 'https://dine-pos-qr-rho.vercel.app',
       isOrgBranch,
