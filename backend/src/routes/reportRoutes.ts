@@ -16,6 +16,7 @@ import { sendError } from '../utils/sendError';
 import { isValidDateParam } from '../utils/dateParam';
 import { logger } from '../utils/logger';
 import { salesMatch, statutoryMatch, saleValueExpr } from '../utils/financeDefinitions';
+import { buildGstr1, filingPeriod, isGstin } from '../utils/gstr1';
 import { PAID_ORDER, NET_TOTAL, IS_SALE_ORDER, SALE_VALUE, BILL_VALUE, REFUND_AMOUNT, money } from '../utils/paidOrder';
 import { todayRange, dayStartOf, dayEndOf, startOfBusinessMonth, DEFAULT_TZ } from '../utils/businessDate';
 
@@ -163,128 +164,40 @@ router.get('/tally', async (req: AuthRequest, res: Response) => {
   }
 });
 
-// GET /api/reports/gstr1-json?from=YYYY-MM-DD&to=YYYY-MM-DD
-// Generates official GSTR-1 JSON in portal-upload format (GST3.1.7)
-// B2B is empty (no customer GSTIN stored); B2CS covers all walk-in / dine-in sales
-// HSN uses product.hsnCode; items without one fall under SAC 9963 (restaurant services)
+// GET /api/reports/gstr1-json?from=YYYY-MM-DD&to=YYYY-MM-DD[&notes=1]
+// GSTR-1 file for portal upload (see utils/gstr1.ts). Without notes=1 the response IS the file,
+// because installed apps save the whole response; with notes=1 it is { file, notes }.
 router.get('/gstr1-json', async (req: AuthRequest, res: Response) => {
   try {
     const { from, to } = req.query as { from?: string; to?: string };
     if (from && !isValidDateParam(from)) return res.status(400).json({ message: 'Invalid from date. Use YYYY-MM-DD.' });
     if (to   && !isValidDateParam(to))   return res.status(400).json({ message: 'Invalid to date. Use YYYY-MM-DD.' });
-    const hotelId = new mongoose.Types.ObjectId(req.hotelId!);
 
-    const fromStr  = from || thisMonthStartISTStr();
-    const toStr    = to   || nowISTDateStr();
-    const fromDate = istDay(fromStr, false);
-    const toDate   = istDay(toStr, true);
-
-    // Cap at 92 days (~one quarter) to avoid heap pressure on large datasets
-    const maxMs = 92 * 24 * 60 * 60 * 1000;
-    if (toDate.getTime() - fromDate.getTime() > maxMs) {
-      return res.status(400).json({ message: 'Date range cannot exceed 92 days for GSTR-1 export.' });
+    const fromStr = from || thisMonthStartISTStr();
+    const toStr   = to   || nowISTDateStr();
+    const period  = filingPeriod(fromStr, toStr);
+    if (!period) {
+      return res.status(400).json({ message: 'GSTR-1 is filed for one month. Choose dates inside a single month, or one full quarter (such as 1 April to 30 June).' });
     }
 
-    const settings = await Settings.findOne({ hotelId: req.hotelId }).maxTimeMS(10_000);
-    const gstin    = (settings?.gstNumber || '').toUpperCase().trim();
-    const stateCode = gstin.length >= 2 ? gstin.substring(0, 2) : '33';
-    // fp (filing period) uses the IST month/year from the fromStr date string
-    const fp = `${fromStr.slice(5, 7)}${fromStr.slice(0, 4)}`;
+    const settings = await Settings.findOne({ hotelId: req.hotelId }).select('gstNumber').maxTimeMS(10_000);
+    const gstin    = (settings?.gstNumber || '').toUpperCase().replace(/\s/g, '');
+    if (!isGstin(gstin)) {
+      return res.status(400).json({
+        message: gstin
+          ? 'The GSTIN in Settings → Legal is not valid. Correct it before exporting GSTR-1.'
+          : 'Add your GSTIN in Settings → Legal before exporting GSTR-1.',
+      });
+    }
 
-    const [agg] = await Order.aggregate([
-      {
-        $match: {
-          ...statutoryMatch(hotelId, fromDate, toDate),
-        },
-      },
-      { $unwind: '$items' },
-      {
-        $lookup: {
-          from: 'products',
-          localField: 'items.product',
-          foreignField: '_id',
-          pipeline: [{ $project: { hsnCode: 1, name: 1 } }],
-          as: '_prod',
-        },
-      },
-      {
-        $set: {
-          _rawHsn:   { $trim: { input: { $ifNull: [{ $arrayElemAt: ['$_prod.hsnCode', 0] }, ''] } } },
-          _prodName: { $ifNull: [{ $arrayElemAt: ['$_prod.name', 0] }, '$items.productName'] },
-          _taxable:  { $multiply: ['$items.price', '$items.quantity'] },
-          _half:     { $divide: [{ $ifNull: ['$items.taxAmount', 0] }, 2] },
-          _total:    { $add: [{ $multiply: ['$items.price', '$items.quantity'] }, { $ifNull: ['$items.taxAmount', 0] }] },
-          _rt:       { $ifNull: ['$items.taxPercent', 0] },
-        },
-      },
-      {
-        $set: {
-          _hsn:  { $cond: [{ $eq: ['$_rawHsn', ''] }, '9963', '$_rawHsn'] },
-          _desc: { $cond: [{ $eq: ['$_rawHsn', ''] }, 'Restaurant Services', '$_prodName'] },
-        },
-      },
-      {
-        $facet: {
-          b2cs: [
-            { $match: { _rt: { $gt: 0 } } },
-            { $group: { _id: '$_rt', txval: { $sum: '$_taxable' }, camt: { $sum: '$_half' }, samt: { $sum: '$_half' } } },
-          ],
-          hsn: [
-            {
-              $group: {
-                _id:  { hsn: '$_hsn', rt: '$_rt', desc: '$_desc' },
-                qty:  { $sum: '$items.quantity' },
-                val:  { $sum: '$_total' },
-                txval:{ $sum: '$_taxable' },
-                camt: { $sum: '$_half' },
-                samt: { $sum: '$_half' },
-              },
-            },
-          ],
-        },
-      },
-    ]).option({ maxTimeMS: 30_000 }) as [{ b2cs: any[]; hsn: any[] }];
-
-    const b2cs = (agg?.b2cs ?? []).map((row: any) => ({
-      camt:    +row.camt.toFixed(2),
-      csamt:   0,
-      iamt:    0,
-      pos:     stateCode,
-      rt:      row._id,
-      samt:    +row.samt.toFixed(2),
-      sply_ty: 'INTRA',
-      txval:   +row.txval.toFixed(2),
-      typ:     'OE',
-    }));
-
-    const hsnB2c = (agg?.hsn ?? []).map((row: any, idx: number) => ({
-      num:    idx + 1,
-      hsn_sc: row._id.hsn,
-      desc:   row._id.desc,
-      uqc:    'OTH',
-      qty:    row.qty,
-      val:    +row.val.toFixed(2),
-      txval:  +row.txval.toFixed(2),
-      iamt:   0,
-      camt:   +row.camt.toFixed(2),
-      samt:   +row.samt.toFixed(2),
-      csamt:  0,
-      rt:     row._id.rt,
-    }));
+    const result = await buildGstr1({
+      hotelId: new mongoose.Types.ObjectId(req.hotelId!),
+      gstin, fp: period.fp, fullPeriod: period.full,
+      from: istDay(fromStr, false), to: istDay(toStr, true),
+    });
 
     res.setHeader('Cache-Control', 'no-store');
-    res.json({
-      gstin,
-      fp,
-      version: 'GST3.1.7',
-      hash:    'hash',
-      b2b:     [],
-      b2cs,
-      hsn: {
-        hsn_b2b: [],
-        hsn_b2c: hsnB2c,
-      },
-    });
+    res.json(req.query.notes === '1' ? result : result.file);
   } catch (err) {
     logger.error('GSTR-1 JSON error', { err });
     sendError(res, 500, 'Failed to generate GSTR-1 JSON', err);

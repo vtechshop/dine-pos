@@ -152,7 +152,8 @@ export interface HotelSetup {
     bankName: string; bankAccountHolder: string; bankAccountLast4: string; bankIfscCode: string;
   };
   features: { tables: boolean; payment: boolean; kiosk: boolean };
-  counts: { tables: number; categories: number; items: number };
+  /** `orders` is missing on servers older than the delete option. */
+  counts: { tables: number; categories: number; items: number; orders?: number };
 }
 
 export function getHotelSetup(id: string): Promise<HotelSetup> {
@@ -358,6 +359,11 @@ export function getCompletedTrends(): Promise<CompletedTrendsData> {
 
 export function getDashboard(opts?: { noRedirect?: boolean }): Promise<DashboardData> {
   return saFetch<DashboardData>('/dashboard', { noRedirect: opts?.noRedirect });
+}
+
+/** Deletes the hotel and all its data for good. `confirmName` must be the hotel's exact name. */
+export function deleteHotel(id: string, confirmName: string): Promise<{ message: string }> {
+  return saFetch<{ message: string }>(`/hotels/${id}`, { method: 'DELETE', body: JSON.stringify({ confirmName }) });
 }
 
 export function suspendHotel(id: string): Promise<SimpleHotelAction> {

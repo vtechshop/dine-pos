@@ -40,7 +40,7 @@ import {
   fetchProductSalesReport,
   fetchGSTReport,
   fetchTallyReport,
-  fetchGSTR1JSON,
+  fetchGSTR1,
   fetchExpensePnL,
   fetchOrdersForHourly,
   fetchModifierReport,
@@ -704,6 +704,7 @@ export function ReportsPage() {
   const [gstError, setGstError]         = useState<string | null>(null);
   const [exportingTally, setExpTally]   = useState(false);
   const [exportingGSTR, setExpGSTR]     = useState(false);
+  const [gstr1Result, setGstr1Result]   = useState<{ error?: string; file?: string; notes: string[] } | null>(null);
 
   // ── Expenses state ──────────────────────────────────────────────────────────
 
@@ -1109,11 +1110,25 @@ export function ReportsPage() {
 
   const exportGSTR1 = useCallback(async () => {
     setExpGSTR(true);
+    setGstr1Result(null);
     try {
-      const data = await fetchGSTR1JSON(from, to);
-      downloadJSON(`gstr1-${from}-${to}.json`, data);
-    } catch { /* silent */ } finally { setExpGSTR(false); }
+      const { file, notes } = await fetchGSTR1(from, to);
+      if (!file.gstin) {
+        setGstr1Result({ error: 'Add your GSTIN in Settings → Legal before exporting GSTR-1.', notes: [] });
+      } else if (file.b2cs.length === 0 && file.hsn.hsn_b2c.length === 0) {
+        setGstr1Result({ error: 'No file was made: there are no sales to report for these dates.', notes });
+      } else {
+        const name = `GSTR1_${file.gstin}_${file.fp}.json`;
+        downloadJSON(name, file);
+        setGstr1Result({ file: name, notes });
+      }
+    } catch (e) {
+      setGstr1Result({ error: e instanceof Error ? e.message : 'Could not export GSTR-1. Try again.', notes: [] });
+    } finally { setExpGSTR(false); }
   }, [from, to]);
+
+  // The result belongs to the dates it was made for.
+  useEffect(() => { setGstr1Result(null); }, [from, to]);
 
   const exportExpensesCSV = useCallback(() => {
     if (!pnl) return;
@@ -1621,6 +1636,23 @@ export function ReportsPage() {
                   <KPICard label="Total SGST"     value={fmtCur(gst.totalSGST, sym)} />
                   <KPICard label="Total Tax"      value={fmtCur(gst.totalTax, sym)} accent />
                 </div>
+
+                {gstr1Result && (
+                  <div
+                    role="status"
+                    className={`rounded-lg border px-4 py-3 text-sm ${gstr1Result.error ? 'border-brand/20 bg-brand/10 text-brand' : 'border-border bg-mist text-ink'}`}
+                  >
+                    <p className="font-semibold">{gstr1Result.error ?? `Downloaded ${gstr1Result.file}`}</p>
+                    {gstr1Result.notes.length > 0 && (
+                      <>
+                        <p className="mt-2 text-ink/70">Check these with your accountant before filing:</p>
+                        <ul className="mt-1 list-disc space-y-1 pl-5 text-ink/70">
+                          {gstr1Result.notes.map(n => <li key={n}>{n}</li>)}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                )}
 
                 {/* Rate-wise table */}
                 <Card className="overflow-hidden !p-0">

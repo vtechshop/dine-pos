@@ -5,6 +5,7 @@ import {
   Plus, Pencil, Trash2, RefreshCw, LogOut, Wifi, WifiOff, Check, Lock, Eye, EyeOff,
   type LucideIcon,
 } from 'lucide-react';
+import { useSettingsDraft } from '../hooks/useSettingsDraft';
 import { useSettings } from '../context/SettingsContext';
 import { updateSettings, fetchSubscription, updateOrgLoyaltySetting, updateBranchOrgLoyaltyEnabled } from '../api/settings';
 import type { SubscriptionInfo } from '../api/settings';
@@ -135,7 +136,7 @@ function SaveRow({ onSave, saving, msg, label = 'Save Changes' }: {
 
 // ── useSave — shared save + feedback logic ─────────────────────────────────────
 
-function useSave(refresh: () => Promise<void>) {
+function useSave(refresh: () => Promise<void>, onSent?: (data: Partial<Settings>) => void) {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -145,6 +146,7 @@ function useSave(refresh: () => Promise<void>) {
       setMsg(null);
       try {
         await updateSettings(data);
+        onSent?.(data);
         await refresh();
         setMsg('Saved ✓');
         setTimeout(() => setMsg(null), 2500);
@@ -156,7 +158,7 @@ function useSave(refresh: () => Promise<void>) {
         setSaving(false);
       }
     },
-    [refresh],
+    [refresh, onSent],
   );
 
   // Phase 5 · Batch 7: a check on the form failed — show why, send nothing
@@ -203,16 +205,14 @@ function toProfileDraft(s: Settings): ProfileDraft {
 }
 
 function ProfileSection({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
-  const [d, setD] = useState<ProfileDraft>(toProfileDraft(settings));
-  const { save, saving, msg, fail } = useSave(refresh);
+  const { d, setD, markSent, discard } = useSettingsDraft<ProfileDraft>(settings, toProfileDraft);
+  const { save, saving, msg, fail } = useSave(refresh, markSent);
   const navigate = useNavigate();
   // Setup not finished and the hotel details step still open: mark the boxes that are needed and
   // "Save and continue" takes the admin straight to the next step (owner, 21 Dec 2026).
   const { locked, required, counts, approvalPending } = useSetupLock();
   const guided = locked && required.some(s => s.key === 'details' && !s.done);
   const needed = (v: string) => guided && !v.trim();
-
-  useEffect(() => setD(toProfileDraft(settings)), [settings]);
 
   const saveProfile = async () => {
     // P4-CATALOG-11: the name is on every bill — it cannot be blank
@@ -237,7 +237,7 @@ function ProfileSection({ settings, refresh }: { settings: Settings; refresh: ()
   };
 
   const inherited = (field: string) => isInherited(settings, field);
-  const resetField = async (field: string) => { await resetInheritedFields([field]); await refresh(); };
+  const resetField = async (field: keyof ProfileDraft) => { await resetInheritedFields([field]); discard(field); await refresh(); };
 
   return (
     <div className="space-y-5">
@@ -407,8 +407,8 @@ const LEGAL_RULES: Record<keyof LegalDraft, { label: string; re?: RegExp; mono?:
 };
 
 function LegalSection({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
-  const [d, setD] = useState<LegalDraft>(toLegalDraft(settings));
-  const { save, saving, msg } = useSave(refresh);
+  const { d, setD, markSent } = useSettingsDraft<LegalDraft>(settings, toLegalDraft);
+  const { save, saving, msg } = useSave(refresh, markSent);
   // Waiting for approval with the legal step open: after saving, go straight to the next step.
   const navigate = useNavigate();
   const { locked, required, counts, approvalPending } = useSetupLock();
@@ -422,7 +422,6 @@ function LegalSection({ settings, refresh }: { settings: Settings; refresh: () =
   };
   const [formError, setFormError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  useEffect(() => setD(toLegalDraft(settings)), [settings]);
   const needBank = bankNeeded(settings);
   const isRequired = (k: keyof LegalDraft) => !LEGAL_RULES[k].optional && (!LEGAL_RULES[k].bank || needBank);
 
@@ -665,7 +664,7 @@ function StaffTable({ members, role, confirmDelId, onAdd, onEdit, onToggle, onDe
 
 // ── StaffSection ──────────────────────────────────────────────────────────────
 
-function StaffSection() {
+function StaffSection({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
   const [cashiers, setCashiers] = useState<StaffMember[]>([]);
   const [waiters, setWaiters] = useState<StaffMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -764,6 +763,7 @@ function StaffSection() {
         onDeleteConfirm={() => void handleDelete()}
         onDeleteCancel={() => setConfirmDel(null)}
       />
+      <KitchenPinCard settings={settings} refresh={refresh} />
       <CashierPermissionsCard />
       {drawer && (
         <StaffDrawer
@@ -774,6 +774,75 @@ function StaffSection() {
         />
       )}
     </div>
+  );
+}
+
+// ── Kitchen login PIN ─────────────────────────────────────────────────────────
+// On the Staff tab with the other logins (owner, 28 Dec 2026); it used to sit under Printers.
+
+function KitchenPinCard({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
+  // The server sends the admin only a scrambled copy of the PIN: enough to know one is set.
+  const [hasPin, setHasPin] = useState(Boolean(settings.kitchenPin));
+  const [kitchenPin, setKitchenPin] = useState('');
+  const [pinSaving, setPinSaving] = useState(false);
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
+
+  const handlePinSave = async () => {
+    if (!/^\d{4,6}$/.test(kitchenPin)) {
+      setPinMsg('Must be 4–6 digits');
+      return;
+    }
+    setPinSaving(true);
+    setPinMsg(null);
+    try {
+      await updateSettings({ kitchenPin });
+      setKitchenPin('');
+      setHasPin(true);
+      void refresh();   // so the card still says a PIN is set after switching tabs
+      setPinMsg('Saved ✓');
+      setTimeout(() => setPinMsg(null), 2500);
+    } catch (e) {
+      setPinMsg(e instanceof Error ? e.message : 'Failed');
+    } finally {
+      setPinSaving(false);
+    }
+  };
+
+  return (
+    <SectionCard title="Kitchen">
+      <p className="mb-4 text-xs text-ink/50">
+        The whole kitchen shares one PIN (4–6 digits). Kitchen staff open the Kitchen tab on the login page and enter it.
+        {' '}<b className={hasPin ? 'text-green-700' : 'text-ink/70'}>{hasPin ? 'A PIN is set.' : 'No PIN yet.'}</b>
+      </p>
+      <div className="flex items-end gap-3">
+        <div className="flex-1">
+          <F label={hasPin ? 'New Kitchen PIN' : 'Kitchen PIN'}>
+            <input
+              type="password"
+              value={kitchenPin}
+              onChange={e => setKitchenPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder={hasPin ? 'Enter new PIN' : 'Enter a PIN'}
+              autoComplete="new-password"
+              className={inp}
+            />
+          </F>
+        </div>
+        <div className="flex flex-col items-end gap-1 pb-0.5">
+          <button
+            onClick={() => void handlePinSave()}
+            disabled={pinSaving || !kitchenPin}
+            className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand/90 disabled:opacity-40"
+          >
+            {pinSaving ? 'Saving…' : hasPin ? 'Change PIN' : 'Set PIN'}
+          </button>
+          {pinMsg && (
+            <p className={`text-[10px] font-semibold ${pinMsg.startsWith('Saved') ? 'text-green-600' : 'text-red-500'}`}>
+              {pinMsg}
+            </p>
+          )}
+        </div>
+      </div>
+    </SectionCard>
   );
 }
 
@@ -887,40 +956,16 @@ function toPrinterDraft(s: Settings): PrinterDraft {
 }
 
 function PrintersSection({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
-  const [d, setD] = useState<PrinterDraft>(toPrinterDraft(settings));
-  const { save, saving, msg, fail } = useSave(refresh);
-  const [kitchenPin, setKitchenPin] = useState('');
-  const [pinSaving, setPinSaving] = useState(false);
-  const [pinMsg, setPinMsg] = useState<string | null>(null);
+  const { d, setD, markSent } = useSettingsDraft<PrinterDraft>(settings, toPrinterDraft);
+  const { save, saving, msg, fail } = useSave(refresh, markSent);
   const [devices, setDevices] = useState<PrinterDeviceStatus[]>([]);
   const [devicesError, setDevicesError] = useState<string | null>(null);
-
-  useEffect(() => setD(toPrinterDraft(settings)), [settings]);
 
   useEffect(() => {
     fetchPrinterDevices()
       .then(d => { setDevices(d); setDevicesError(null); })
       .catch(() => setDevicesError('Failed to load printer devices'));
   }, []);
-
-  const handlePinSave = async () => {
-    if (!/^\d{4,6}$/.test(kitchenPin)) {
-      setPinMsg('Must be 4–6 digits');
-      return;
-    }
-    setPinSaving(true);
-    setPinMsg(null);
-    try {
-      await updateSettings({ kitchenPin });
-      setKitchenPin('');
-      setPinMsg('Saved ✓');
-      setTimeout(() => setPinMsg(null), 2500);
-    } catch (e) {
-      setPinMsg(e instanceof Error ? e.message : 'Failed');
-    } finally {
-      setPinSaving(false);
-    }
-  };
 
   const modeBtn = (field: 'printerWidth' | 'printerMode', val: string, label: string) => {
     const current = d[field];
@@ -991,40 +1036,6 @@ function PrintersSection({ settings, refresh }: { settings: Settings; refresh: (
       </SectionCard>
 
       <OrderFlowCard settings={settings} refresh={refresh} />
-
-      <SectionCard title="Kitchen Display PIN">
-        <p className="mb-4 text-xs text-ink/50">
-          4–6 digit PIN used to unlock the Kitchen Display screen.
-        </p>
-        <div className="flex items-end gap-3">
-          <div className="flex-1">
-            <F label="New PIN">
-              <input
-                type="password"
-                value={kitchenPin}
-                onChange={e => setKitchenPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="Enter new PIN"
-                autoComplete="new-password"
-                className={inp}
-              />
-            </F>
-          </div>
-          <div className="flex flex-col items-end gap-1 pb-0.5">
-            <button
-              onClick={() => void handlePinSave()}
-              disabled={pinSaving || !kitchenPin}
-              className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand/90 disabled:opacity-40"
-            >
-              {pinSaving ? 'Saving…' : 'Set PIN'}
-            </button>
-            {pinMsg && (
-              <p className={`text-[10px] font-semibold ${pinMsg.startsWith('Saved') ? 'text-green-600' : 'text-red-500'}`}>
-                {pinMsg}
-              </p>
-            )}
-          </div>
-        </div>
-      </SectionCard>
 
       <SectionCard title="Live Printer Status">
         <div className="mb-4 flex items-center justify-between">
@@ -1217,15 +1228,16 @@ function OrgLoyaltyCard({ settings, refresh }: { settings: Settings; refresh: ()
   );
 }
 
-function LoyaltySection({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
-  const [d, setD] = useState<LoyaltySettings>({ ...LOYALTY_DEFAULTS, ...(settings.loyaltySettings ?? {}) });
-  const { save, saving, msg } = useSave(refresh);
+const toLoyaltyDraft = (s: Settings): LoyaltySettings => ({ ...LOYALTY_DEFAULTS, ...(s.loyaltySettings ?? {}) });
 
-  useEffect(() => setD({ ...LOYALTY_DEFAULTS, ...(settings.loyaltySettings ?? {}) }), [settings]);
+function LoyaltySection({ settings, refresh }: { settings: Settings; refresh: () => Promise<void> }) {
+  const { d, setD, markSent, discard } = useSettingsDraft<LoyaltySettings>(settings, toLoyaltyDraft);
+  const onSent = useCallback((data: Partial<Settings>) => markSent(data.loyaltySettings ?? {}), [markSent]);
+  const { save, saving, msg } = useSave(refresh, onSent);
 
   const enabled = settings.features?.loyaltyProgram;
   const loyaltyInherited = isInherited(settings, 'loyaltySettings');
-  const resetLoyalty = async () => { await resetInheritedFields(['loyaltySettings']); await refresh(); };
+  const resetLoyalty = async () => { await resetInheritedFields(['loyaltySettings']); discard(); await refresh(); };
   const isHQ = settings.features?.multiBranch && !settings.isOrgBranch;
 
   return (
@@ -1682,7 +1694,7 @@ export function SettingsPage() {
         <div className="mx-auto max-w-4xl">
           {tab === 'profile'  && <ProfileSection  settings={settings} refresh={refresh} />}
           {tab === 'legal'    && <LegalSection    settings={settings} refresh={refresh} />}
-          {tab === 'staff'    && <StaffSection />}
+          {tab === 'staff'    && <StaffSection settings={settings} refresh={refresh} />}
           {tab === 'printers' && <PrintersSection settings={settings} refresh={refresh} />}
           {tab === 'loyalty'  && <LoyaltySection  settings={settings} refresh={refresh} />}
           {tab === 'features' && <FeaturesSection settings={settings} />}

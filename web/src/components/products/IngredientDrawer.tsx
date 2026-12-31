@@ -7,6 +7,7 @@ import { useShortcut } from '../../hooks/useShortcut';
 import { useSettings } from '../../context/SettingsContext';
 import { ErrorPopup } from '../ui/ErrorPopup';
 import { NumberInput } from '../ui/NumberInput';
+import { outsideClose } from '../../utils/outsideClose';
 
 interface Props {
   ingredient: Ingredient | null;
@@ -99,7 +100,7 @@ export function IngredientDrawer({ ingredient, mode, onSave, onClose }: Props) {
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/40"
-      onClick={onClose}
+      {...outsideClose(onClose)}
     >
       <div
         className="flex h-full w-full max-w-sm flex-col bg-canvas shadow-2xl"

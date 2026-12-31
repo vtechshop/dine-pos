@@ -25,6 +25,8 @@ export interface LoyaltySettings {
 }
 
 export interface Settings {
+  /** Scrambled kitchen PIN, sent to the hotel admin only; empty when none is set. */
+  kitchenPin?: string;
   _id?: string;
   hotelName: string;
   address?: string;

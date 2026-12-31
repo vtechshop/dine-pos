@@ -8,6 +8,7 @@ import {
   type GiftVoucher, type IssueVoucherInput, type GiftVoucherStats,
   type GiftVoucherTransaction,
 } from '../api/giftVouchers';
+import { outsideClose } from '../utils/outsideClose';
 
 const BLANK_ISSUE: IssueVoucherInput = {
   amount: 0,
@@ -482,8 +483,8 @@ export function GiftVouchersPage() {
 
       {/* Issue Voucher Drawer */}
       {issueOpen && (
-        <div className="fixed inset-0 z-50 flex">
-          <div className="flex-1 bg-black/40" onClick={() => !issueSaving && setIssueOpen(false)} />
+        <div className="fixed inset-0 z-50 flex" {...outsideClose(() => !issueSaving && setIssueOpen(false))}>
+          <div className="flex-1 bg-black/40" data-backdrop />
           <div className="flex h-full w-full max-w-md flex-col bg-canvas shadow-2xl">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <h2 className="text-sm font-bold text-ink">Issue Gift Voucher</h2>

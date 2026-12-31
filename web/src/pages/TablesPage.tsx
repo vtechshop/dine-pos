@@ -17,6 +17,7 @@ import { Spinner } from '../components/ui/Spinner';
 import { StatusChip } from '../components/ui/StatusChip';
 import { useAuth } from '../context/AuthContext';
 import { useShortcut } from '../hooks/useShortcut';
+import { outsideClose } from '../utils/outsideClose';
 
 // ── Form state ────────────────────────────────────────────────────────────────
 
@@ -96,7 +97,7 @@ function TableDrawer({ table, onSave, onClose, saving, error }: TableDrawerProps
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/40"
-      onClick={onClose}
+      {...outsideClose(onClose)}
     >
       <div
         className="flex h-full w-full max-w-sm flex-col bg-canvas shadow-2xl"

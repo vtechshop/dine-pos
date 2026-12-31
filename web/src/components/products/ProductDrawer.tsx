@@ -15,6 +15,7 @@ import { useShortcut } from '../../hooks/useShortcut';
 import { useSettings } from '../../context/SettingsContext';
 import { ErrorPopup } from '../ui/ErrorPopup';
 import { NumberInput } from '../ui/NumberInput';
+import { outsideClose } from '../../utils/outsideClose';
 
 // Ingredient type from the backend
 interface Ingredient {
@@ -329,7 +330,7 @@ export function ProductDrawer({ product, categories, onSave, onClose }: Props) {
   const cardTitle = 'flex items-center gap-2 text-base font-semibold text-ink';
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" {...outsideClose(onClose)}>
       <div
         className="flex h-full w-full max-w-md flex-col bg-canvas shadow-2xl lg:max-w-5xl"
         onClick={e => e.stopPropagation()}

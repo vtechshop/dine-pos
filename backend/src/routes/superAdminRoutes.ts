@@ -25,6 +25,7 @@ import SADevice from '../models/SADevice';
 import { redisHealthCheck } from '../config/redis';
 import { generateAdminId, generatePassword } from '../utils/credentialGenerator';
 import { bootstrapNewHotel } from '../services/bootstrapHotel';
+import { deleteBlockedReason, deleteHotelData } from '../services/deleteHotel';
 import { sendError } from '../utils/sendError';
 import { getPriceForPlan, getDeviceLimitForPlan } from '../utils/planLimits';
 import { getStandardPricing, setStandardPrice } from '../services/saasPricing';
@@ -162,7 +163,7 @@ router.get('/hotels/:id/setup', superAdminAuth, async (req: Request, res: Respon
   try {
     if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid hotel ID' });
     const hotelId = new mongoose.Types.ObjectId(req.params.id);
-    const [hotel, s, tables, categories, items] = await Promise.all([
+    const [hotel, s, tables, categories, items, orders] = await Promise.all([
       Hotel.findById(hotelId).select('features.tables features.payment features.kiosk').lean() as Promise<{ features?: { tables?: boolean; payment?: boolean; kiosk?: boolean } } | null>,
       Settings.findOne({ hotelId })
         .select('hotelName phone address gstNumber fssaiNumber panNumber bankName bankAccountHolder bankAccountNumber bankIfscCode')
@@ -170,6 +171,7 @@ router.get('/hotels/:id/setup', superAdminAuth, async (req: Request, res: Respon
       Table.countDocuments({ hotelId }),
       Category.countDocuments({ hotelId, isActive: true, isDeleted: false }),
       Product.countDocuments({ hotelId, isDeleted: false }),
+      Order.countDocuments({ hotelId }),
     ]);
     if (!hotel) return res.status(404).json({ message: 'Hotel not found' });
     const v = (k: string) => String(s?.[k] ?? '').trim();
@@ -182,7 +184,7 @@ router.get('/hotels/:id/setup', superAdminAuth, async (req: Request, res: Respon
         bankAccountLast4: account ? account.slice(-4) : '', bankIfscCode: v('bankIfscCode'),
       },
       features: { tables: hotel.features?.tables !== false, payment: hotel.features?.payment === true, kiosk: hotel.features?.kiosk === true },
-      counts: { tables, categories, items },
+      counts: { tables, categories, items, orders },
     });
   } catch (error) { return sendError(res, 500, 'Server error', error); }
 });
@@ -491,6 +493,33 @@ router.put('/hotels/:id/suspend', superAdminAuth, async (req: Request, res: Resp
     logAuditRaw({ hotelId: req.params.id, actorRole: 'superadmin', action: 'hotel.suspended', targetType: 'hotel', targetId: req.params.id, ip: req.ip });
     return res.json({ message: `${hotel.hotelName} suspended`, hotel });
   } catch (error) { return sendError(res, 500, 'Server error', error); }
+});
+
+// DELETE /superadmin/hotels/:id  { confirmName } — for good: the hotel and everything stored for it.
+// Refused for a paying hotel and for a head office that still has branches (services/deleteHotel.ts).
+router.delete('/hotels/:id', superAdminAuth, async (req: Request, res: Response) => {
+  try {
+    const id = req.params.id;
+    if (!isValidId(id)) return res.status(400).json({ message: 'Invalid hotel ID' });
+    const hotel = await Hotel.findById(id).select('hotelName ownerName phone status rzpSubscriptionStatus').lean();
+    if (!hotel) return res.status(404).json({ message: 'Hotel not found' });
+    const branches = await Hotel.countDocuments({ parentHotelId: hotel._id });
+    const blocked = deleteBlockedReason(hotel, branches, req.body?.confirmName);
+    if (blocked) return res.status(blocked.status).json({ message: blocked.message });
+
+    // Lock it first, so its phones and tablets add nothing new while the data is being removed.
+    await Hotel.updateOne({ _id: hotel._id }, { $set: { status: 'suspended' } });
+    await invalidateStatusCache(id);
+    const removed = await deleteHotelData(id);
+    await Hotel.deleteOne({ _id: hotel._id });
+    await invalidateStatusCache(id);
+
+    logAuditRaw({
+      hotelId: id, actorRole: 'superadmin', action: 'hotel.deleted', targetType: 'hotel', targetId: id,
+      metadata: { hotelName: hotel.hotelName, ownerName: hotel.ownerName, phone: hotel.phone, previousStatus: hotel.status, recordsRemoved: removed }, ip: req.ip,
+    });
+    return res.json({ message: `${hotel.hotelName} deleted` });
+  } catch (error) { return sendError(res, 500, 'Could not finish deleting this hotel. Please try again.', error); }
 });
 
 router.put('/hotels/:id/activate', superAdminAuth, async (req: Request, res: Response) => {

@@ -10,7 +10,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
-import { DailyReport, GSTReport, TallyReport, GSTR1Json, Product, WasteLog, FinanceDashboard, MenuProfitabilityReport } from '../types';
+import { DailyReport, GSTReport, TallyReport, Product, WasteLog, FinanceDashboard, MenuProfitabilityReport } from '../types';
 import { Colors, Spacing, FontSize, BorderRadius } from '../utils/constants';
 import { getDailyReport, getRangeReport, getProductSalesReport, getLowStockProducts, getWasteAnalytics, getWasteLogs, createWasteLog, deleteWasteLog, getGSTReport, getTallyExport, getGSTR1Json, getFinanceDashboard, getMenuProfitability } from '../services/api';
 import { useSettings } from '../context/SettingsContext';
@@ -399,13 +399,13 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
   const handleExportGSTR1Json = async () => {
     setGstr1Exporting(true);
     try {
-      const data: GSTR1Json = await getGSTR1Json(gstFrom, gstTo);
+      const { file: data, notes } = await getGSTR1Json(gstFrom, gstTo);
       if (!data.gstin) {
         showAlert('GSTIN Missing', 'Please set your GSTIN in Settings → Legal before exporting GSTR-1');
         return;
       }
       if (data.b2cs.length === 0 && data.hsn.hsn_b2c.length === 0) {
-        showAlert('No Data', 'No taxable orders in this period');
+        showAlert('No Data', ['There are no sales to report for these dates.', ...notes].join('\n\n'));
         return;
       }
       const jsonStr = JSON.stringify(data, null, 2);
@@ -413,6 +413,7 @@ td{padding:9px 8px;font-size:12px;border-bottom:1px solid #E8EAF6;vertical-align
       const fileUri = (FileSystem.documentDirectory || '') + filename;
       await FileSystem.writeAsStringAsync(fileUri, jsonStr, { encoding: FileSystem.EncodingType.UTF8 });
       await Sharing.shareAsync(fileUri, { mimeType: 'application/json', dialogTitle: 'GSTR-1 JSON Export', UTI: 'public.json' });
+      if (notes.length) showAlert('Check before filing', notes.join('\n\n'));
     } catch (e: any) {
       showAlert('Export Error', e.message || 'Failed to export GSTR-1 JSON');
     } finally {

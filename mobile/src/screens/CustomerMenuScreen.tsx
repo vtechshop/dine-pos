@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, FlatList, ScrollView,
   StyleSheet, TextInput, ActivityIndicator, Image,
-  useWindowDimensions, StatusBar, RefreshControl, AppState,
+  useWindowDimensions, StatusBar, RefreshControl, AppState, BackHandler,
 } from 'react-native';
 import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -105,6 +105,14 @@ const CustomerMenuScreen: React.FC = () => {
     const sub = AppState.addEventListener('change', st => { if (st === 'active') fetchData(true); });
     return () => { clearInterval(timer); sub.remove(); };
   }, [])); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The phone's Back button (or back swipe) does nothing on the customer menu, so a customer cannot
+  // leave the hotel's menu with it. Cart and My Order still go back to Menu, and open pop-ups still
+  // close. Staff leave with 5 taps on the hotel name.
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, []));
 
   // Real-time menu sync: the server tells this hotel's open menus when the admin saves a change.
   // Kept while the customer is on Cart or My Order too. The 60s check above covers a blocked socket.

@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, RefreshCw, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Search, RefreshCw, ChevronRight, ChevronLeft, Trash2 } from 'lucide-react';
 import { getHotels, type Hotel } from '../../api/superAdmin';
 import { Spinner } from '../../components/ui/Spinner';
+import { DeleteHotelDialog } from '../../components/super-admin/DeleteHotelDialog';
 
 const STATUSES = ['all', 'pending', 'trial', 'active', 'suspended', 'rejected', 'expired'] as const;
 type StatusTab = typeof STATUSES[number];
@@ -41,6 +42,8 @@ export function HotelsPage() {
   const [search,  setSearch]  = useState('');
   const [query,   setQuery]   = useState('');
   const [page,    setPage]    = useState(1);
+  const [deleting, setDeleting] = useState<Hotel | null>(null);
+  const [notice,   setNotice]   = useState<string | null>(null);
 
   const load = useCallback(async (status: StatusTab, q: string, pg: number) => {
     setLoading(true);
@@ -137,6 +140,12 @@ export function HotelsPage() {
         ))}
       </div>
 
+      {notice && (
+        <div role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+          {notice}
+        </div>
+      )}
+
       {/* List */}
       {loading && (
         <div className="flex flex-col items-center justify-center gap-3 py-16">
@@ -165,12 +174,15 @@ export function HotelsPage() {
         <>
           <div className="overflow-hidden rounded-xl border border-border bg-canvas">
             {hotels.map((hotel, i) => (
-              <Link
+              <div
                 key={hotel._id}
-                to={`/super-admin/hotels/${hotel._id}`}
-                className={`flex items-center gap-4 px-5 py-4 transition hover:bg-mist ${
+                className={`flex items-center transition hover:bg-mist ${
                   i < hotels.length - 1 ? 'border-b border-border' : ''
                 }`}
+              >
+              <Link
+                to={`/super-admin/hotels/${hotel._id}`}
+                className="flex min-w-0 flex-1 items-center gap-4 py-4 pl-5 pr-2"
               >
                 <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-brand/10 text-sm font-bold uppercase text-brand">
                   {hotel.hotelName.charAt(0)}
@@ -189,6 +201,16 @@ export function HotelsPage() {
                 </div>
                 <ChevronRight size={16} className="flex-shrink-0 text-ink/30" />
               </Link>
+              <button
+                type="button"
+                onClick={() => { setNotice(null); setDeleting(hotel); }}
+                aria-label={`Delete ${hotel.hotelName}`}
+                title="Delete hotel"
+                className="mr-3 flex-shrink-0 rounded-lg p-2.5 text-ink/40 transition hover:bg-red-50 hover:text-red-600"
+              >
+                <Trash2 size={16} />
+              </button>
+              </div>
             ))}
           </div>
 
@@ -217,6 +239,20 @@ export function HotelsPage() {
             </div>
           )}
         </>
+      )}
+
+      {deleting && (
+        <DeleteHotelDialog
+          hotel={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={message => {
+            setDeleting(null);
+            setNotice(message);
+            // The last hotel on a later page: step back instead of showing an empty page.
+            if (hotels.length === 1 && page > 1) setPage(page - 1);
+            else void load(tab, query, page);
+          }}
+        />
       )}
     </div>
   );

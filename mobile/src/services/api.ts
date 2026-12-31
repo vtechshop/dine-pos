@@ -715,8 +715,9 @@ export const getTallyExport = (from: string, to: string): Promise<TallyReport> =
   return fetchAPI<TallyReport>(`/reports/tally?from=${from}&to=${to}`);
 };
 
-export const getGSTR1Json = (from: string, to: string): Promise<GSTR1Json> => {
-  return fetchAPI<GSTR1Json>(`/reports/gstr1-json?from=${from}&to=${to}`);
+export const getGSTR1Json = async (from: string, to: string): Promise<{ file: GSTR1Json; notes: string[] }> => {
+  const res = await fetchAPI<{ file: GSTR1Json; notes: string[] } | GSTR1Json>(`/reports/gstr1-json?from=${from}&to=${to}&notes=1`);
+  return 'file' in res ? res : { file: res, notes: [] };   // a server without notes sends the file itself
 };
 
 // ==================== SETTINGS ====================

@@ -13,6 +13,7 @@ import { fetchGRNs } from '../api/grn';
 import type { VendorReturn, VendorReturnStatus, GRN, GRNItem } from '../types';
 import type { Vendor } from '../api/vendors';
 import { useSettings } from '../context/SettingsContext';
+import { outsideClose } from '../utils/outsideClose';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -809,8 +810,8 @@ export function VendorReturnsPage() {
 
       {/* Create drawer (overlay) */}
       {showCreate && (
-        <div className="fixed inset-0 z-40 flex">
-          <div className="flex-1 bg-black/40" onClick={() => setShowCreate(false)} />
+        <div className="fixed inset-0 z-40 flex" {...outsideClose(() => setShowCreate(false))}>
+          <div className="flex-1 bg-black/40" data-backdrop />
           <div className="w-[520px] shrink-0 bg-canvas border-l border-border shadow-2xl overflow-hidden">
             <CreateDrawer
               onClose={() => setShowCreate(false)}

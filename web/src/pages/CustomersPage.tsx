@@ -20,6 +20,7 @@ import { Spinner } from '../components/ui/Spinner';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useShortcut } from '../hooks/useShortcut';
+import { outsideClose } from '../utils/outsideClose';
 
 type Tab          = 'customers' | 'segments' | 'loyalty';
 type StatusFilter = 'all' | 'active' | 'blocked';
@@ -862,7 +863,7 @@ export function CustomersPage() {
       )}
 
       {adding && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={() => setAdding(false)}>
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/40" {...outsideClose(() => setAdding(false))}>
           <div role="dialog" aria-modal="true" aria-label="Add customer"
             className="flex h-full w-full max-w-md flex-col bg-canvas shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">

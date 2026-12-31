@@ -6,6 +6,7 @@ import { createCategory, updateCategory } from '../../api/products';
 import { apiFetch } from '../../api/client';
 import { useShortcut } from '../../hooks/useShortcut';
 import { ErrorPopup } from '../ui/ErrorPopup';
+import { outsideClose } from '../../utils/outsideClose';
 
 interface Props {
   category: Category | null;
@@ -96,7 +97,7 @@ export function CategoryDrawer({ category, onSave, onClose }: Props) {
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/40"
-      onClick={onClose}
+      {...outsideClose(onClose)}
     >
       <div
         className="flex h-full w-full max-w-sm flex-col bg-canvas shadow-2xl"

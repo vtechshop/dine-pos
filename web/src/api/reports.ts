@@ -36,8 +36,11 @@ export async function fetchTallyReport(from: string, to: string): Promise<TallyR
   return apiFetch(`/reports/tally?${qs({ from, to })}`);
 }
 
-export async function fetchGSTR1JSON(from: string, to: string): Promise<unknown> {
-  return apiFetch(`/reports/gstr1-json?${qs({ from, to })}`);
+export interface GSTR1File { gstin: string; fp: string; b2cs: unknown[]; hsn: { hsn_b2c: unknown[] } }
+
+export async function fetchGSTR1(from: string, to: string): Promise<{ file: GSTR1File; notes: string[] }> {
+  const res = await apiFetch<{ file: GSTR1File; notes: string[] } | GSTR1File>(`/reports/gstr1-json?${qs({ from, to, notes: '1' })}`);
+  return 'file' in res ? res : { file: res, notes: [] };   // a server without notes sends the file itself
 }
 
 export async function fetchExpensePnL(date: string): Promise<ExpensePnL> {

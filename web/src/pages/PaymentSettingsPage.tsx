@@ -13,6 +13,7 @@ import {
   type GatewayConfig, type GatewayType, type PaymentRecord, type PaymentReport,
 } from '../api/payments';
 import { istDateString } from '../utils/istDate';
+import { outsideClose } from '../utils/outsideClose';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -284,7 +285,7 @@ function GatewayModal({ existing, onSave, onClose }: {
   const inp = 'w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink/30 focus:outline-none focus:ring-2 focus:ring-brand/50';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" {...outsideClose(onClose)}>
       <div className="w-full max-w-md rounded-2xl bg-canvas shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <h2 className="text-base font-semibold text-ink">{existing ? 'Edit Gateway' : 'Add Gateway'}</h2>
@@ -370,7 +371,7 @@ function RefundModal({ payment, onDone, onClose }: {
   const inp = 'w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand/50';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" {...outsideClose(onClose)}>
       <div className="w-full max-w-sm rounded-2xl bg-canvas shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <h2 className="text-base font-semibold text-ink">Initiate Refund</h2>

@@ -369,7 +369,7 @@ export function LoginPage() {
               {mode === 'admin'
                 ? 'Hotel Admin · Manager'
                 : mode === 'kitchen'
-                ? 'Kitchen PIN is set by your admin in Settings → Printers'
+                ? 'Kitchen PIN is set by your admin in Settings → Staff'
                 : 'Sign in with your employee code and PIN'}
             </p>
           )}

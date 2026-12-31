@@ -16,6 +16,7 @@ import {
   type ModifierGroupInput,
   type ModifierOptionInput,
 } from '../api/modifiers';
+import { outsideClose } from '../utils/outsideClose';
 
 // ── Form draft types ──────────────────────────────────────────────────────────
 
@@ -261,7 +262,7 @@ function GroupDrawer({
   const field = 'block w-full rounded-lg border border-border px-3 py-2 text-sm text-ink outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20';
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" {...outsideClose(onClose)}>
       <div
         className="flex h-full w-full max-w-md flex-col bg-canvas shadow-2xl"
         onClick={e => e.stopPropagation()}

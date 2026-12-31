@@ -5,6 +5,7 @@ import {
   createWaiter, updateWaiter, updateWaiterPin,
 } from '../../api/staff';
 import type { StaffMember, StaffInput } from '../../api/staff';
+import { outsideClose } from '../../utils/outsideClose';
 
 interface Props {
   role: 'cashier' | 'waiter';
@@ -81,8 +82,8 @@ export function StaffDrawer({ role, staff, onSave, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex">
-      <div className="flex-1 bg-black/20" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex" {...outsideClose(onClose)}>
+      <div className="flex-1 bg-black/20" data-backdrop />
       <aside className="flex w-80 flex-col bg-mist">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-5 py-4">

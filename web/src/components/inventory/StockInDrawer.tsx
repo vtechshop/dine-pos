@@ -4,6 +4,7 @@ import type { Ingredient } from '../../types';
 import { stockInIngredient } from '../../api/inventory';
 import { useShortcut } from '../../hooks/useShortcut';
 import { useSettings } from '../../context/SettingsContext';
+import { outsideClose } from '../../utils/outsideClose';
 
 interface Props {
   ingredient: Ingredient;
@@ -70,7 +71,7 @@ export function StockInDrawer({ ingredient, onSave, onClose }: Props) {
   const field = 'block w-full rounded-lg border border-border px-3 py-2 text-sm text-ink outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20 bg-canvas';
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" {...outsideClose(onClose)}>
       <div className="flex h-full w-full max-w-sm flex-col bg-canvas shadow-2xl" onClick={e => e.stopPropagation()}>
 
         {/* Header */}

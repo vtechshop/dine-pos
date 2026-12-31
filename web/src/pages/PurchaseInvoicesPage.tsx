@@ -15,6 +15,7 @@ import type { PurchaseInvoice, InvoiceStatus, InvoiceAttachment, InvoiceTaxBreak
 import type { Vendor } from '../api/vendors';
 import { useSettings } from '../context/SettingsContext';
 import { istDateString } from '../utils/istDate';
+import { outsideClose } from '../utils/outsideClose';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -511,9 +512,9 @@ function InvoiceFormDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex">
+    <div className="fixed inset-0 z-40 flex" {...outsideClose(onClose)}>
       {/* Backdrop */}
-      <div className="flex-1 bg-black/30" onClick={onClose} />
+      <div className="flex-1 bg-black/30" data-backdrop />
       {/* Panel */}
       <div className="w-[520px] shrink-0 bg-canvas border-l border-border flex flex-col shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between border-b border-border px-6 py-4">

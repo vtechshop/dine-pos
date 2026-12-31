@@ -6,6 +6,7 @@ import {
   deactivateCoupon, activateCoupon, fetchCouponRedemptions,
   type Coupon, type CouponInput, type CouponRedemption, type RedemptionsResponse,
 } from '../api/coupons';
+import { outsideClose } from '../utils/outsideClose';
 
 const BLANK: CouponInput = {
   code: '',
@@ -344,8 +345,8 @@ export function CouponsPage() {
 
       {/* Create / Edit Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex">
-          <div className="flex-1 bg-black/40" onClick={() => !saving && setDrawerOpen(false)} />
+        <div className="fixed inset-0 z-50 flex" {...outsideClose(() => !saving && setDrawerOpen(false))}>
+          <div className="flex-1 bg-black/40" data-backdrop />
           <div className="flex h-full w-full max-w-md flex-col bg-canvas shadow-2xl">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <h2 className="text-sm font-bold text-ink">{editing ? 'Edit Coupon' : 'New Coupon'}</h2>

@@ -13,6 +13,7 @@ import { fetchVendors } from '../api/vendors';
 import type { VendorPayment, VendorLedgerReport, Vendor, VendorPaymentMethod, LedgerEntryType } from '../types';
 import { useSettings } from '../context/SettingsContext';
 import { istDateString } from '../utils/istDate';
+import { outsideClose } from '../utils/outsideClose';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -153,8 +154,8 @@ function PaymentDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-40 flex">
-      <div className="flex-1 bg-ink/30" onClick={onClose} />
+    <div className="fixed inset-0 z-40 flex" {...outsideClose(onClose)}>
+      <div className="flex-1 bg-ink/30" data-backdrop />
       <div className="flex w-full max-w-md flex-col border-l border-border bg-canvas shadow-2xl">
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
           <h2 className="text-sm font-semibold text-ink">New Payment</h2>
