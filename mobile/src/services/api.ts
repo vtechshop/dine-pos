@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { API_BASE_URL } from '../utils/constants';
+import { readFreeTableReply, freeTableBody, FreeTableOutcome } from '../utils/freeTable';
 import { Category, Product, Order, Settings, DailyReport, Hotel, SuperAdminStats, Table, Reservation, Expense, WasteLog, PnLReport, Customer, Ingredient, GSTReport, TallyReport, GSTR1Json, RemoteConfig, Device, AppNotification, FeatureFlags, LoyaltyConfig, LoyaltyCustomer, LoyaltyTransaction, AggregatorIntegration, AggregatorSyncStatus, WebhookLog, ExecutiveDashboard, MorningBrief, BriefHistoryResponse, AIDailyReport, SalesForecast, InventoryForecast, AIAlertResult, AIRecommendationSet, AIStaffAnalyticsReport, AIKitchenAnalyticsReport, AIChatResponse, AIChatHistoryResponse, OcrJobsResponse, OcrReviewScreen, Coupon, CouponValidation, GiftVoucher, WalletTransaction, ModifierGroup } from '../types';
 import { navigateGlobal } from '../utils/navigationRef';
 import { emitSaved, emitSessionExpired } from '../utils/authEvents';
@@ -1706,7 +1707,25 @@ export const getWaiterTables = async (): Promise<Table[]> => {
   return Array.isArray(data) ? data : [];
 };
 
-export interface WaiterTableSummary { tableNumber: string; orderCount: number; hasReady: boolean }
+/** A table stays Busy until staff free it by hand; unpaid* say what is still owed on it. */
+export interface WaiterTableSummary { tableNumber: string; orderCount: number; hasReady: boolean; unpaidCount?: number; unpaidTotal?: number }
+
+/**
+ * Free a busy table by hand (paying no longer frees it).
+ * - 'freed': done.
+ * - 'unpaid': a bill is still unpaid; `message` asks "Free it anyway?" — call again with force.
+ * Anything else (open session, no access, offline) throws with the server's message.
+ */
+export const freeWaiterTable = async (tableId: string, force = false): Promise<FreeTableOutcome> => {
+  const [base, token] = await Promise.all([getBaseUrl(), getWaiterToken()]);
+  const res = await staffFetch(`${base}/tables/${tableId}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(freeTableBody(force)),
+  });
+  const data: any = await res.json().catch(() => ({}));
+  return readFreeTableReply(res.status, data);
+};
 
 export const getWaiterTableSummary = async (): Promise<WaiterTableSummary[]> => {
   const [base, token] = await Promise.all([getBaseUrl(), getWaiterToken()]);

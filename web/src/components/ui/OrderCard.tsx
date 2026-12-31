@@ -1,5 +1,13 @@
 import { memo } from 'react';
 import type { LiveOrder } from '../../types';
+import { placedByLabel, type PlacedByKind } from '../../utils/placedBy';
+
+const PLACED_BY_CLS: Record<PlacedByKind, string> = {
+  waiter:   'bg-blue-50 text-blue-700 border-blue-200',
+  customer: 'bg-violet-50 text-violet-700 border-violet-200',
+  counter:  'bg-slate-50 text-slate-600 border-slate-200',
+  online:   'bg-orange-50 text-orange-700 border-orange-200',
+};
 
 interface OrderCardProps {
   order: LiveOrder;
@@ -24,6 +32,7 @@ const SOURCE_CONFIG: Record<string, { label: string; cls: string }> = {
 
 export const OrderCard = memo(function OrderCard({ order }: OrderCardProps) {
   const src = order.orderSource ? SOURCE_CONFIG[order.orderSource.toLowerCase()] : undefined;
+  const by  = placedByLabel(order);
 
   return (
     <div
@@ -54,6 +63,13 @@ export const OrderCard = memo(function OrderCard({ order }: OrderCardProps) {
           <span className="text-[10px] text-ink/40 tabular-nums">{timeLabel(order.timestamp)}</span>
         </div>
       </div>
+
+      {by && (
+        <p data-testid="placed-by" data-kind={by.kind}
+          className={`mb-1.5 inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${PLACED_BY_CLS[by.kind]}`}>
+          {by.text}
+        </p>
+      )}
 
       <ul className="space-y-0.5">
         {order.items.slice(0, 4).map((item, i) => (

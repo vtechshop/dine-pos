@@ -391,15 +391,15 @@ function toLegalDraft(s: Settings): LegalDraft {
 }
 
 // Legal fields are write-once: the server rejects changes to a saved value (support can unlock).
-// FSSAI and PAN are mandatory. GST is optional (owner, 22 Dec 2026: "gst is not mandatory" — not
-// every restaurant is GST-registered). Bank details are mandatory only for hotels taking online
+// FSSAI is mandatory. GST is optional (owner, 22 Dec 2026: "gst is not mandatory" — not every
+// restaurant is GST-registered), and so is PAN (owner, 28 Dec 2026). Bank details are mandatory only for hotels taking online
 // payments (bankNeeded: Payment Processing or Kiosk on). A value that is typed must still be valid;
 // an empty one can be added later.
 // Patterns mirror backend/src/utils/validation.ts.
 const LEGAL_RULES: Record<keyof LegalDraft, { label: string; re?: RegExp; mono?: boolean; upper?: boolean; placeholder?: string; optional?: boolean; bank?: boolean }> = {
   gstNumber:         { label: 'GST Number',          re: /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/, mono: true, upper: true, placeholder: '27AABCU9603R1ZX', optional: true },
   fssaiNumber:       { label: 'FSSAI License No.',   re: /^\d{14}$/,                          mono: true, placeholder: '10022021000123' },
-  panNumber:         { label: 'PAN Number',          re: /^[A-Z]{5}\d{4}[A-Z]$/,              mono: true, upper: true, placeholder: 'AABCU9603R' },
+  panNumber:         { label: 'PAN Number',          re: /^[A-Z]{5}\d{4}[A-Z]$/,              mono: true, upper: true, placeholder: 'AABCU9603R', optional: true },
   bankName:          { label: 'Bank Name',           placeholder: 'HDFC Bank', bank: true },
   bankAccountHolder: { label: 'Account Holder Name', bank: true },
   bankAccountNumber: { label: 'Account Number',      re: /^\d{9,18}$/,                        mono: true, bank: true },
@@ -449,7 +449,7 @@ function LegalSection({ settings, refresh }: { settings: Settings; refresh: () =
     const rule   = LEGAL_RULES[k];
     const locked = isLocked(k);
     return (
-      <F label={isRequired(k) ? `${rule.label} *` : rule.optional ? `${rule.label} (if registered)` : `${rule.label} (optional)`}>
+      <F label={isRequired(k) ? `${rule.label} *` : k === 'gstNumber' ? `${rule.label} (if registered)` : `${rule.label} (optional)`}>
         <div className="relative">
           <input
             value={d[k]}
@@ -494,7 +494,7 @@ function LegalSection({ settings, refresh }: { settings: Settings; refresh: () =
 
       <p className="flex items-center gap-1.5 text-xs text-ink/50">
         <Lock size={12} />
-        {needBank ? 'All fields except GST are required.' : 'FSSAI and PAN are required; GST and bank details only if they apply.'} Once saved they can't be changed. Contact support to correct a mistake.
+        {needBank ? 'FSSAI and bank details are required; GST and PAN only if you have them.' : 'Only FSSAI is required; GST, PAN and bank details only if they apply.'} Once saved they can't be changed. Contact support to correct a mistake.
       </p>
 
       {!allLocked && <SaveRow onSave={onSave} saving={saving} msg={msg} />}
@@ -510,7 +510,7 @@ function LegalSection({ settings, refresh }: { settings: Settings; refresh: () =
               {(Object.keys(LEGAL_RULES) as (keyof LegalDraft)[]).map(k => (
                 <div key={k} className="flex justify-between gap-3">
                   <span className="text-ink/50">{LEGAL_RULES[k].label}</span>
-                  <span className="truncate font-mono text-ink">{d[k].trim() || (LEGAL_RULES[k].optional ? 'Not registered' : 'Not added')}</span>
+                  <span className="truncate font-mono text-ink">{d[k].trim() || (k === 'gstNumber' ? 'Not registered' : 'Not added')}</span>
                 </div>
               ))}
             </div>

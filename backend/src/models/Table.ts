@@ -9,6 +9,8 @@ export interface ITable extends Document {
   currentOrderId: mongoose.Types.ObjectId | null;    // kept for backward compat (tableSessions=false)
   // ── Table Session (Architecture v1.1) ─────────────────────────────────
   currentSessionId: mongoose.Types.ObjectId | null;  // null when table is available
+  // Last time staff freed the table by hand. Orders from before it no longer keep the table busy.
+  freedAt: Date | null;
   x: number;
   y: number;
   shape: 'square' | 'round' | 'rectangle' | 'oval';
@@ -25,7 +27,9 @@ const TableSchema: Schema = new Schema(
     // Architecture v1.1: currentSessionId is the canonical occupancy pointer when
     // features.tableSessions is enabled; currentOrderId is preserved for backward compat
     currentSessionId: { type: Schema.Types.ObjectId, ref: 'TableSession', default: null },
-    x:              { type: Number, default: 0 },
+    // Owner (28 Dec 2026): payment no longer frees a table; the waiter frees it by hand.
+    freedAt:          { type: Date, default: null },
+    x:             { type: Number, default: 0 },
     y:              { type: Number, default: 0 },
     shape:          { type: String, enum: ['square', 'round', 'rectangle', 'oval'], default: 'square' },
   },

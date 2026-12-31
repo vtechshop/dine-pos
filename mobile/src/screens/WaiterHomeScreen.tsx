@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, FlatList,
   ActivityIndicator, StatusBar, Vibration, Alert,
-  RefreshControl, ScrollView, Dimensions, TextInput,
+  RefreshControl, ScrollView, Dimensions, TextInput, BackHandler,
 } from 'react-native';
 import Modal from '../components/KeyboardSafeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +16,7 @@ import { RootStackParamList, Table } from '../types';
 import {
   getWaiterOrders, markOrderServed, clearWaiterToken,
   getWaiterToken, getStoredHotelId, getSocketUrl, WaiterOrder,
-  getWaiterTables, getWaiterTableSummary, WaiterTableSummary,
+  getWaiterTables, getWaiterTableSummary, WaiterTableSummary, freeWaiterTable,
 } from '../services/api';
 import { WAITER_PROFILE_KEY } from './WaiterLoginScreen';
 import { setupNotifications } from '../utils/notifications';
@@ -25,6 +25,7 @@ import UnreadBadge from '../components/UnreadBadge';
 import { Colors, FontSize, Spacing, BorderRadius, Shadows } from '../utils/constants';
 import { tableLabel } from '../utils/tableLabel';
 import { formatElapsed } from '../utils/elapsed';
+import { unpaidOnTable } from '../utils/freeTable';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WaiterHome'>;
 type Tab = 'tables' | 'serving';
@@ -105,6 +106,12 @@ export default function WaiterHomeScreen({ navigation }: Props) {
     return () => { active = false; };
   }, [loadTables, loadOrders, resetBadge]));
 
+  // Like the customer page: the phone's Back button does nothing here. Log out is the only way out.
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, []));
+
   // ── Socket (for food-ready notifications) ─────────────────────────────────
   useEffect(() => {
     mountedRef.current = true;
@@ -159,10 +166,12 @@ export default function WaiterHomeScreen({ navigation }: Props) {
         scheduleReload();
       });
 
-      // Keep Busy / Free live: a new order makes a table busy, payment or cancel frees it.
+      // Keep Busy / Free live: a new order makes a table busy; it stays busy (even after
+      // payment) until someone frees it by hand — on any phone or on the website.
       socket.on('new_order', scheduleReload);
       socket.on('order_status_update', scheduleReload);
       socket.on('order_completed', scheduleReload);
+      socket.on('table_freed', scheduleReload);
     })();
 
     return () => {
@@ -181,6 +190,38 @@ export default function WaiterHomeScreen({ navigation }: Props) {
     } catch (e: any) {
       Alert.alert('Update Failed', e?.message || 'Could not mark order as served. Please try again.');
     } finally { setServingId(null); }
+  };
+
+  // ── Free a table by hand (paying no longer frees it) ──────────────────────
+  const [freeingId, setFreeingId] = useState<string | null>(null);
+  const freeTable = async (table: Table, force = false) => {
+    setFreeingId(table._id);
+    try {
+      const r = await freeWaiterTable(table._id, force);
+      if (r.result === 'unpaid') {
+        Alert.alert('Bill not paid', `${r.message}\n\nThe bill stays in Pending Bills.`, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Free anyway', style: 'destructive', onPress: () => { freeTable(table, true); } },
+        ]);
+        return;
+      }
+      await loadTables();
+    } catch (e: any) {
+      Alert.alert('Could not free table', e?.message || 'Try again.');
+    } finally {
+      if (mountedRef.current) setFreeingId(null);
+    }
+  };
+
+  const openTable = (table: Table, status: 'available' | 'occupied' | 'ready') => {
+    const takeOrder = () => navigation.navigate('WaiterTakeOrder', { tableNumber: String(table.number), tableName: table.name || '' });
+    if (status === 'available') { takeOrder(); return; }
+    const name = table.name || `Table ${table.number}`;
+    Alert.alert(name, 'Guests have left? Free the table so new guests can sit here.', [
+      { text: 'Add order', onPress: takeOrder },
+      { text: 'Free table', onPress: () => { freeTable(table); } },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
   const handleLogout = async () => {
@@ -234,11 +275,14 @@ export default function WaiterHomeScreen({ navigation }: Props) {
     const status = getStatus(table);
     const color  = status === 'ready' ? Colors.warning : status === 'occupied' ? Colors.danger : Colors.success;
     const label  = status === 'ready' ? 'Ready' : status === 'occupied' ? 'Busy' : 'Free';
+    const unpaid = status === 'available' ? 0 : unpaidOnTable(summary.filter(s => isSameTable(s.tableNumber, table)));
+    const freeing = freeingId === table._id;
     return (
       <TouchableOpacity
         key={table._id}
-        style={[styles.tableCell, { width: CELL_W, backgroundColor: color + '14', borderColor: color + '60' }]}
-        onPress={() => navigation.navigate('WaiterTakeOrder', { tableNumber: String(table.number), tableName: table.name || '' })}
+        style={[styles.tableCell, { width: CELL_W, backgroundColor: color + '14', borderColor: color + '60' }, freeing && { opacity: 0.5 }]}
+        onPress={() => openTable(table, status)}
+        disabled={freeing}
         activeOpacity={0.75}
       >
         <Text style={[styles.cellNum, { color }]}>{table.number}</Text>
@@ -247,7 +291,9 @@ export default function WaiterHomeScreen({ navigation }: Props) {
           <View style={[styles.statusDot, { backgroundColor: color }]} />
           <Text style={[styles.statusText, { color }]}>{label}</Text>
         </View>
+        {unpaid > 0 ? <Text style={styles.unpaidText}>₹{unpaid.toFixed(0)} not paid</Text> : null}
         {table.capacity > 0 ? <Text style={styles.capacityText}>{table.capacity} seats</Text> : null}
+        {freeing ? <ActivityIndicator size="small" color={color} /> : null}
       </TouchableOpacity>
     );
   };
@@ -389,6 +435,9 @@ export default function WaiterHomeScreen({ navigation }: Props) {
                     <Text style={styles.statLabel}>{busyCount} Busy</Text>
                   </View>
                 </View>
+                <Text style={styles.gridHint}>
+                  Seat new guests at a green Free table. Tap a busy table to add an order, or to free it when the guests leave.
+                </Text>
                 {/* Table grid */}
                 <View style={styles.grid}>
                   {activeTables.map(renderTableCell)}
@@ -419,7 +468,7 @@ export default function WaiterHomeScreen({ navigation }: Props) {
           <View style={styles.centered}>
             <MaterialIcons name="check-circle" size={60} color={Colors.success} style={{ marginBottom: Spacing.lg }} />
             <Text style={styles.emptyTitle}>Nothing to serve</Text>
-            <Text style={styles.emptySub}>Dine-in orders marked Ready will appear here</Text>
+            <Text style={styles.emptySub}>Orders show here once the kitchen marks them Ready</Text>
           </View>
         ) : (
           <FlatList
@@ -507,6 +556,8 @@ const styles = StyleSheet.create({
   statusDot:   { width: 6, height: 6, borderRadius: 3 },
   statusText:  { fontSize: 10, fontWeight: '700' },
   capacityText:{ fontSize: 9, color: Colors.textMuted, marginTop: 1 },
+  unpaidText:  { fontSize: 10, fontWeight: '700', color: Colors.danger },
+  gridHint:    { fontSize: FontSize.xs, color: Colors.textSecondary, lineHeight: 16 },
   noTablesTip: { flexDirection: 'row', gap: 8, backgroundColor: Colors.surface, borderRadius: BorderRadius.lg, padding: 14, borderWidth: 1, borderColor: Colors.border },
   noTablesTipText: { flex: 1, fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: 18 },
 

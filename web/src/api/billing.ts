@@ -82,10 +82,12 @@ export async function transferGuest(
 }
 
 /** Close without billing — server refuses while any guest is still active. */
-export async function closeSession(sessionId: string): Promise<void> {
+/** Close a dining session. freeTable: staff released the table, so it is free at once; without it
+ *  the table stays busy after billing until someone frees it by hand (owner, 28 Dec 2026). */
+export async function closeSession(sessionId: string, opts: { freeTable?: boolean } = {}): Promise<void> {
   await apiFetch<void>(`/sessions/${sessionId}/close`, {
     method: 'PATCH',
-    body: JSON.stringify({}),
+    body: JSON.stringify(opts.freeTable ? { freeTable: true } : {}),
   });
 }
 

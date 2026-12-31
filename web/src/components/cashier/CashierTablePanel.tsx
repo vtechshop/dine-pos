@@ -5,7 +5,8 @@ import {
   Search, X, ChevronRight, ArrowRightLeft, GitMerge, Scissors, UserCog,
   ShoppingBag, Flame, DoorOpen, UserCheck,
 } from 'lucide-react';
-import { fetchTables, fetchOpenSessions, openSession } from '../../api/tables';
+import { fetchTables, fetchOpenSessions, openSession, setTableStatus } from '../../api/tables';
+import { ApiError } from '../../api/client';
 import { fetchSessionBill, markGuestLeft, closeSession } from '../../api/billing';
 import { sumDue } from '../../utils/counterBilling';
 import { fetchCashierOrders } from '../../api/orders';
@@ -183,9 +184,27 @@ function TableDetailPanel({
   const [busy, setBusy]                     = useState(false);
   const [actionErr, setActionErr]           = useState<string | null>(null);
   const [confirmRelease, setConfirmRelease] = useState(false);
+  // Busy after payment with no session (owner, 28 Dec 2026): freed by hand; the server warns on an unpaid bill.
+  const [unpaidMsg, setUnpaidMsg]           = useState<string | null>(null);
 
   // Fresh state whenever another table is picked
-  useEffect(() => { setActionErr(null); setConfirmRelease(false); setBusy(false); }, [table._id]);
+  useEffect(() => { setActionErr(null); setConfirmRelease(false); setBusy(false); setUnpaidMsg(null); }, [table._id]);
+
+  /** Free a table that is busy without a session (e.g. after its bill was paid). */
+  async function handleFree() {
+    setBusy(true); setActionErr(null);
+    try {
+      await setTableStatus(table._id, 'available', { force: !!unpaidMsg });
+      setUnpaidMsg(null);
+      onChanged();
+      onClose();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'UNPAID_BILL') setUnpaidMsg(err.message);
+      else setActionErr(err instanceof Error ? err.message : 'Could not free the table');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   /** Seat guests now; items can be added later. */
   async function handleOccupy() {
@@ -245,7 +264,7 @@ function TableDetailPanel({
           if (!(err instanceof Error && /already/i.test(err.message))) throw err;
         }
       }
-      await closeSession(sessionId);
+      await closeSession(sessionId, { freeTable: true });
       onChanged();
       onClose();
     } catch (err) {
@@ -336,6 +355,25 @@ function TableDetailPanel({
             <UserCheck size={14} />
             {busy ? 'Marking…' : 'Mark Occupied (seat guests)'}
           </button>
+        )}
+        {!isOccupied && tableOccupied(table) && (
+          <>
+            {unpaidMsg && (
+              <p data-testid="free-unpaid" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                {unpaidMsg} The bill stays in Pending Bills.
+              </p>
+            )}
+            <button
+              type="button"
+              data-testid="free-table"
+              onClick={() => void handleFree()}
+              disabled={busy}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-border py-2.5 text-sm font-semibold text-ink hover:bg-mist"
+            >
+              <DoorOpen size={14} />
+              {busy ? 'Freeing…' : unpaidMsg ? 'Free anyway' : 'Free Table'}
+            </button>
+          </>
         )}
         {!isOccupied ? null : (
           <>

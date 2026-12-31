@@ -1,4 +1,5 @@
-import { getHotelA } from '../../setup/testEnv';
+import { getHotelA, freshPhone } from '../../setup/testEnv';
+import { api } from '../../../utils/api-client';
 import { createOrder, updateOrderStatus } from '../../helpers/order.helper';
 import { connectAllRoles, disconnectBundle, SocketBundle } from '../../helpers/socket.helper';
 import { createConnectedSocket } from '../../../utils/socket-client';
@@ -66,6 +67,38 @@ describe('Notifications — Socket Events', () => {
     await updateOrderStatus(hotelA.kitchenToken, orderId, 'ready');
     const data: any = await eventPromise;
     expect(data).toBeDefined();
+  });
+
+  // Owner (28 Dec 2026): "food ready" goes only to the waiter who placed the order.
+  it('NOT-005b waiter_order_ready reaches only the waiter who placed the order', async () => {
+    const code = `WB${Date.now().toString().slice(-6)}`;
+    const made = await api.post('/api/waiters').set({ Authorization: `Bearer ${hotelA.adminToken}` })
+      .send({ name: `Waiter B ${code}`, employeeCode: code, pin: '2468', mobile: freshPhone(), isActive: true });
+    expect([200, 201]).toContain(made.status);
+    const login = await api.post('/api/auth/waiter').send({ hotelId: hotelA.hotelId, employeeCode: code, pin: '2468' });
+    expect(login.status).toBe(200);
+    const otherWaiter = await createConnectedSocket(login.body.token || login.body.accessToken, hotelA.hotelId);
+    try {
+      const { orderId } = await createOrder(hotelA.waiterToken);
+      await updateOrderStatus(hotelA.kitchenToken, orderId, 'preparing');
+      bundle.waiter.clearEvents();
+      otherWaiter.clearEvents();
+      const mine = bundle.waiter.waitForEvent('waiter_order_ready', 6000);
+      await updateOrderStatus(hotelA.kitchenToken, orderId, 'ready');
+      const data: any = await mine;
+      expect(String(data.orderId)).toBe(String(orderId));
+      await new Promise(r => setTimeout(r, 1500));
+      expect(otherWaiter.getEvents('waiter_order_ready').map((e: any) => String(e.data?.orderId))).not.toContain(String(orderId));
+
+      // An order from the counter (no waiter) still alerts every waiter.
+      const counter = await createOrder(hotelA.adminToken);
+      await updateOrderStatus(hotelA.kitchenToken, counter.orderId, 'preparing');
+      const toOther = otherWaiter.waitForEvent('waiter_order_ready', 6000);
+      await updateOrderStatus(hotelA.kitchenToken, counter.orderId, 'ready');
+      expect(String(((await toOther) as any).orderId)).toBe(String(counter.orderId));
+    } finally {
+      otherWaiter.disconnect();
+    }
   });
 
   it('NOT-006 order_served event fires when waiter marks served', async () => {
